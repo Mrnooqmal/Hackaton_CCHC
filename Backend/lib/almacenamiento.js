@@ -104,6 +104,11 @@ const esClaveAnteriorDeIncidente = (clave) => {
     return !c.startsWith('tenants/') && /^[^/]+\/documents\/[^/]+$/.test(c) && !c.includes('..');
 };
 
+const PAPEL_DE_INCIDENTE = /^tenants\/[^/]+\/incidentes\/[^/]+\/papeles\//;
+
+const esPapelDeIncidente = (clave) =>
+    PAPEL_DE_INCIDENTE.test(String(clave || '')) || esClaveAnteriorDeIncidente(clave);
+
 /**
  * Bucket donde vive una clave ya existente.
  *
@@ -191,6 +196,7 @@ module.exports = {
     prefijoDeEmpresa,
     esDeLaEmpresa,
     esClaveAnteriorDeIncidente,
+    esPapelDeIncidente,
     claveEstampado,
     claveLectura,
     nombreBucketEvidencia: () => EVIDENCIA_BUCKET,

@@ -540,3 +540,34 @@ test('GET /personas?conPermiso= deja solo a quienes pueden ver el historial, y s
     assert.equal((await listarPersonas(dePersona(), { conPermiso: 'incidentes.historial' })).statusCode, 400);
     assert.equal((await listarPersonas(gest(), { conPermiso: 'personas.crear' })).statusCode, 400);
 });
+
+test('GET /personas?conPermiso= entrega solo el listado mínimo, aunque quien pide vea fichas y salud', async () => {
+    const ficha = doble.items('PERSONAS_TABLE').find((x) => x.personaId === responsable);
+    ficha.vigilanciaSalud = { requiere: true, protocolos: ['PREXOR'] };
+    const quien = como(gestora, `${GESTION},personas.ver,persona.vigilancia_salud`);
+    const res = await listarPersonas(quien, { estado: 'activo', conPermiso: 'incidentes.historial' });
+    assert.equal(res.statusCode, 200, res.body);
+    const { personas } = datos(res);
+    assert.ok(personas.some((x) => x.personaId === responsable));
+    const permitidos = ['personaId', 'nombre', 'apellidoPaterno', 'apellidoMaterno', 'apellido', 'cargo'];
+    for (const x of personas) {
+        assert.deepEqual(Object.keys(x).filter((k) => !permitidos.includes(k)), []);
+    }
+    assert.ok(!res.body.includes('PREXOR'));
+});
+
+test('una persona con el tratamiento bloqueado no puede quedar como responsable por ninguna ruta', async () => {
+    const id = await crearHallazgo();
+    doble.items('PERSONAS_TABLE').find((x) => x.personaId === responsable).solicitudesBloqueo = new Set(['sol-1']);
+    const cambio = { responsableId: responsable, plazoRespuestaISO: hoyMas(5) };
+
+    const porTriaje = await triaje(id, { tipo: 'condicion_subestandar', ...cambio });
+    assert.equal(porTriaje.statusCode, 400, porTriaje.body);
+    const porGobernanza = await pedir(gest(), 'PUT', `/incidents/${id}/gobernanza`, cambio);
+    assert.equal(porGobernanza.statusCode, 400, porGobernanza.body);
+    const alReportar = await pedir(dePersona(), 'POST', '/incidents', {
+        clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: 'Cable suelto', obraId: obraA, ...cambio,
+    });
+    assert.equal(alReportar.statusCode, 400, alReportar.body);
+    assert.ok(!guardado(id).gobernanza?.responsableId);
+});

@@ -223,6 +223,74 @@ test('cerrar desde la obra un hallazgo sin foto ni responsable también responde
     assert.notEqual(guardado(id).gobernanza?.estadoCierre, 'cerrado');
 });
 
+const casoListoParaCerrar = async () => {
+    const id = await crearAccidente();
+    await clasificar(id, { tipo: 'accidente', gravedad: 'leve' });
+    guardado(id).papeles = [papel('diat'), papel('plan_medidas')];
+    return id;
+};
+const cambiaMientrasSeFirma = (cambio) => {
+    const firmar = RegistroService.prototype.generarInformeInvestigacion;
+    RegistroService.prototype.generarInformeInvestigacion = async function conCambio(p) {
+        const resultado = await firmar.call(this, p);
+        Object.assign(guardado(p.incident.incidentId), { updatedAt: '2099-01-01T00:00:00.000Z' }, cambio);
+        return resultado;
+    };
+};
+
+test('cerrar desde la obra: si el caso cambió mientras se firmaba y aún se puede cerrar, enlaza el mismo informe sin volver a firmar', async () => {
+    const id = await casoListoParaCerrar();
+    cambiaMientrasSeFirma({ diasPerdidos: 4 });
+    const res = await cerrarDesdeObra(prev(), id);
+    assert.equal(res.statusCode, 201, res.body);
+    assert.deepEqual(informes, [id]);
+    assert.equal(guardado(id).estado, 'cerrado');
+    assert.equal(guardado(id).informeDocumentId, 'doc-1');
+    assert.equal(guardado(id).diasPerdidos, 4);
+});
+
+test('cerrar desde la obra: si el caso dejó de poder cerrarse mientras se firmaba, responde 409 con lo que falta', async () => {
+    const id = await casoListoParaCerrar();
+    cambiaMientrasSeFirma({ papeles: [papel('diat')] });
+    const res = await cerrarDesdeObra(prev(), id);
+    assert.equal(res.statusCode, 409, res.body);
+    const { error, pendientes } = JSON.parse(res.body);
+    assert.match(error, /no se cerró.*sin vincular/);
+    assert.ok(pendientes.some((p) => /medidas correctivas/.test(p)), error);
+    assert.deepEqual(informes, [id]);
+    assert.notEqual(guardado(id).estado, 'cerrado');
+    assert.equal(guardado(id).informeDocumentId, undefined);
+});
+
+test('cerrar desde la obra: si otra persona cerró el caso mientras se firmaba, responde 409 y no pisa su cierre', async () => {
+    const id = await casoListoParaCerrar();
+    cambiaMientrasSeFirma({ estado: 'cerrado', cierre: { comentario: 'Cerrado antes', cerradoPor: gestora } });
+    const res = await cerrarDesdeObra(prev(), id);
+    assert.equal(res.statusCode, 409, res.body);
+    assert.match(JSON.parse(res.body).error, /ya está cerrado/);
+    assert.equal(guardado(id).cierre.cerradoPor, gestora);
+    assert.equal(guardado(id).informeDocumentId, undefined);
+});
+
+test('cerrar desde la obra: con conflictos repetidos se detiene tras tres intentos y responde 409', async () => {
+    const id = await casoListoParaCerrar();
+    let intentos = 0;
+    const cerrarOriginal = IncidentsRepository.prototype.cerrar;
+    IncidentsRepository.prototype.cerrar = async () => {
+        intentos += 1;
+        throw Object.assign(new Error('El caso cambió'), { statusCode: 409 });
+    };
+    try {
+        const res = await cerrarDesdeObra(prev(), id);
+        assert.equal(res.statusCode, 409, res.body);
+        assert.match(JSON.parse(res.body).error, /sin vincular/);
+        assert.equal(intentos, 3);
+        assert.deepEqual(informes, [id]);
+    } finally {
+        IncidentsRepository.prototype.cerrar = cerrarOriginal;
+    }
+});
+
 test('`incidentsRepo.update` ya no acepta cambiar el estado ni el cierre: solo `cerrar` los escribe', async () => {
     const id = await crearAccidente();
     await new IncidentsRepository().update(guardado(id), { estado: 'cerrado', fechaCierre: '2026-11-01', informeDocumentId: 'x', diasPerdidos: 3 });

@@ -1613,6 +1613,7 @@ module.exports.downloadFirmado = conAuditoriaSalud(async (event) => {
         // según el flujo de creación (ver documents.create / documents.list).
         const fileKey = documentData.s3Key || documentData.archivoUrl;
         if (!fileKey) return error('El documento no tiene archivo asociado', 400);
+        if (almacenamiento.esPapelDeIncidente(fileKey)) return error('Documento no encontrado', 404);
 
         // H-7: sobre un original alterado no se estampa ni se entrega nada. El
         // anexo le pondría firmas válidas a un archivo que no es el que se firmó.

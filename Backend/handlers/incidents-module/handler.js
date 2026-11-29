@@ -792,6 +792,9 @@ const responsableActivo = async (personaId, sesion) => {
     if (persona.estado !== 'activo') {
         return { respuesta: jsonResponse({ success: false, error: 'La persona responsable tiene que estar activa.' }, 400) };
     }
+    if (persona.solicitudesBloqueo?.length > 0) {
+        return { respuesta: jsonResponse({ success: false, error: 'Esa persona no puede quedar como responsable en este momento. Elige a otra.' }, 400) };
+    }
     return { persona, nombre: `${persona.nombre || ''} ${persona.apellido || ''}`.trim() };
 };
 

@@ -258,3 +258,35 @@ test('no se confirma una subida fuera del espacio propio', async () => {
 
     assert.equal(res.statusCode, 404);
 });
+
+test('los papeles de un caso no se entregan ni se confirman por las rutas genéricas', async () => {
+    const claves = [
+        `tenants/${EMPRESA_A}/incidentes/inc-1/papeles/diat-1.pdf`,
+        'inc-1/documents/diat-1.pdf',
+    ];
+    store.documentos = claves.map((s3Key, i) => ({ documentId: `d-${i}`, tenantId: EMPRESA_A, tipo: 'OTRO', s3Key }));
+    const todos = { permisos: 'incidentes.historial,repositorio.subir' };
+
+    for (const fileKey of claves) {
+        assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey }, todos))).statusCode, 404, fileKey);
+        assert.equal((await uploads.getLectura(ev(EMPRESA_A, { fileKey }, todos))).statusCode, 404, fileKey);
+        const confirmado = await uploads.confirmUpload(ev(EMPRESA_A, { fileKey, fileName: 'x.pdf', fileType: 'application/pdf', fileSize: 10 }, todos));
+        assert.equal(confirmado.statusCode, 404, fileKey);
+    }
+    const lote = datos(await uploads.getBatchDownloadUrls(ev(EMPRESA_A, { fileKeys: claves }, todos)));
+    assert.deepEqual(lote.urls.map((u) => u.downloadUrl), [null, null]);
+
+    const foto = `tenants/${EMPRESA_A}/incidentes/inc-1/foto.jpg`;
+    assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey: foto }))).statusCode, 200);
+});
+
+test('la descarga firmada de documentos no entrega un papel de un caso referenciado por un documento', async () => {
+    const documentos = require('../handlers/documents/handler');
+    const documento = {
+        documentId: 'd-papel', tenantId: EMPRESA_A, tipo: 'OTRO', titulo: 'x', firmas: [],
+        s3Key: `tenants/${EMPRESA_A}/incidentes/inc-1/papeles/diat-1.pdf`,
+    };
+    docClient.send = async (cmd) => (cmd.constructor.name === 'GetCommand' ? { Item: documento } : {});
+    const res = await documentos.downloadFirmado({ ...sesionDe(EMPRESA_A), pathParameters: { id: 'd-papel' } });
+    assert.equal(res.statusCode, 404, res.body);
+});

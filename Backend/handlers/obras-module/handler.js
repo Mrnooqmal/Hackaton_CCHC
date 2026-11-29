@@ -23,6 +23,42 @@ const respuestaErrorDeFirma = (firmaErr) => {
     throw firmaErr;
 };
 
+const MAX_INTENTOS_CIERRE = 3;
+
+const respuestaDeCierreRechazado = (estado, mensaje, pendientes) => ({
+    ...error(mensaje, estado),
+    body: JSON.stringify({ success: false, error: mensaje, ...(pendientes ? { pendientes } : {}) }),
+});
+
+const cerrarYEnlazarInforme = async ({ incident, comentarioCierre, comentario, personaId, camposInforme }) => {
+    const sinVincular = 'El informe firmado quedó en el repositorio de documentos, sin vincular al caso.';
+    let actual = incident;
+    let vigente = comentario;
+    for (let intento = 1; intento <= MAX_INTENTOS_CIERRE; intento++) {
+        try {
+            await incidentsRepo.cerrar(actual, vigente, personaId, {}, camposInforme);
+            return null;
+        } catch (err) {
+            if (err.statusCode !== 409) throw err;
+        }
+        if (intento === MAX_INTENTOS_CIERRE) break;
+        actual = await incidentsRepo.getItem(incident.incidentId);
+        if (!actual || actual.tenantId !== incident.tenantId || actual.obraId !== incident.obraId) {
+            return respuestaDeCierreRechazado(409, `El caso cambió mientras se firmaba el informe y no se cerró. ${sinVincular}`);
+        }
+        const veredicto = evaluarCierre(actual, comentarioCierre, { conInforme: true });
+        if (veredicto.error) {
+            return respuestaDeCierreRechazado(
+                veredicto.estado,
+                `El caso cambió mientras se firmaba el informe y no se cerró. ${veredicto.error} ${sinVincular}`,
+                veredicto.pendientes,
+            );
+        }
+        vigente = veredicto.comentario;
+    }
+    return respuestaDeCierreRechazado(409, `El caso se está editando y no se pudo cerrar. ${sinVincular}`);
+};
+
 const obraService = new ObraService();
 const registroService = new RegistroService();
 const incidentsRepo = new IncidentsRepository();
@@ -305,12 +341,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 ? body.comentarioCierre
                 : 'Cierre de la investigación con el informe del Art. 71 firmado.';
             const cierre = evaluarCierre(incident, comentarioCierre, { conInforme: true });
-            if (cierre.error) {
-                return {
-                    ...error(cierre.error, cierre.estado),
-                    body: JSON.stringify({ success: false, error: cierre.error, ...(cierre.pendientes ? { pendientes: cierre.pendientes } : {}) }),
-                };
-            }
+            if (cierre.error) return respuestaDeCierreRechazado(cierre.estado, cierre.error, cierre.pendientes);
 
             const contexto = {
                 ipAddress: event.requestContext?.http?.sourceIp || 'unknown',
@@ -331,10 +362,14 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
             }
 
             // Cierra con la escritura de siempre (deja `cierre`, con bloqueo optimista) y enlaza el informe.
-            await incidentsRepo.cerrar(incident, cierre.comentario, sesion.personaId, {}, {
-                fechaCierre: new Date().toISOString(),
-                informeDocumentId: resultado.documentId
+            const rechazo = await cerrarYEnlazarInforme({
+                incident,
+                comentarioCierre,
+                comentario: cierre.comentario,
+                personaId: sesion.personaId,
+                camposInforme: { fechaCierre: new Date().toISOString(), informeDocumentId: resultado.documentId },
             });
+            if (rechazo) return rechazo;
 
             return created({
                 message: 'Investigación cerrada y informe Art. 71 firmado',

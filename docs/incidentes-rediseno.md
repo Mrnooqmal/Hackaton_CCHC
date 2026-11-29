@@ -91,6 +91,7 @@ Decididos el 15 de noviembre:
 
 9. **El aviso va solo a personas en estado `activo`.** Quien no terminó de enrolarse no lo recibe. Se queda así.
 10. **A quién se avisa: el prevencionista siempre, y además quien tenga el permiso.** Recibe el aviso quien tiene el rol prevencionista o el permiso `incidentes.calificar_accidente`, el de quien clasifica el caso (constantes `ROL_AVISO_SIEMPRE` y `PERMISO_AVISO_REPORTE` en `incidents.repository.js`).
+    - No recibe el aviso quien tiene el tratamiento bloqueado por una solicitud sobre sus datos.
     - El prevencionista lo recibe aunque su empresa le haya quitado ese permiso (decisión del 22 de noviembre). Antes, quitarle el permiso lo dejaba sin aviso.
     - Con los roles por defecto lo reciben prevencionista, jefe de obra y admin. No lo reciben supervisor ni trabajador.
     - Un rol personalizado con ese permiso lo recibe. Uno con otro nombre (por ejemplo "prevencionista_senior") no cuenta como prevencionista: solo lo recibe si tiene el permiso.
@@ -138,7 +139,7 @@ Cada fase termina con sus pruebas pasando.
 - Los papeles del caso viven en `incidente.papeles`, una lista que solo crece. Las reglas de qué papel exige cada tipo de caso están en `Backend/lib/casos.js`, con su espejo en `Frontend/src/utils/casos.ts`.
 - La subida es en dos pasos: primero se pide la URL y se sube el archivo, y después se confirma. El backend comprueba que el archivo exista antes de registrarlo.
 - Sube papeles quien tiene `incidentes.reportar`. Los ve y descarga quien tiene `incidentes.historial`. La descarga es con enlace firmado de 15 minutos, y la de la DIAT y la DIEP queda en la auditoría de datos de salud.
-- Ninguna otra respuesta del módulo entrega los papeles: solo la ruta de papeles.
+- Ninguna otra respuesta del módulo entrega los papeles: solo la ruta de papeles. Las rutas genéricas de archivos (`/uploads/*`) y la descarga firmada de documentos responden 404 ante la clave de un papel. Las fotos y el informe Art. 71 firmado quedan fuera de esta regla.
 - La DIEP se puede subir, pero no se exige (no hay tipo "enfermedad profesional").
 - Un caso sin papeles requeridos cuenta como 100 %.
 
@@ -179,7 +180,7 @@ Un revisor independiente encontró 17 hallazgos en la rama, y se corrigieron tod
 
 - **Fotos:** el cierre de un hallazgo sigue exigiendo una foto, y ahora se pueden agregar desde el detalle del caso (quien reportó y quien gestiona), mientras no esté cerrado. Antes, un hallazgo sin foto no se podía cerrar nunca.
 - **Tipo y clasificación:** `PUT /incidents/{id}` ya no los cambia. Se cambian solo con la clasificación (`PUT /incidents/{id}/triaje`).
-- **Responsable de una medida:** tiene que ser una persona activa con `incidentes.historial`, para que pueda abrir el caso al que lo lleva su aviso. El selector solo ofrece a esas personas (`GET /personas?conPermiso=incidentes.historial`).
+- **Responsable de una medida:** tiene que ser una persona activa con `incidentes.historial`, para que pueda abrir el caso al que lo lleva su aviso. El selector solo ofrece a esas personas (`GET /personas?conPermiso=incidentes.historial`). Con `conPermiso` la respuesta es siempre el listado mínimo (identificador, nombre y cargo), aunque quien pide tenga `personas.ver` o vigilancia de salud. Quien tiene el tratamiento bloqueado no puede quedar como responsable.
 - **Responsable y plazo** se validan igual en todas las rutas: persona activa de la empresa, nombre leído de su ficha y plazo con fecha real.
 - **Al crear un reporte** se ignoran las medidas correctivas, y la gobernanza solo se acepta en hallazgos.
 - **Reabrir un hallazgo** borra su comentario de cierre; el anterior queda en el historial de reaperturas.
@@ -220,6 +221,7 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 - El informe Art. 71 firmado desde la obra se ve y se descarga entre los papeles del caso.
 - Un PIN incorrecto al cerrar desde la obra responde 400 y no 500.
 - El responsable de un hallazgo tiene que tener `incidentes.historial`.
+- Si el caso cambia mientras se firma el informe desde la obra, se relee, se vuelve a validar y se reintenta solo el enlace y cierre con el mismo informe (hasta tres intentos). Si ya no se puede cerrar, responde 409 o 400 según el motivo, y el informe firmado queda en el repositorio sin vincular. El informe refleja el caso tal como estaba al firmar.
 - La lista de investigaciones pendientes de la obra dice si el plan de medidas está subido. Los indicadores de `RegistroService` no cambian.
 - El registro AT/EP responde igual que el cierre ante un PIN incorrecto y ante una persona que no puede firmar (400, 403 o 409 en vez de 500).
 - Tras una revisión independiente: 503 si no se pueden leer los roles, el informe no se entrega en un caso anonimizado, los anulados no ocupan cupo y la lista avisa si no pudo consultar el informe.

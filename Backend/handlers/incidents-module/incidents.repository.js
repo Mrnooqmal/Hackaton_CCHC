@@ -202,7 +202,7 @@ class IncidentsRepository {
             const result = await this.dynamo.send(new QueryCommand({
                 TableName: this.personasTable,
                 KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-                FilterExpression: 'estado = :estado',
+                FilterExpression: 'estado = :estado AND attribute_not_exists(solicitudesBloqueo)',
                 ExpressionAttributeValues: {
                     ':pk': `TENANT#${tenantId}`,
                     ':prefix': 'PERSONA#',

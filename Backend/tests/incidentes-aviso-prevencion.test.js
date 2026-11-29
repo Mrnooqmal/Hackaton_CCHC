@@ -305,3 +305,14 @@ test('si avisar falla, el reporte se crea igual y queda constancia medible (FALL
     assert.ok(errores.some((e) => e.includes('FALLO_DEPENDENCIA') && e.includes('incidente.aviso')), errores.join(' | '));
     assert.ok(!errores.some((e) => e.includes('Baranda')), 'el relato no va al log');
 });
+
+test('quien tiene el tratamiento bloqueado no recibe el aviso, tenga el rol o el permiso', async () => {
+    const jefe = await crearActiva(A, 'jefe_obra', 'Julia');
+    const bloquear = (personaId) => {
+        doble.items('PERSONAS_TABLE').find((x) => x.personaId === personaId).solicitudesBloqueo = new Set(['sol-1']);
+    };
+    bloquear(prevA);
+    assert.deepEqual(await destinatarios(A), [jefe]);
+    bloquear(jefe);
+    assert.deepEqual(await destinatarios(A), []);
+});

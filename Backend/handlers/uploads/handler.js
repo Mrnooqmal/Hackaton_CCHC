@@ -117,6 +117,7 @@ const documentosPorClave = async (tenantId) => {
  */
 const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (!clave || typeof clave !== 'string') return false;
+    if (almacenamiento.esPapelDeIncidente(clave)) return false;
 
     const doc = mapaDocs.get(clave) || null;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));
@@ -332,7 +333,7 @@ module.exports.confirmUpload = async (event) => {
         const { fileKey, fileName, fileType, fileSize } = body;
 
         // Solo se confirma lo que se acaba de subir al espacio de la propia empresa.
-        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId))) {
+        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId)) || almacenamiento.esPapelDeIncidente(fileKey)) {
             return error('Archivo no encontrado', 404);
         }
 

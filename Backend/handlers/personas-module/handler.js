@@ -1727,11 +1727,13 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // recibía la ficha de todo el personal, con RUT, correo y fecha de
             // nacimiento (H-16). Se revisaron las pantallas que lo usan: ninguna
             // de las que alcanza un rol de terreno lee otro campo.
-            if (!puede(PERMISSIONS.PERSONAS_VER)) {
+            if (!puede(PERMISSIONS.PERSONAS_VER) || conPermiso !== undefined) {
                 // Quien se opuso al directorio de compañeros (oposición acogida,
                 // lib/gobernanza/derechos.js) no aparece en esta lista. Cada uno
                 // se sigue viendo a sí mismo.
-                const directorio = personas.filter((p) => p.personaId === sesion.personaId || !seOpone(p, 'directorio_companeros'));
+                const directorio = puede(PERMISSIONS.PERSONAS_VER)
+                    ? personas
+                    : personas.filter((p) => p.personaId === sesion.personaId || !seOpone(p, 'directorio_companeros'));
                 // Los titulares NO van uno por uno: el alcance es "el personal de
                 // esta empresa", que el informe de brecha resuelve desde el
                 // `tenantId` y la fecha. Guardar cientos de identificadores por
