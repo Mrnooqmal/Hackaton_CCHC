@@ -30,6 +30,7 @@ const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/ses
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
 const { llaveDe: llaveDeArreglos, construirAsignacion } = require('../../lib/arregloSensible');
 const { camposDeArchivo } = require('../../lib/huellaArchivo');
+const { superandoFirmas } = require('../../lib/services/superarFirmas');
 const { conAuditoriaSalud, anotarAccesoSalud, tieneDatosDeSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 
 /** Estado HTTP de cada rechazo de `PersonaService.setPin` y `restablecerPin`.
@@ -144,7 +145,6 @@ const TEMPLATE_INSTRUCTIONS = [
 ];
 
 const DOCUMENTS_TABLE = process.env.DOCUMENTS_TABLE || 'Documents';
-const SIGNATURES_TABLE = process.env.SIGNATURES_TABLE || 'Signatures';
 
 // Roles de gestión/staff que NO pasan por el onboarding de terreno del trabajador.
 // (El kit reducido para posiciones de gestión se definirá en una fase posterior.)
@@ -384,19 +384,31 @@ const avisarFaltaPlantilla = async ({ solicitante, persona, obraId, faltantes })
 
 // Documentos de onboarding (clasificacion 'diario') de una persona en una obra.
 // Base para idempotencia (no duplicar al reasignar) y limpieza al desasignar.
-const getOnboardingDocsForPersonaObra = async (tenantId, obraId, personaId) => {
-    const result = await docClient.send(new QueryCommand({
-        TableName: DOCUMENTS_TABLE,
-        IndexName: 'tenantId-index',
-        KeyConditionExpression: 'tenantId = :t',
-        ExpressionAttributeValues: { ':t': tenantId },
-    }));
-    return (result.Items || []).filter((doc) =>
-        doc.obraId === obraId &&
-        doc.clasificacion === 'diario' &&
-        (doc.asignaciones || []).some((a) => a.personaId === personaId)
-    );
+const documentosDeEmpresa = async (tenantId) => {
+    const documentos = [];
+    let desde;
+    do {
+        const pagina = await docClient.send(new QueryCommand({
+            TableName: DOCUMENTS_TABLE,
+            IndexName: 'tenantId-index',
+            KeyConditionExpression: 'tenantId = :t',
+            ExpressionAttributeValues: { ':t': tenantId },
+            ...(desde ? { ExclusiveStartKey: desde } : {}),
+        }));
+        documentos.push(...(pagina.Items || []));
+        desde = pagina.LastEvaluatedKey;
+    } while (desde);
+    return documentos;
 };
+
+const onboardingDePersonaObra = (documentos, obraId, personaId) => documentos.filter((doc) =>
+    doc.obraId === obraId &&
+    doc.clasificacion === 'diario' &&
+    (doc.asignaciones || []).some((a) => a.personaId === personaId)
+);
+
+const getOnboardingDocsForPersonaObra = async (tenantId, obraId, personaId) =>
+    onboardingDePersonaObra(await documentosDeEmpresa(tenantId), obraId, personaId);
 
 // Documentos de empresa que TODA persona (salvo admin) debe revisar/firmar,
 // indistinto de rol o cargo: Reglamento Interno y Política SST. Se toman del
@@ -442,36 +454,6 @@ const reconcileCargoDocs = async (tenantId, obraId, personaId, nuevosCargosNorm)
     }
 };
 
-// Marca como 'superada' las firmas válidas de unas personas para una referencia
-// (al renovar un documento: la firma anterior es de una versión previa). Las firmas
-// no se borran (auditoría); cambiar el estado permite volver a firmar la versión
-// nueva (la verificación de idempotencia solo cuenta firmas 'valida').
-const supersedeFirmasDeReferencia = async (referenciaId, personaIds) => {
-    for (const pid of personaIds) {
-        try {
-            const res = await docClient.send(new QueryCommand({
-                TableName: SIGNATURES_TABLE,
-                IndexName: 'personaId-index',
-                KeyConditionExpression: 'personaId = :p',
-                FilterExpression: 'referenciaId = :r AND #st = :v',
-                ExpressionAttributeNames: { '#st': 'estado' },
-                ExpressionAttributeValues: { ':p': pid, ':r': referenciaId, ':v': 'valida' },
-            }));
-            for (const f of (res.Items || [])) {
-                await docClient.send(new UpdateCommand({
-                    TableName: SIGNATURES_TABLE,
-                    Key: { signatureId: f.signatureId },
-                    UpdateExpression: 'SET #st = :s, supersededAt = :u',
-                    ExpressionAttributeNames: { '#st': 'estado' },
-                    ExpressionAttributeValues: { ':s': 'superada', ':u': new Date().toISOString() },
-                }));
-            }
-        } catch (e) {
-            console.error('No se pudo superar firma previa al renovar:', e.message);
-        }
-    }
-};
-
 // Genera el onboarding DS44 según el KIT del cargo (catálogo del tenant).
 // - Sin cargo → no hay kit (personal de oficina/gestión).
 // - ENTREGA_EPP → EppService (Art. 13), matriz del cargo.
@@ -480,7 +462,7 @@ const supersedeFirmasDeReferencia = async (referenciaId, personaIds) => {
 // - Nunca bloquea el registro/vinculación (cada ítem va en su propio try/catch).
 // - IDEMPOTENTE: si el ítem ya existe para esta persona+obra (de una asignación
 //   previa), no se duplica; si estaba archivado, se reactiva.
-const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante }) => {
+const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, cargado = {} }) => {
     // El kit DE OBRA es solo para trabajadores de TERRENO (con cargo). Los documentos
     // de EMPRESA (Reglamento Interno + Política SST) ya NO viven en el kit por obra:
     // son de nivel tenant y se asignan a TODA persona no-admin en ensureCompanyDocsForPersona
@@ -501,18 +483,20 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante }) 
     const esTerreno = !ROLES_GESTION.has(rolNorm) && cargos.length > 0;
     if (!esTerreno) return;
 
-    const tenant = await tenantService.getById(tenantId).catch(() => null);
+    const tenant = cargado.tenant || await tenantService.getById(tenantId).catch(() => null);
     const kit = resolveKitUnion(tenant?.reglas?.cargos, cargos);
     if (!Array.isArray(kit) || kit.length === 0) return;
 
-    const obra = obraId ? await obraService.getById(obraId).catch(() => null) : null;
+    const obra = cargado.obra || (obraId ? await obraService.getById(obraId).catch(() => null) : null);
     const aplicabilidad = (obra && obra.aplicabilidadKit) || {};       // MIPER manual por obra+cargo
     const plantillasPorCargo = (obra && obra.plantillasOnboarding) || {};
 
     // Idempotencia: documentos de onboarding ya existentes de esta persona en la
     // obra (de una asignación previa), agrupados por la key del kit / tipo. Se guardan
     // TODOS (no solo el primero) para poder distinguir por cargo al reconciliar.
-    const existentes = await getOnboardingDocsForPersonaObra(tenantId, obraId, persona.personaId).catch(() => []);
+    const existentes = cargado.documentos
+        ? onboardingDePersonaObra(cargado.documentos, obraId, persona.personaId)
+        : await getOnboardingDocsForPersonaObra(tenantId, obraId, persona.personaId).catch(() => []);
     const existentePorKey = new Map(); // key -> doc[]
     for (const d of existentes) {
         const k = d.kitItemKey || d.tipo;
@@ -522,6 +506,7 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante }) 
     }
 
     const faltantes = [];
+    let fallidos = 0;
 
     for (const item of kit) {
         try {
@@ -624,10 +609,12 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante }) 
             });
         } catch (itemErr) {
             console.error(`Onboarding: error en ítem ${item.key}:`, itemErr.message);
+            fallidos++;
         }
     }
 
     await avisarFaltaPlantilla({ solicitante, persona, obraId, faltantes });
+    return { fallidos };
 };
 
 // Asigna los DOCUMENTOS DE EMPRESA (Reglamento Interno + Política SST) a una persona
@@ -681,6 +668,37 @@ const ensureCompanyDocsForPersona = async ({ tenantId, persona, solicitante }) =
             console.error(`No se pudo asignar documento de empresa ${item.tipo} a ${persona.personaId}:`, e.message);
         }
     }
+};
+
+const syncPlantillasObra = async ({ tenantId, obra }) => {
+    const cargosConPlantilla = new Set(Object.entries(obra.plantillasOnboarding || {})
+        .filter(([, items]) => Object.values(items || {}).some((p) => p?.fileKey))
+        .map(([cargo]) => normalizeCargoCodigo(cargo)));
+    const resultado = { asignadas: 0, pendientes: 0 };
+    if (cargosConPlantilla.size === 0) return resultado;
+
+    const { obraId } = obra;
+    const [personas, tenant, documentos] = await Promise.all([
+        personaService.listByTenant(tenantId, { obraId }),
+        tenantService.getById(tenantId),
+        documentosDeEmpresa(tenantId),
+    ]);
+    for (const persona of personas) {
+        const enObra = persona.cargosEnObra?.(obraId) || [];
+        const cargos = enObra.length ? enObra : [persona.cargo];
+        if (!cargos.some((c) => c && cargosConPlantilla.has(normalizeCargoCodigo(c)))) continue;
+        try {
+            const r = await runOnboardingForObra({
+                tenantId, obraId, persona, solicitante: null, cargado: { tenant, obra, documentos },
+            });
+            if (r?.fallidos) resultado.pendientes++;
+            else resultado.asignadas++;
+        } catch (e) {
+            console.error(`Plantillas de obra (persona ${persona.personaId}):`, e.message);
+            resultado.pendientes++;
+        }
+    }
+    return resultado;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -777,15 +795,18 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
                 .filter((a) => a.estado === 'firmado' || a.fechaFirma)
                 .map((a) => a.personaId || a.workerId)
                 .filter(Boolean);
-            if (firmantes.length > 0) await supersedeFirmasDeReferencia(doc.documentId, firmantes);
             const asigReset = (doc.asignaciones || []).map((a) => ({ ...a, estado: 'pendiente', fechaFirma: null }));
-            await docClient.send(new UpdateCommand({
-                TableName: DOCUMENTS_TABLE,
-                Key: { documentId: doc.documentId },
-                UpdateExpression: 'SET s3Key = :s, archivoNombre = :n, archivoHuella = :h, asignaciones = :asig, firmas = :f, updatedAt = :u',
-                ExpressionAttributeValues: { ':s': null, ':n': null, ':h': null, ':asig': asigReset, ':f': [], ':u': now },
-            }));
-            removidos++;
+            try {
+                await superandoFirmas(doc.documentId, firmantes, () => docClient.send(new UpdateCommand({
+                    TableName: DOCUMENTS_TABLE,
+                    Key: { documentId: doc.documentId },
+                    UpdateExpression: 'SET s3Key = :s, archivoNombre = :n, archivoHuella = :h, asignaciones = :asig, firmas = :f, updatedAt = :u',
+                    ExpressionAttributeValues: { ':s': null, ':n': null, ':h': null, ':asig': asigReset, ':f': [], ':u': now },
+                })));
+                removidos++;
+            } catch (e) {
+                console.error(`No se pudo quitar la plantilla del documento ${doc.documentId}:`, e.message);
+            }
             continue;
         }
 
@@ -808,12 +829,12 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
         const huboFirmados = (doc.asignaciones || []).some((a) => a.estado === 'firmado' || a.fechaFirma);
 
         let nuevasAsignaciones = doc.asignaciones || [];
+        let porSuperar = [];
         if (esRenovacion && huboFirmados) {
-            const firmantes = (doc.asignaciones || [])
+            porSuperar = (doc.asignaciones || [])
                 .filter((a) => a.estado === 'firmado' || a.fechaFirma)
                 .map((a) => a.personaId)
                 .filter(Boolean);
-            await supersedeFirmasDeReferencia(doc.documentId, firmantes);
             nuevasAsignaciones = (doc.asignaciones || []).map((a) => ({
                 ...a, estado: 'pendiente', fechaFirma: null,
             }));
@@ -841,12 +862,17 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
                 ':u': now,
             };
 
-        await docClient.send(new UpdateCommand({
-            TableName: DOCUMENTS_TABLE,
-            Key: { documentId: doc.documentId },
-            UpdateExpression: updateExpr,
-            ExpressionAttributeValues: exprValues,
-        }));
+        try {
+            await superandoFirmas(doc.documentId, porSuperar, () => docClient.send(new UpdateCommand({
+                TableName: DOCUMENTS_TABLE,
+                Key: { documentId: doc.documentId },
+                UpdateExpression: updateExpr,
+                ExpressionAttributeValues: exprValues,
+            })));
+        } catch (e) {
+            console.error(`No se pudo renovar la plantilla del documento ${doc.documentId}:`, e.message);
+            continue;
+        }
         actualizados++;
 
         // Avisar a TODOS los asignados (en renovación reabren firma; en primera
@@ -1193,6 +1219,7 @@ const dependenciasCarga = () => ({
 module.exports.dependenciasCarga = dependenciasCarga;
 module.exports.createTemplateBuffer = createTemplateBuffer;
 module.exports.syncPlantillasToWorkers = syncPlantillasToWorkers;
+module.exports.syncPlantillasObra = syncPlantillasObra;
 module.exports.ensureCompanyDocsForPersona = ensureCompanyDocsForPersona;
 
 /**
@@ -1667,7 +1694,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
         // GET /personas — Listar personas del tenant
         if (method === 'GET' && !personaId) {
             if (!sesion) return sesionRes.respuesta;
-            const { rol, estado, obraId, incluirBloqueadas, conPermiso } = event.queryStringParameters || {};
+            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud } = event.queryStringParameters || {};
             if (conPermiso !== undefined && !(Object.prototype.hasOwnProperty.call(FILTROS_POR_PERMISO, conPermiso) && FILTROS_POR_PERMISO[conPermiso].some(puede))) {
                 return error('Filtro por permiso no disponible', 400);
             }
@@ -1676,7 +1703,11 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // (para registrar, responder o aprobar lo que les concierne). Para el resto siguen fuera: es tratamiento nuevo.
             const verBloqueadas = incluirBloqueadas === '1'
                 && (puede(PERMISSIONS.EMPRESA_DERECHOS_TITULARES) || puede(PERMISSIONS.EMPRESA_SUPRESION_DATOS));
-            let personas = await personaService.listByTenant(tenantId, { rol, estado, obraId, incluirBloqueadas: verBloqueadas });
+            // Se leen todas y se separan acá para poder decir CUÁNTAS quedaron
+            // fuera por un bloqueo, sin decir quiénes: antes la persona
+            // desaparecía del equipo sin aviso y la pantalla decía que "todos ya
+            // están" (H-13). El número no identifica a nadie.
+            let todas = await personaService.listByTenant(tenantId, { rol, estado, obraId, incluirBloqueadas: true });
             if (conPermiso) {
                 let def;
                 try {
@@ -1684,8 +1715,11 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 } catch (err) {
                     return error(err.message, err.statusCode || 500);
                 }
-                personas = personas.filter((p) => personaPuede(p, def, conPermiso));
+                todas = todas.filter((p) => personaPuede(p, def, conPermiso));
             }
+            const estaBloqueada = (p) => Array.isArray(p.solicitudesBloqueo) && p.solicitudesBloqueo.length > 0;
+            const personas = verBloqueadas ? todas : todas.filter((p) => !estaBloqueada(p));
+            const bloqueadas = verBloqueadas ? 0 : todas.length - personas.length;
 
             // Sin `personas.ver`, el listado se recorta a lo necesario para elegir
             // a alguien (reportar un hallazgo, ver quién está citado a una
@@ -1705,7 +1739,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 await anotarLectura('datos.lectura_directorio', {
                     detalle: { personas: directorio.length, alcance: 'recortado', filtros: { rol, estado, obraId } },
                 });
-                return success({ total: directorio.length, personas: directorio.map(listadoMinimo) });
+                return success({ total: directorio.length, bloqueadas, personas: directorio.map(listadoMinimo) });
             }
 
             // Resuelve nombre/tipo del rol desde la def. del tenant para que el
@@ -1719,8 +1753,12 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             });
             return success({
                 total: personas.length,
+                bloqueadas,
                 personas: personas.map(p => {
-                    const safe = fichaVisible(p);
+                    // `sinSalud=1`: la pantalla solo necesita nombres y RUT (p. ej.
+                    // el panel de derechos de los titulares). Sin esto, cada carga
+                    // entregaba —y auditaba— la salud de todo el personal (H-08).
+                    const safe = sinSalud === '1' ? p.toSafeFormat({ incluirSalud: false }) : fichaVisible(p);
                     const r = resolverRol(p.rol, tenantDef);
                     return {
                         ...safe,
@@ -1750,8 +1788,14 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             const rut = event.queryStringParameters?.rut;
             if (!rut) return error('El parámetro rut es requerido', 400);
 
+            // `valido` es el dígito verificador y `existe` si ya está en la
+            // empresa: son dos avisos distintos (antes `valido` era `!existe`,
+            // y un RUT duplicado se mostraba como "RUT inválido", H-03).
+            if (!validateRut(rut).valid) {
+                return success({ existe: false, valido: false, mensaje: 'El RUT no es válido: revisa el dígito verificador.' });
+            }
             const existente = await personaService.getByRut(tenantId, rut);
-            return success({ existe: !!existente, valido: !existente,
+            return success({ existe: !!existente, valido: true,
                 mensaje: existente ? `El RUT ${rut} ya está registrado en esta empresa.` : null });
         }
 
