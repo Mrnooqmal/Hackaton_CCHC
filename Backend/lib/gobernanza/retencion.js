@@ -135,8 +135,10 @@ function planDeRetencion({ personas = [], registros = {}, empresa = {}, hoy = ne
 
             if (hasta !== INDEFINIDO && hasta <= hoy) {
                 const accion = fuente.alVencer === AL_VENCER.ANONIMIZAR ? 'anonimizar' : 'suprimir';
+                const marcadores = accion === 'anonimizar' ? fuente.marcadoresAlAnonimizar?.(it) || {} : {};
                 plan.acciones.push({ tabla: fuente.tabla, clave, accion, personas: involucradas, vencioEl: iso(hasta),
                     ...(accion === 'anonimizar' ? { campos: fuente.camposPersonales } : {}),
+                    ...(Object.keys(marcadores).length ? { marcadores } : {}),
                     // La parte sensible aparte (lib/traza-sensible.js) se borra
                     // en ambos casos: suprimir y anonimizar.
                     ...(fuente.traza ? { traza: { [fuente.traza]: `${it[fuente.traza]}#traza` } } : {}) });

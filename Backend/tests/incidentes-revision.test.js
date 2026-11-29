@@ -153,6 +153,7 @@ test('un hallazgo creado sin foto: no cierra, y cierra después de agregarle una
     // Quien reportó sube la foto con las rutas de siempre: pide la URL y adjunta la clave.
     const subida = await pedir(dePersona(), 'POST', '/incidents/upload-evidence', { incidentId: id, fileName: 'IMG_1.jpg', fileType: 'image/jpeg', checksumSha256: HUELLA });
     assert.equal(subida.statusCode, 200, subida.body);
+    objetos.set(datos(subida).s3Key, { ContentType: 'image/jpeg', ContentLength: 2048 });
     const adjunto = await pedir(dePersona(), 'POST', `/incidents/${id}/evidencias`, { evidencias: [datos(subida).s3Key] });
     assert.equal(adjunto.statusCode, 200, adjunto.body);
 
@@ -166,6 +167,7 @@ test('quien gestiona incidentes (incidentes.reportar) también puede subir la fo
     const id = await crearHallazgo();
     const subida = await pedir(gest(), 'POST', '/incidents/upload-evidence', { incidentId: id, fileName: 'a.png', fileType: 'image/png', checksumSha256: HUELLA });
     assert.equal(subida.statusCode, 200, subida.body);
+    objetos.set(datos(subida).s3Key, { ContentType: 'image/png', ContentLength: 2048 });
     const adjunto = await pedir(gest(), 'POST', `/incidents/${id}/evidencias`, { evidencias: [datos(subida).s3Key] });
     assert.equal(adjunto.statusCode, 200, adjunto.body);
     assert.equal(guardado(id).evidencias.length, 1);

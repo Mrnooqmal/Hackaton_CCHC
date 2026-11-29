@@ -102,24 +102,26 @@ const guardarTraza = async (tabla, campoClave, id, datos) => {
  * natural para una traza, que se escribe una sola vez, así que la migración de
  * las pocas filas existentes se hizo a mano, igual que en Personas y Tenants.
  */
+const leerTraza = async (tabla, campoClave, id) => {
+    const res = await docClient.send(new GetCommand({
+        TableName: tabla,
+        Key: { [campoClave]: claveTraza(id) },
+    }));
+    const traza = res.Item || null;
+    if (!traza) return null;
+
+    if (traza.cifrado) return descifrarSobre(traza.cifrado);
+
+    const { [campoClave]: _clave, creadoEn: _creado, ...resto } = traza;
+    return resto;
+};
+
 const conTraza = async (tabla, campoClave, item) => {
     if (!item) return item;
     const id = item[campoClave];
     if (!id) return item;
 
-    const sensibles = await conNeutro('traza.lectura', async () => {
-        const res = await docClient.send(new GetCommand({
-            TableName: tabla,
-            Key: { [campoClave]: claveTraza(id) },
-        }));
-        const traza = res.Item || null;
-        if (!traza) return null;
-
-        if (traza.cifrado) return descifrarSobre(traza.cifrado);
-
-        const { [campoClave]: _clave, creadoEn: _creado, ...resto } = traza;
-        return resto;
-    }, null, { tabla, id });
+    const sensibles = await conNeutro('traza.lectura', () => leerTraza(tabla, campoClave, id), null, { tabla, id });
 
     if (!sensibles) return item;
     return { ...item, ...sensibles };
@@ -133,4 +135,4 @@ const borrarTraza = async (tabla, campoClave, id) => {
     }));
 };
 
-module.exports = { guardarTraza, conTraza, borrarTraza, esTraza, claveTraza, SUFIJO };
+module.exports = { guardarTraza, leerTraza, conTraza, borrarTraza, esTraza, claveTraza, SUFIJO };

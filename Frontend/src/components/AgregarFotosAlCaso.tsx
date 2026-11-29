@@ -44,7 +44,7 @@ export default function AgregarFotosAlCaso({ incidente, onCambio }: Props) {
     // Suma a lo ya elegido (se puede seguir agregando) hasta el tope por envío.
     const elegir = (fotos: File[], descartados: number) => {
         let aviso = '';
-        if (descartados > 0) aviso = 'Solo se aceptan fotos (JPG, PNG, WebP o HEIC).';
+        if (descartados > 0) aviso = 'Solo se aceptan fotos (JPG, PNG, WebP o HEIC) de hasta 15 MB.';
         if (elegidas.length + fotos.length > limite) aviso = `Puedes agregar hasta ${plural(limite, 'foto', 'fotos')} por vez.`;
         setError(aviso);
         setElegidas([...elegidas, ...fotos].slice(0, limite));

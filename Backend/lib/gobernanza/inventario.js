@@ -39,6 +39,9 @@
  *                 personas. Queda fuera del proceso.
  */
 
+const { estaCerrado, tieneInforme } = require('../casos');
+const { investigacionAnterior } = require('../casos-servidor');
+
 const CLASE = { EVIDENCIA: 'evidencia', CONVENIENCIA: 'conveniencia', OPERACIONAL: 'operacional' };
 const AL_VENCER = { SUPRIMIR: 'suprimir', ANONIMIZAR: 'anonimizar', GRUPAL: 'grupal', EMPRESA: 'empresa', TTL: 'ttl' };
 
@@ -173,6 +176,10 @@ const FUENTES = [
             'descripcion', 'evidencias', 'documentos', 'papeles', 'firmaConfirmacion', 'reporteFlash',
             'medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas',
         ],
+        marcadoresAlAnonimizar: (it) => ({
+            ...(estaCerrado(it) ? { estado: 'cerrado' } : {}),
+            ...(it.teniaInforme === true || tieneInforme(it) || investigacionAnterior(it) ? { teniaInforme: true } : {}),
+        }),
         // La persona afectada se vincula por `afectadoRutHmac` (el mismo HMAC de su
         // ficha), que el proceso resuelve a personaId con `ctx.personaPorRutHmac`.
         // Además, las personas que actuaron sobre el caso: quien lo reportó

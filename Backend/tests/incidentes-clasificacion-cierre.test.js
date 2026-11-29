@@ -17,6 +17,7 @@ process.env.AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID || 'PRUEBA_SIN_AWS
 process.env.AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY || 'PRUEBA_SIN_AWS';
 
 const { prepararEntorno, crearDobleTablas } = require('./doble-dynamo-tablas');
+const { crearDobleS3 } = require('./doble-s3');
 const esquemas = prepararEntorno();
 
 const { test, beforeEach, afterEach } = require('node:test');
@@ -29,7 +30,7 @@ const { ObraService } = require('../lib/services/ObraService');
 const { eventBus } = require('../lib/events/EventBus');
 const incidentes = require('../handlers/incidents-module/handler');
 
-let doble; let emitir; let consola;
+let doble; let emitir; let consola; let s3;
 let A; let B; let obraA;
 let gestora; let prevencionista; let responsable; let pendiente; let inactiva; let trabajadora; let ajena;
 
@@ -40,6 +41,7 @@ const activar = (personaId, estado = 'activo') => {
 
 beforeEach(async () => {
     doble = crearDobleTablas(DynamoDBDocumentClient.prototype, esquemas, { proyecciones: true });
+    s3 = crearDobleS3();
     emitir = eventBus.emit;
     eventBus.emit = async () => {};
     consola = { log: console.log, error: console.error, warn: console.warn };
@@ -61,6 +63,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
     doble.restaurar();
+    s3.restaurar();
     eventBus.emit = emitir;
     Object.assign(console, consola);
 });

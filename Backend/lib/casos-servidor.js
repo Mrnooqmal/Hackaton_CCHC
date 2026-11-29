@@ -89,9 +89,11 @@ function resumenDelCaso(incidente) {
         clasificado: Boolean(inc.triaje),
         avance: avanceDelCaso(inc),
         requeridos: papelesRequeridos(inc).map(({ clave, etiqueta, cumplido }) => ({ clave, etiqueta, cumplido })),
-        informeInvestigacion: tieneInforme(inc) || investigacionAnterior(inc),
+        informeInvestigacion: inc.teniaInforme === true || tieneInforme(inc) || investigacionAnterior(inc),
     };
 }
+
+const ERROR_ANONIMIZADO = 'Los datos personales de este caso se eliminaron al vencer su plazo de conservación. No admite cambios.';
 
 // ── Cierre ───────────────────────────────────────────────────────────────────
 
@@ -107,6 +109,7 @@ function resumenDelCaso(incidente) {
  * código HTTP y el mensaje listo para mostrar.
  */
 function evaluarCierre(incidente, comentarioCierre, { conInforme = false } = {}) {
+    if (incidente?.anonimizadoEl) return { estado: 409, error: ERROR_ANONIMIZADO };
     if (estaCerrado(incidente)) return { estado: 409, error: 'El caso ya está cerrado.' };
     const comentario = typeof comentarioCierre === 'string' ? comentarioCierre.trim() : '';
     if (!comentario) return { estado: 400, error: 'El comentario de cierre es obligatorio.' };
@@ -121,4 +124,4 @@ function evaluarCierre(incidente, comentarioCierre, { conInforme = false } = {})
     return { comentario };
 }
 
-module.exports = { conMedidasNumeradas, conVistoPor, investigacionAnterior, resumenDelCaso, evaluarCierre };
+module.exports = { conMedidasNumeradas, conVistoPor, investigacionAnterior, resumenDelCaso, evaluarCierre, ERROR_ANONIMIZADO };

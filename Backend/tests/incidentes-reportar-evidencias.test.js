@@ -20,6 +20,7 @@ process.env.AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID || 'PRUEBA_SIN_AWS
 process.env.AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY || 'PRUEBA_SIN_AWS';
 
 const { prepararEntorno, crearDobleTablas } = require('./doble-dynamo-tablas');
+const { crearDobleS3 } = require('./doble-s3');
 const esquemas = prepararEntorno();
 
 const { test, beforeEach, afterEach } = require('node:test');
@@ -31,13 +32,14 @@ const { TenantService } = require('../lib/services/TenantService');
 const { eventBus } = require('../lib/events/EventBus');
 const incidentes = require('../handlers/incidents-module/handler');
 
-let doble; let emitir; let consola;
+let doble; let emitir; let consola; let s3;
 let A; let B; let trabajadora; let companero; let supervisora; let ajena;
 
 beforeEach(async () => {
     // El repositorio de incidentes construye su propio cliente: el doble va en
     // el prototipo, que comparten todos.
     doble = crearDobleTablas(DynamoDBDocumentClient.prototype, esquemas, { proyecciones: true });
+    s3 = crearDobleS3();
     emitir = eventBus.emit;
     eventBus.emit = async () => {};
     consola = { log: console.log, error: console.error, warn: console.warn };
@@ -52,6 +54,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
     doble.restaurar();
+    s3.restaurar();
     eventBus.emit = emitir;
     Object.assign(console, consola);
 });

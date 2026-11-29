@@ -24,7 +24,10 @@ const crearDobleS3 = () => {
         const nombre = cmd.constructor.name;
         const input = cmd.input || {};
         if (nombre === 'HeadObjectCommand') {
-            const objeto = objetos.has(input.Key) ? objetos.get(input.Key) : { ChecksumSHA256: huellaDe(input.Key), VersionId: 'v1' };
+            const objeto = objetos.has(input.Key) ? objetos.get(input.Key) : {
+                ChecksumSHA256: huellaDe(input.Key), VersionId: 'v1', ContentLength: 2048,
+                ContentType: /\.(jpg|png|webp|heic|heif)$/i.test(input.Key) ? `image/${input.Key.split('.').pop().toLowerCase().replace('jpg', 'jpeg')}` : 'application/pdf',
+            };
             if (objeto === NO_EXISTE) {
                 throw Object.assign(new Error('NotFound'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
             }

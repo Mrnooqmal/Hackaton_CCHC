@@ -98,6 +98,7 @@ const PAPEL_INFORME_FIRMADO = 'informe-firmado';
 const MAX_EVIDENCIAS_POR_ENVIO = 10;
 /** Fotos por caso: evita que un caso se vuelva un depósito de archivos. */
 const MAX_EVIDENCIAS_TOTAL = 20;
+const MAX_BYTES_FOTO = 15 * 1024 * 1024;
 
 /**
  * Fotos del caso: imágenes. Incluye HEIC/HEIF, el formato de las cámaras de iPhone,
@@ -203,6 +204,8 @@ function papelesRequeridos(incidente) {
     const lista = [];
     const exigir = (clave, etiqueta, cumplido, tipoDocumento = null) => lista.push({ clave, etiqueta, cumplido: Boolean(cumplido), tipoDocumento });
 
+    if (inc.anonimizadoEl) return lista;
+
     if (esHallazgo(inc)) {
         exigir('foto', 'Al menos una foto del hallazgo', hayLista(inc.evidencias));
         exigir('responsable_plazo', 'Responsable y plazo', Boolean(inc.gobernanza?.responsableId) && Boolean(inc.gobernanza?.plazoRespuestaISO));
@@ -306,6 +309,9 @@ function pendientesDeCierre(incidente, comentarioCierre) {
  */
 function siguientePaso(incidente) {
     const inc = incidente || {};
+    if (inc.anonimizadoEl) {
+        return { paso: 'cerrado', titulo: 'Caso anonimizado', detalle: 'Los datos personales de este caso se eliminaron al vencer su plazo de conservación. No admite cambios.', permiso: null };
+    }
     if (estaCerrado(inc)) {
         return { paso: 'cerrado', titulo: 'Caso cerrado', detalle: 'El caso está cerrado y ya no admite cambios.', permiso: null };
     }
@@ -341,7 +347,7 @@ module.exports = {
     TIPOS_PAPEL, ORDEN_TIPOS_PAPEL, esTipoPapel, etiquetaTipoPapel, tipoPapelConSalud,
     EXTENSION_POR_MIME, MIME_PAPELES, MAX_BYTES_PAPEL, MAX_PAPELES_POR_CASO, MAX_PAPELES_GUARDADOS, admiteOtroPapel,
     TIPOS_HALLAZGO, TIPOS_INCIDENTE, GRAVEDADES, clasificacionDelTipo,
-    MAX_MEDIDAS_INMEDIATAS, MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, MAX_MOTIVO_ANULACION, PAPEL_INFORME_FIRMADO, MAX_EVIDENCIAS_POR_ENVIO, MAX_EVIDENCIAS_TOTAL,
+    MAX_MEDIDAS_INMEDIATAS, MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, MAX_MOTIVO_ANULACION, PAPEL_INFORME_FIRMADO, MAX_EVIDENCIAS_POR_ENVIO, MAX_EVIDENCIAS_TOTAL, MAX_BYTES_FOTO,
     EXTENSION_POR_MIME_FOTO, MIME_FOTOS,
     esHallazgo, papelesDelCaso, tieneInforme, hayTexto, hayLista, papelesRequeridos, avanceDelCaso,
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, ESTADOS_MEDIDA,

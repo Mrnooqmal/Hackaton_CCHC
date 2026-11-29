@@ -126,13 +126,19 @@ async function ejecutarOperacion(op) {
         await docClient.send(new DeleteCommand({ TableName: tabla, Key: op.clave }));
     } else if (op.accion === 'anonimizar' || op.accion === 'quitar_campos') {
         const nombres = Object.fromEntries(op.campos.map((c, i) => [`#c${i}`, c]));
+        const marcadores = Object.entries(op.marcadores || {});
+        const sets = ['#anon = :en', ...marcadores.map((_, i) => `#m${i} = :m${i}`)];
         await docClient.send(new UpdateCommand({
             TableName: tabla, Key: op.clave,
-            UpdateExpression: `REMOVE ${Object.keys(nombres).join(', ')} SET #anon = :en`,
+            UpdateExpression: `REMOVE ${Object.keys(nombres).join(', ')} SET ${sets.join(', ')}`,
             // Si el ítem ya no está (suprimido antes), no se recrea vacío.
             ConditionExpression: `attribute_exists(${f.claves[0]})`,
-            ExpressionAttributeNames: { ...nombres, '#anon': op.accion === 'anonimizar' ? 'anonimizadoEl' : 'camposSuprimidosEl' },
-            ExpressionAttributeValues: { ':en': new Date().toISOString() },
+            ExpressionAttributeNames: {
+                ...nombres,
+                ...Object.fromEntries(marcadores.map(([campo], i) => [`#m${i}`, campo])),
+                '#anon': op.accion === 'anonimizar' ? 'anonimizadoEl' : 'camposSuprimidosEl',
+            },
+            ExpressionAttributeValues: { ':en': new Date().toISOString(), ...Object.fromEntries(marcadores.map(([, valor], i) => [`:m${i}`, valor])) },
         })).catch((err) => { if (err.name !== 'ConditionalCheckFailedException') throw err; });
     } else if (op.accion === 'quitar_respuestas') {
         // Las respuestas de UNA persona dentro de un ítem compartido: se lee, se

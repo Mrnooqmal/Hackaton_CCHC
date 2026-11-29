@@ -139,7 +139,7 @@ Cada fase termina con sus pruebas pasando.
 - Los papeles del caso viven en `incidente.papeles`, una lista que solo crece. Las reglas de qué papel exige cada tipo de caso están en `Backend/lib/casos.js`, con su espejo en `Frontend/src/utils/casos.ts`.
 - La subida es en dos pasos: primero se pide la URL y se sube el archivo, y después se confirma. El backend comprueba que el archivo exista antes de registrarlo.
 - Sube papeles quien tiene `incidentes.reportar`. Los ve y descarga quien tiene `incidentes.historial`. La descarga es con enlace firmado de 15 minutos, y la de la DIAT y la DIEP queda en la auditoría de datos de salud.
-- Ninguna otra respuesta del módulo entrega los papeles: solo la ruta de papeles. Las rutas genéricas de archivos (`/uploads/*`) y la descarga firmada de documentos responden 404 ante la clave de un papel. Las fotos y el informe Art. 71 firmado quedan fuera de esta regla.
+- Ninguna otra respuesta del módulo entrega los papeles: solo la ruta de papeles. Las rutas genéricas de archivos (`/uploads/*`) y la descarga firmada de documentos responden 404 ante la clave de un papel o de una foto del caso. El informe Art. 71 firmado lo entregan solo con `incidentes.historial`.
 - La DIEP se puede subir, pero no se exige (no hay tipo "enfermedad profesional").
 - Un caso sin papeles requeridos cuenta como 100 %.
 
@@ -226,6 +226,14 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 - El registro AT/EP responde igual que el cierre ante un PIN incorrecto y ante una persona que no puede firmar (400, 403 o 409 en vez de 500).
 - Tras una revisión independiente: 503 si no se pueden leer los roles, el informe no se entrega en un caso anonimizado, los anulados no ocupan cupo y la lista avisa si no pudo consultar el informe.
 - Pendiente y por decidir (anterior al rediseño): si falla la escritura del informe en S3, `RegistroService.generarInformeInvestigacion` sigue, y el caso se cierra con un informe sin archivo.
+
+### Correcciones de privacidad y acceso (29 de noviembre)
+
+- **Anonimización:** sigue borrando `gobernanza`, `papeles` e `investigaciones`. Antes deja dos marcadores sin datos personales: `estado = 'cerrado'` si el caso estaba cerrado y `teniaInforme`. Sin ellos, un hallazgo cerrado volvía a verse abierto y el ítem 66 perdía el informe. Un caso con `anonimizadoEl` no admite escrituras ni lista papeles pendientes. Los lotes de supresión propuestos antes del cambio quedan desactualizados y hay que proponerlos de nuevo. Los casos ya anonimizados no recuperan los marcadores.
+- **Fotos:** al adjuntar se comprueba en S3 que existan, que sean imagen y que pesen hasta 15 MB. El bucket de evidencia no da `ListBucket`, así que un 403 se trata como archivo ausente.
+- **Afectado:** `PUT /incidents/{id}/triaje` acepta `afectadoPersonaId` en accidentes, porque el formulario no ofrece «accidente» y no había dónde registrarlo. Se escribe donde lo hace la creación y queda en la auditoría. El selector pide `GET /personas?minimo=1` (identificador, nombre y cargo; sin bloqueadas). Sin `incidentes.historial`, el listado y el detalle no entregan al afectado, porque quien reportó un hallazgo reclasificado no tiene por qué saber quién es.
+- **Claves de otra empresa:** crear o versionar un documento rechaza una clave `tenants/` ajena, y una `general/` que ningún documento propio referencie. Las rutas de descarga tampoco entregan una clave ajena ya guardada. Las plantillas con clave ajena se ignoran. La clave del logo la escribe solo el servidor (el cliente solo puede borrarla).
+- **Pendiente:** «Descargar» y el visor de la obra piden el PDF con anexo de firmas, que falla con el informe Art. 71 porque es HTML. Viene de antes.
 
 ## 10. Pendientes de decisión
 

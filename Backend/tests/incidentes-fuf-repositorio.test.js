@@ -446,6 +446,7 @@ test('calificar-accidente: sigue exigiendo el permiso y no toca un caso cerrado'
 test('PUT /incidents/{id} rechaza `evidencias` y no toca la lista; lo demás se sigue editando', async () => {
     const id = await crear();
     const clave = `tenants/${A}/incidentes/${id}/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`;
+    objetos.set(clave, { ContentType: 'image/jpeg', ContentLength: 2048 });
     const adj = await pedir(gest(), 'POST', `/incidents/${id}/evidencias`, { evidencias: [clave] });
     assert.equal(adj.statusCode, 200, adj.body);
 

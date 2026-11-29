@@ -108,6 +108,8 @@ export default function Incidents() {
     const [gobSaving, setGobSaving] = useState(false);
     const [gobError, setGobError] = useState('');
 
+    const estadoDeCierre = (inc: Incident) => (incidenteCerrado(inc) ? 'cerrado' : inc.gobernanza?.estadoCierre || 'abierto');
+
     const openGobernanza = (inc: Incident) => {
         const g: Partial<HallazgoGobernanza> = inc.gobernanza || {};
         setGobForm({
@@ -930,7 +932,7 @@ export default function Incidents() {
                                                 </div>
                                                 <div className="incident-row-status">
                                                     {esHallazgo(incident)
-                                                        ? renderCierreBadge(incident.gobernanza?.estadoCierre || 'abierto')
+                                                        ? renderCierreBadge(estadoDeCierre(incident))
                                                         : renderEstadoBadge(incident.estado)}
                                                     {renderGravedadBadge(incident.gravedad)}
                                                 </div>
@@ -994,7 +996,7 @@ export default function Incidents() {
                                                 </div>
                                                 <div className="incident-row-status">
                                                     {esHallazgo(incident)
-                                                        ? renderCierreBadge(incident.gobernanza?.estadoCierre || 'abierto')
+                                                        ? renderCierreBadge(estadoDeCierre(incident))
                                                         : renderEstadoBadge(incident.estado)}
                                                 </div>
                                             </div>
@@ -1052,7 +1054,7 @@ export default function Incidents() {
                                 tabla de datos — mismo lenguaje que las filas del listado. */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', paddingBottom: 'var(--space-4)', borderBottom: '1px solid var(--surface-border)' }}>
                                 {esHallazgo(selectedIncident)
-                                    ? renderCierreBadge(selectedIncident.gobernanza?.estadoCierre || 'abierto')
+                                    ? renderCierreBadge(estadoDeCierre(selectedIncident))
                                     : renderEstadoBadge(selectedIncident.estado)}
                                 {renderGravedadBadge(selectedIncident.gravedad)}
                                 <span style={{ flexGrow: 1 }} />
@@ -1248,7 +1250,7 @@ export default function Incidents() {
                                     )}
 
                                     {/* Gestionar — acciones con permisos */}
-                                    {(canCreateIncidente || canCalificarAccidente) && (
+                                    {(canCreateIncidente || canCalificarAccidente) && !selectedIncident.anonimizadoEl && (
                                         <div>
                                             <div className="inc-detail-label">Gestionar</div>
                                             <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>

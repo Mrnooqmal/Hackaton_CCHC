@@ -63,6 +63,7 @@ function contenidoDesdePlan(plan, versiones) {
     const operaciones = ordenar(plan.acciones.map((a) => ({
         tabla: a.tabla, clave: a.clave, accion: a.accion,
         ...(a.campos ? { campos: [...a.campos].sort() } : {}),
+        ...(a.marcadores ? { marcadores: a.marcadores } : {}),
         ...(a.traza ? { traza: a.traza } : {}),
     })), k);
     const archivos = ordenar(plan.archivos.suprimir.map((key) => ({ key, versiones: [...(versiones[key] || [])].sort() })), (a) => a.key);

@@ -70,13 +70,7 @@ const MAX_CLAVES_POR_LOTE = 100;
 
 const prefijoDe = (tenantId) => almacenamiento.prefijoDeEmpresa(tenantId);
 
-/** Todas las claves de S3 que un documento referencia. */
-const clavesDeDocumento = (doc) => [
-    doc.s3Key,
-    doc.archivoUrl,
-    doc.documentoFirmadoS3Key,
-    ...(Array.isArray(doc.versiones) ? doc.versiones.map((v) => v.s3Key) : []),
-].filter(Boolean);
+const { clavesDeDocumento } = almacenamiento;
 
 /**
  * Mapa clave de S3 → documento de la empresa que la referencia.
@@ -117,7 +111,9 @@ const documentosPorClave = async (tenantId) => {
  */
 const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (!clave || typeof clave !== 'string') return false;
-    if (almacenamiento.esPapelDeIncidente(clave)) return false;
+    if (almacenamiento.esArchivoDeIncidente(clave)) return false;
+    if (almacenamiento.esDeOtraEmpresa(clave, sesion.tenantId)) return false;
+    if (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL)) return false;
 
     const doc = mapaDocs.get(clave) || null;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));
@@ -333,7 +329,9 @@ module.exports.confirmUpload = async (event) => {
         const { fileKey, fileName, fileType, fileSize } = body;
 
         // Solo se confirma lo que se acaba de subir al espacio de la propia empresa.
-        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId)) || almacenamiento.esPapelDeIncidente(fileKey)) {
+        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId))
+            || almacenamiento.esArchivoDeIncidente(fileKey)
+            || almacenamiento.esInformeDeInvestigacion(fileKey)) {
             return error('Archivo no encontrado', 404);
         }
 

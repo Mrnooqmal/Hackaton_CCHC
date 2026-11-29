@@ -30,6 +30,7 @@ const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/ses
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
 const { llaveDe: llaveDeArreglos, construirAsignacion } = require('../../lib/arregloSensible');
 const { camposDeArchivo } = require('../../lib/huellaArchivo');
+const almacenamiento = require('../../lib/almacenamiento');
 const { superandoFirmas } = require('../../lib/services/superarFirmas');
 const { conAuditoriaSalud, anotarAccesoSalud, tieneDatosDeSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 
@@ -263,6 +264,7 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
     // Evidencia persona-level reutilizada (examen altura/vigilancia vigente): el
     // ítem nace COMPLETO porque la evidencia ya es válida y vigente en la persona.
     const reuse = docConfig.evidenciaReuse || null;
+    const plantilla = docConfig.plantilla && !almacenamiento.esDeOtraEmpresa(docConfig.plantilla.fileKey, tenantId) ? docConfig.plantilla : null;
     if (reuse) {
         asignacion.estado = 'firmado';
         asignacion.fechaFirma = now;
@@ -286,11 +288,11 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
         relatorId: null,
         // Plantilla pegada (si el kit la trae): el ítem nace con archivo →
         // queda listo para firma (pendiente_firma). Sin plantilla: pendiente_asignar.
-        s3Key: docConfig.plantilla?.fileKey || null,
+        s3Key: plantilla?.fileKey || null,
         // H-7: la huella del archivo de la plantilla, leída de S3.
-        ...(await camposDeArchivo(docConfig.plantilla?.fileKey || null)),
+        ...(await camposDeArchivo(plantilla?.fileKey || null)),
         archivoUrl: null,
-        archivoNombre: docConfig.plantilla?.nombre || null,
+        archivoNombre: plantilla?.nombre || null,
         fechaCaducidad: null,
         createdBy: solicitante?.personaId || 'system',
         creatorName: solicitante ? `${solicitante.nombre} ${solicitante.apellido || ''}`.trim() : 'Sistema DS44',
@@ -820,6 +822,7 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
 
         // Si ya tiene exactamente esa plantilla, no hay nada que hacer.
         if (doc.s3Key === ch.plantilla.fileKey) continue;
+        if (almacenamiento.esDeOtraEmpresa(ch.plantilla.fileKey, tenantId)) continue;
 
         // RENOVACIÓN: el documento ya tenía un archivo (versión previa) que cambió.
         // Hay que reabrir la firma para TODOS (incluidos los que ya firmaron la
@@ -1694,7 +1697,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
         // GET /personas — Listar personas del tenant
         if (method === 'GET' && !personaId) {
             if (!sesion) return sesionRes.respuesta;
-            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud } = event.queryStringParameters || {};
+            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo } = event.queryStringParameters || {};
             if (conPermiso !== undefined && !(Object.prototype.hasOwnProperty.call(FILTROS_POR_PERMISO, conPermiso) && FILTROS_POR_PERMISO[conPermiso].some(puede))) {
                 return error('Filtro por permiso no disponible', 400);
             }
@@ -1727,7 +1730,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // recibía la ficha de todo el personal, con RUT, correo y fecha de
             // nacimiento (H-16). Se revisaron las pantallas que lo usan: ninguna
             // de las que alcanza un rol de terreno lee otro campo.
-            if (!puede(PERMISSIONS.PERSONAS_VER) || conPermiso !== undefined) {
+            if (!puede(PERMISSIONS.PERSONAS_VER) || conPermiso !== undefined || minimo === '1') {
                 // Quien se opuso al directorio de compañeros (oposición acogida,
                 // lib/gobernanza/derechos.js) no aparece en esta lista. Cada uno
                 // se sigue viendo a sí mismo.

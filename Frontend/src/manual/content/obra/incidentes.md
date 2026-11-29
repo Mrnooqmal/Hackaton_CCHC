@@ -45,6 +45,9 @@ reporte**:
   no se edita.
 - **Gravedad** — **Leve**, **Grave** o **Fatal**, solo en incidentes y accidentes. Un hallazgo no
   tiene gravedad: si un accidente se reclasifica como hallazgo, la gravedad se quita.
+- **Trabajador afectado** — solo en accidentes y opcional. Se elige a una persona de la empresa por
+  su nombre y cargo. Si el caso ya tiene un afectado, elegir a otra persona lo reemplaza. En la
+  página del caso lo ve quien tiene **Ver historial**.
 - **Alto potencial** — solo en incidentes, con dos preguntas: *"Si alguna condición hubiera sido
   distinta, ¿esto pudo causar un daño mayor o la muerte?"* y *"¿Generó un gran susto en quienes lo
   presenciaron?"*. Basta un **Sí** para que el incidente sea de alto potencial y exija su informe
@@ -130,6 +133,12 @@ investigaciones pendientes se ve si el accidente tiene el plan de medidas subido
 
 Las medidas **ya no se siguen** en **Actuar → Medidas correctivas**: ahí solo quedan las que se
 registraron antes del plan de medidas. El plan de cada caso nuevo está en su página.
+
+### Casos anonimizados
+
+Al vencer el plazo de conservación se eliminan los datos personales del caso, sus fotos y sus
+papeles. Quedan el hecho, si estaba cerrado y si tenía informe de investigación. La página lo
+muestra como **Caso anonimizado** y no admite cambios.
 
 :::: solo incidentes.estadisticas
 ## Estadísticas

@@ -62,6 +62,7 @@ export interface CasoParaPapeles {
     medidasCorrectivas?: unknown[];
     /** Informe Art. 71 firmado al cerrar la investigación desde la obra. */
     informeDocumentId?: string | null;
+    anonimizadoEl?: string | null;
     papeles?: { tipo?: string; s3Key?: string; anulado?: unknown }[];
     /** Contrato anterior de los papeles: un archivo por tipo (`diat` y `diep`). Solo se lee. */
     documentos?: Record<string, { s3Key?: unknown; fileName?: unknown; fileType?: unknown; uploadedAt?: unknown } | null | undefined> | null;
@@ -105,6 +106,7 @@ export const MAX_MOTIVO_ANULACION = 500;
 export const MAX_EVIDENCIAS_POR_ENVIO = 10;
 /** Fotos por caso. */
 export const MAX_EVIDENCIAS_TOTAL = 20;
+export const MAX_BYTES_FOTO = 15 * 1024 * 1024;
 
 /** Fotos: imágenes, incluido HEIC/HEIF (cámaras de iPhone). La extensión de la clave sale de acá. */
 export const EXTENSION_POR_MIME_FOTO: Record<string, string> = {
@@ -178,6 +180,8 @@ export function papelesRequeridos(incidente?: CasoParaPapeles | null): PapelRequ
     const lista: PapelRequerido[] = [];
     const exigir = (clave: string, etiqueta: string, cumplido: boolean, tipoDocumento: TipoPapel | null = null) =>
         lista.push({ clave, etiqueta, cumplido: Boolean(cumplido), tipoDocumento });
+
+    if (inc.anonimizadoEl) return lista;
 
     if (esHallazgo(inc)) {
         exigir('foto', 'Al menos una foto del hallazgo', hayLista(inc.evidencias));
@@ -273,6 +277,9 @@ export function pendientesDeCierre(incidente?: CasoParaPasos | null, comentarioC
  */
 export function siguientePaso(incidente?: CasoParaPasos | null): SiguientePaso {
     const inc: CasoParaPasos = incidente || {};
+    if (inc.anonimizadoEl) {
+        return { paso: 'cerrado', titulo: 'Caso anonimizado', detalle: 'Los datos personales de este caso se eliminaron al vencer su plazo de conservación. No admite cambios.', permiso: null };
+    }
     if (estaCerrado(inc)) {
         return { paso: 'cerrado', titulo: 'Caso cerrado', detalle: 'El caso está cerrado y ya no admite cambios.', permiso: null };
     }

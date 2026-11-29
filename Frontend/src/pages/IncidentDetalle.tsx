@@ -191,6 +191,10 @@ export default function IncidentDetalle() {
     // abierto (el servidor lo exige igual). Es la salida de un hallazgo que llegó sin foto
     // y no se puede cerrar sin una.
     const puedeAgregarFotos = !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
+    const anonimizado = Boolean(incidente.anonimizadoEl);
+    const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
+    const cargoAfectado = incidente.trabajador?.cargo || '';
+    const mostrarAfectado = verPapeles && !anonimizado && clase === 'incidente' && (incidente.tipo === 'accidente' || Boolean(afectado));
     // "Te toca" solo para quien puede hacer el paso DESDE ESTA PANTALLA: los pasos (clasificar,
     // papeles, cerrar) se hacen en secciones que solo ve quien tiene el historial
     // (`verPapeles`). Con el permiso del paso pero sin esas secciones, el mensaje mandaba a
@@ -224,7 +228,7 @@ export default function IncidentDetalle() {
                     <span className="inc-ficha-sigue-icono"><FiArrowRight size={16} /></span>
                     <div>
                         <div className="inc-ficha-label">Qué sigue</div>
-                        <p>{QUE_SIGUE[clase][siguiente.paso]}</p>
+                        <p>{anonimizado ? siguiente.detalle : QUE_SIGUE[clase][siguiente.paso]}</p>
                         {clase === 'hallazgo' && siguiente.paso === 'cerrar' && plazoLegible(incidente.gobernanza?.plazoRespuestaISO) && (
                             <p className="inc-ficha-sigue-nota">Plazo para corregirlo: {plazoLegible(incidente.gobernanza?.plazoRespuestaISO)}.</p>
                         )}
@@ -261,6 +265,12 @@ export default function IncidentDetalle() {
                             <div>
                                 <dt className="inc-ficha-label">Etapa constructiva</dt>
                                 <dd>{incidente.etapaConstructiva}</dd>
+                            </div>
+                        )}
+                        {mostrarAfectado && (
+                            <div>
+                                <dt className="inc-ficha-label">Trabajador afectado</dt>
+                                <dd>{afectado ? `${afectado}${cargoAfectado ? ` · ${cargoAfectado}` : ''}` : 'Sin registrar'}</dd>
                             </div>
                         )}
                     </dl>
@@ -302,15 +312,15 @@ export default function IncidentDetalle() {
                     </div>
                 </section>
 
-                {verPapeles && puedeClasificar && !cerrado && (
+                {verPapeles && puedeClasificar && !cerrado && !anonimizado && (
                     <ClasificacionDelCaso key={`clasificacion-${incidente.updatedAt}`} incidente={incidente} onCambio={recargar} />
                 )}
 
-                {verPapeles && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles} onCambio={recargar} />}
+                {verPapeles && !anonimizado && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles} onCambio={recargar} />}
 
                 {verPapeles && <MedidasAnteriores incidente={incidente} />}
 
-                {verPapeles && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
+                {verPapeles && !anonimizado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
                 )}
             </div>

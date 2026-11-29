@@ -58,6 +58,7 @@ export default function ClasificacionDelCaso({ incidente, onCambio }: Props) {
     const [granSusto, setGranSusto] = useState<string>(previo?.granSusto == null ? '' : previo.granSusto ? 'si' : 'no');
     const [responsableId, setResponsableId] = useState(incidente.gobernanza?.responsableId ?? '');
     const [plazo, setPlazo] = useState(incidente.gobernanza?.plazoRespuestaISO ? String(incidente.gobernanza.plazoRespuestaISO).slice(0, 10) : '');
+    const [afectadoId, setAfectadoId] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState('');
 
@@ -86,6 +87,7 @@ export default function ClasificacionDelCaso({ incidente, onCambio }: Props) {
             if (responsableId) datos.responsableId = responsableId;
             if (plazo) datos.plazoRespuestaISO = plazo;
         }
+        if (tipo === 'accidente' && afectadoId) datos.afectadoPersonaId = afectadoId;
         setError('');
         setGuardando(true);
         try {
@@ -134,6 +136,24 @@ export default function ClasificacionDelCaso({ incidente, onCambio }: Props) {
                             options={OPCIONES_GRAVEDAD}
                             disabled={guardando}
                         />
+                    </div>
+                )}
+
+                {tipo === 'accidente' && (
+                    <div className="form-group">
+                        <label className="form-label">Trabajador afectado (opcional)</label>
+                        <SelectorResponsable
+                            value={afectadoId}
+                            onChange={setAfectadoId}
+                            disabled={guardando}
+                            cargar={incidentsApi.personasParaAfectado}
+                            ariaLabel="Trabajador afectado"
+                            placeholder={incidente.trabajadorNombre ? 'Elegir a otra persona…' : 'Elige a una persona…'}
+                            mensajeVacio="No hay personas para elegir."
+                        />
+                        {incidente.trabajadorNombre && !afectadoId && (
+                            <p className="form-hint">Registrado: {incidente.trabajadorNombre}. Elige a otra persona solo si hay que corregirlo.</p>
+                        )}
                     </div>
                 )}
 

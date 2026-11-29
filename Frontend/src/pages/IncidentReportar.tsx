@@ -259,7 +259,7 @@ export default function IncidentReportar() {
 
     const handleFileSelect = (elegidas: File[], descartados: number) => {
         // Solo fotos: el servidor no firma la subida de otro tipo de archivo.
-        if (descartados > 0) setFormError('Solo se aceptan fotos (JPG, PNG, WebP o HEIC).');
+        if (descartados > 0) setFormError('Solo se aceptan fotos (JPG, PNG, WebP o HEIC) de hasta 15 MB.');
         setUploadedFiles((prev) => {
             if (prev.length + elegidas.length > MAX_FOTOS) setFormError(`Puedes adjuntar hasta ${MAX_FOTOS} fotos por reporte.`);
             return [...prev, ...elegidas].slice(0, MAX_FOTOS);

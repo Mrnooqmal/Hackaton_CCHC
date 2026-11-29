@@ -55,6 +55,7 @@ const CASOS = {
     },
     accidenteConPapelAnulado: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve', papeles: [{ ...papel('diat'), anulado: { motivo: 'x' } }, papel('plan_medidas')] },
     accidenteConOtroNoCuenta: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve', papeles: [papel('otro'), papel('diep')] },
+    accidenteAnonimizado: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'grave', anonimizadoEl: '2040-01-01T00:00:00.000Z' },
     vacio: {},
 };
 

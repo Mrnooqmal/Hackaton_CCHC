@@ -114,6 +114,7 @@ export interface Incident {
     altoPotencial?: boolean;
     // Ausente mientras el caso no se clasifica.
     triaje?: TriajeDelCaso | null;
+    anonimizadoEl?: string | null;
     cierre?: { comentario: string; cerradoPor: string; cerradoEn: string } | null;
     // Solo en `GET /incidents/{id}`: lo calcula el servidor con los papeles reales (el cliente no los recibe).
     siguientePaso?: SiguientePaso;
@@ -270,6 +271,7 @@ export interface ClasificarData {
     /** Solo hallazgos: quién lo corrige y en qué plazo (AAAA-MM-DD). */
     responsableId?: string;
     plazoRespuestaISO?: string;
+    afectadoPersonaId?: string;
 }
 
 export interface AnalyticsData {
@@ -492,6 +494,12 @@ export const incidentsApi = {
      */
     personasACargo: async () => {
         const res = await apiRequest<{ total: number; personas: Worker[] }>('/personas?estado=activo&conPermiso=incidentes.historial');
+        if (res.success && res.data) return { success: true as const, data: res.data.personas };
+        return { success: false as const, data: undefined, error: res.error };
+    },
+
+    personasParaAfectado: async () => {
+        const res = await apiRequest<{ total: number; personas: Worker[] }>('/personas?minimo=1');
         if (res.success && res.data) return { success: true as const, data: res.data.personas };
         return { success: false as const, data: undefined, error: res.error };
     },

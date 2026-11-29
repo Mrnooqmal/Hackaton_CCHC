@@ -68,6 +68,7 @@ const CONSERVADOS = {
     createdAt: 'hecho: cuándo',
     updatedAt: 'hecho: cuándo',
     anonimizadoEl: 'marca del propio proceso',
+    teniaInforme: 'hecho: sí o no (el caso anonimizado tenía informe de investigación)',
 };
 
 /** Campos donde aparecen personas que NO cuentan para el plazo de retención del caso. */
@@ -165,6 +166,7 @@ async function crearCasos() {
     }];
     ok(await pedir(gest(), 'PUT', `/incidents/${a}/medidas/1`, { estado: 'completada' }));
     for (const tipo of ['diat', 'informe_investigacion', 'plan_medidas', 'constancia_aviso_autoridad']) await subirPapel(gest(), a, tipo);
+    objetos.set(`tenants/${A}/incidentes/${a}/${UUID}.jpg`, { ContentType: 'image/jpeg', ContentLength: 2048 });
     ok(await pedir(gest(), 'POST', `/incidents/${a}/evidencias`, { evidencias: [`tenants/${A}/incidentes/${a}/${UUID}.jpg`] }));
     ok(await pedir(gest(), 'POST', `/incidents/${a}/investigations`, { tipo: 'prevencionista', hallazgos: 'Sin arnés', recomendaciones: 'Capacitar', medidas: ['Arnés obligatorio'] }));
     await pedir(prev(), 'POST', `/incidents/${a}/viewed`, {});
@@ -182,6 +184,7 @@ async function crearCasos() {
     }))).incidentId;
     ok(await pedir(gest(), 'PUT', `/incidents/${h}/gobernanza`, { estadoCierre: 'en_proceso', comentarioCierre: 'Se pidió la baranda' }));
     ok(await pedir(prev(), 'PUT', `/incidents/${h}/triaje`, { tipo: 'condicion_subestandar', responsableId: personas.otraResponsable, plazoRespuestaISO: hoyMas(6) }));
+    objetos.set(`tenants/${A}/incidentes/${h}/${UUID}.png`, { ContentType: 'image/png', ContentLength: 2048 });
     ok(await pedir(trab(), 'POST', `/incidents/${h}/evidencias`, { evidencias: [`tenants/${A}/incidentes/${h}/${UUID}.png`] }));
     ok(await pedir(prev(), 'PUT', `/incidents/${h}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'Reparada' }));
 

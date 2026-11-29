@@ -7,11 +7,12 @@ const almacenamiento = require('../../lib/almacenamiento');
 const {
     EXTENSION_POR_MIME, EXTENSION_POR_MIME_FOTO, MIME_PAPELES, MAX_BYTES_PAPEL, MAX_MEDIDAS_INMEDIATAS,
     tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA,
+    MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
 const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
-const { guardarTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
+const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
 const { hmacRut } = require('../../lib/cifradoCampo');
 const { validateRut, normalizeRol } = require('../../lib/utils/validation');
 const { construirMensaje } = require('../../lib/bandeja');
@@ -45,9 +46,9 @@ const nombreDeDescarga = (papel) => {
  * indefinido, DynamoDB rechaza la escritura. Agrega `:leido` a `valores` cuando hace falta.
  */
 const condicionDeLectura = (incidente, valores) => {
-    if (!incidente.updatedAt) return 'attribute_not_exists(updatedAt)';
+    if (!incidente.updatedAt) return 'attribute_not_exists(anonimizadoEl) AND attribute_not_exists(updatedAt)';
     valores[':leido'] = incidente.updatedAt;
-    return 'updatedAt = :leido';
+    return 'attribute_not_exists(anonimizadoEl) AND updatedAt = :leido';
 };
 
 /** Avisos a la bandeja que se escriben a la vez: lo justo para no esperar de a uno ni saturar la tabla. */
@@ -796,6 +797,32 @@ class IncidentsRepository {
         }
     }
 
+    async objetoSubido(s3Key) {
+        try {
+            return await s3Client.send(new HeadObjectCommand({
+                Bucket: almacenamiento.bucketDeClave(s3Key),
+                Key: s3Key,
+                ChecksumMode: 'ENABLED',
+            }));
+        } catch (err) {
+            const estado = err?.$metadata?.httpStatusCode;
+            if (err?.name === 'NotFound' || estado === 404 || estado === 403) return null;
+            throw err;
+        }
+    }
+
+    async revisarFotos(claves) {
+        const cabeceras = await Promise.all(claves.map((clave) => this.objetoSubido(clave)));
+        if (cabeceras.some((c) => !c)) return { estado: 400, error: 'No encontramos una de las fotos subidas. Vuelve a subirla.' };
+        if (cabeceras.some((c) => !MIME_FOTOS.includes(String(c.ContentType || '').split(';')[0].trim()))) {
+            return { estado: 400, error: 'Uno de los archivos subidos no es una foto válida (JPG, PNG, WebP o HEIC).' };
+        }
+        if (cabeceras.some((c) => Number(c.ContentLength) > MAX_BYTES_FOTO)) {
+            return { estado: 413, error: `Cada foto puede pesar hasta ${Math.round(MAX_BYTES_FOTO / (1024 * 1024))} MB.` };
+        }
+        return null;
+    }
+
     // UPLOAD EVIDENCE
     async uploadEvidence({ fileName, fileType, incidentId, tenantId, checksumSha256 }) {
         // Sin el nombre del archivo: suele traer el de la persona.
@@ -974,7 +1001,7 @@ class IncidentsRepository {
      * hallazgo pueden venir además `responsableId`, `responsableNombre` y
      * `plazoRespuestaISO` (la persona que lo va a corregir).
      */
-    async clasificar(incidente, datos, personaId) {
+    async clasificar(incidente, datos, personaId, afectado = null) {
         const ahora = new Date().toISOString();
         const clasificacion = clasificacionDelTipo(datos.tipo);
         const esHallazgoNuevo = clasificacion === 'hallazgo';
@@ -1034,7 +1061,23 @@ class IncidentsRepository {
         }
 
         console.log('[TRIAJE] incidente', incidente.incidentId, '| tipo', datos.tipo, '| altoPotencial', campos.altoPotencial);
-        return this.actualizarCaso(incidente, campos, quitar);
+        if (!afectado) return this.actualizarCaso(incidente, campos, quitar);
+
+        const trabajador = {
+            nombre: `${afectado.nombre || ''} ${afectado.apellido || ''}`.trim(),
+            rut: afectado.rut || '',
+            genero: afectado.genero || '',
+            cargo: afectado.cargo || '',
+        };
+        campos.trabajadorNombre = trabajador.nombre;
+        campos.afectadoRutHmac = validateRut(trabajador.rut).valid ? await hmacRut(trabajador.rut) : null;
+        const previa = await leerTraza(this.incidentsTable, 'incidentId', incidente.incidentId);
+        const actualizado = await this.actualizarCaso(incidente, campos, quitar);
+        await guardarTraza(this.incidentsTable, 'incidentId', incidente.incidentId, {
+            trabajador,
+            reporteFlash: previa?.reporteFlash ?? incidente.reporteFlash ?? null,
+        });
+        return actualizado;
     }
 
     /**
@@ -1145,18 +1188,9 @@ class IncidentsRepository {
         const yaEsta = previos.find((p) => p.s3Key === s3Key);
         if (yaEsta) return { papel: yaEsta, yaRegistrado: true };
 
-        let cabecera;
-        try {
-            cabecera = await s3Client.send(new HeadObjectCommand({
-                Bucket: almacenamiento.bucketDeClave(s3Key),
-                Key: s3Key,
-                ChecksumMode: 'ENABLED',
-            }));
-        } catch (err) {
-            if (err?.name === 'NotFound' || err?.$metadata?.httpStatusCode === 404) {
-                throw Object.assign(new Error('No encontramos el archivo subido. Vuelve a subirlo.'), { statusCode: 400 });
-            }
-            throw err;
+        const cabecera = await this.objetoSubido(s3Key);
+        if (!cabecera) {
+            throw Object.assign(new Error('No encontramos el archivo subido. Vuelve a subirlo.'), { statusCode: 400 });
         }
         // Lo que S3 tiene guardado manda sobre lo que diga el cliente.
         const tipoMime = String(cabecera.ContentType || '').split(';')[0].trim();

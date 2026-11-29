@@ -12,6 +12,9 @@ interface Props {
     id?: string;
     placeholder?: string;
     nombreActual?: string | null;
+    cargar?: typeof incidentsApi.personasACargo;
+    ariaLabel?: string;
+    mensajeVacio?: string;
 }
 
 /**
@@ -24,14 +27,19 @@ interface Props {
  * las filtra (`estado=activo`): antes la pantalla dejaba pasar las fichas sin estado y las
  * pendientes, y el servidor las rechazaba al guardar.
  */
-export default function SelectorResponsable({ value, onChange, disabled, id, placeholder = 'Elige a una persona…', nombreActual }: Props) {
+export default function SelectorResponsable({
+    value, onChange, disabled, id, placeholder = 'Elige a una persona…', nombreActual,
+    cargar = incidentsApi.personasACargo,
+    ariaLabel = 'Persona responsable',
+    mensajeVacio = 'Nadie activo puede ver el historial de incidentes. Pide a quien administra la empresa que dé ese permiso.',
+}: Props) {
     const [personas, setPersonas] = useState<PersonaListada[] | null>(null);
 
     const [falloCarga, setFalloCarga] = useState(false);
 
     useEffect(() => {
         let cancelado = false;
-        incidentsApi.personasACargo().then((res) => {
+        cargar().then((res) => {
             if (cancelado) return;
             setFalloCarga(!res.success);
             setPersonas(res.success && res.data ? (res.data as PersonaListada[]) : []);
@@ -41,7 +49,7 @@ export default function SelectorResponsable({ value, onChange, disabled, id, pla
             setPersonas([]);
         });
         return () => { cancelado = true; };
-    }, []);
+    }, [cargar]);
 
     const opciones = useMemo(() => {
         const lista = (personas ?? [])
@@ -63,7 +71,7 @@ export default function SelectorResponsable({ value, onChange, disabled, id, pla
         <>
         <Select
             id={id}
-            ariaLabel="Persona responsable"
+            ariaLabel={ariaLabel}
             value={value}
             onChange={onChange}
             options={opciones}
@@ -72,7 +80,7 @@ export default function SelectorResponsable({ value, onChange, disabled, id, pla
             searchable
         />
         {falloCarga && <p className="form-hint" role="alert">No pudimos cargar las personas. Revisa tu conexión y vuelve a abrir esta sección.</p>}
-        {!falloCarga && sinOpciones && <p className="form-hint">Nadie activo puede ver el historial de incidentes. Pide a quien administra la empresa que dé ese permiso.</p>}
+        {!falloCarga && sinOpciones && <p className="form-hint">{mensajeVacio}</p>}
         </>
     );
 }

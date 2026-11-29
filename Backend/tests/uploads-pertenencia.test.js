@@ -276,8 +276,8 @@ test('los papeles de un caso no se entregan ni se confirman por las rutas genér
     const lote = datos(await uploads.getBatchDownloadUrls(ev(EMPRESA_A, { fileKeys: claves }, todos)));
     assert.deepEqual(lote.urls.map((u) => u.downloadUrl), [null, null]);
 
-    const foto = `tenants/${EMPRESA_A}/incidentes/inc-1/foto.jpg`;
-    assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey: foto }))).statusCode, 200);
+    const suelto = `tenants/${EMPRESA_A}/incidentes/123-adjunto.pdf`;
+    assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey: suelto }))).statusCode, 200);
 });
 
 test('la descarga firmada de documentos no entrega un papel de un caso referenciado por un documento', async () => {

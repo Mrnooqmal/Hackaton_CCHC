@@ -54,8 +54,8 @@ La pantalla **Incidentes y hallazgos** tiene dos pestañas, según tus permisos:
      **Dictar** y contarlo en voz alta: la plataforma lo transcribe a texto. El dictado necesita tu
      autorización, porque el audio se envía a un servicio externo para pasarlo a texto. Ver
      [Tus datos y tu privacidad](/terreno/mis-datos#lo-que-autorizas).
-   - **Evidencia fotográfica** *(opcional)* — sube fotos (JPG, PNG, WebP o HEIC) o tómalas con la
-     cámara del teléfono. Si reportas sin fotos, puedes agregarlas después desde la página del
+   - **Evidencia fotográfica** *(opcional)* — sube fotos (JPG, PNG, WebP o HEIC, de hasta 15 MB
+     cada una) o tómalas con la cámara del teléfono. Si reportas sin fotos, puedes agregarlas después desde la página del
      reporte.
    - **Medidas inmediatas** *(opcional)* — qué se hizo en el momento para contener el riesgo.
 4. Revisa la **Confirmación de envío** y envía.

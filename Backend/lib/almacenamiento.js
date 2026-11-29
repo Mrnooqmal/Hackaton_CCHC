@@ -104,10 +104,26 @@ const esClaveAnteriorDeIncidente = (clave) => {
     return !c.startsWith('tenants/') && /^[^/]+\/documents\/[^/]+$/.test(c) && !c.includes('..');
 };
 
-const PAPEL_DE_INCIDENTE = /^tenants\/[^/]+\/incidentes\/[^/]+\/papeles\//;
+const ARCHIVO_DE_INCIDENTE = /^tenants\/[^/]+\/incidentes\/[^/]+\//;
 
-const esPapelDeIncidente = (clave) =>
-    PAPEL_DE_INCIDENTE.test(String(clave || '')) || esClaveAnteriorDeIncidente(clave);
+const esArchivoDeIncidente = (clave) =>
+    ARCHIVO_DE_INCIDENTE.test(String(clave || '')) || esClaveAnteriorDeIncidente(clave);
+
+const INFORME_DE_INVESTIGACION = /^tenants\/[^/]+\/registros\/[^/]+\/investigaciones\//;
+
+const esInformeDeInvestigacion = (clave) => INFORME_DE_INVESTIGACION.test(String(clave || ''));
+
+const esDeOtraEmpresa = (clave, tenantId) => {
+    const texto = String(clave || '');
+    return texto.startsWith('tenants/') && !texto.startsWith(prefijoDeEmpresa(tenantId));
+};
+
+const clavesDeDocumento = (doc) => [
+    doc?.s3Key,
+    doc?.archivoUrl,
+    doc?.documentoFirmadoS3Key,
+    ...(Array.isArray(doc?.versiones) ? doc.versiones.map((v) => v.s3Key) : []),
+].filter(Boolean);
 
 /**
  * Bucket donde vive una clave ya existente.
@@ -196,7 +212,10 @@ module.exports = {
     prefijoDeEmpresa,
     esDeLaEmpresa,
     esClaveAnteriorDeIncidente,
-    esPapelDeIncidente,
+    esArchivoDeIncidente,
+    esInformeDeInvestigacion,
+    esDeOtraEmpresa,
+    clavesDeDocumento,
     claveEstampado,
     claveLectura,
     nombreBucketEvidencia: () => EVIDENCIA_BUCKET,

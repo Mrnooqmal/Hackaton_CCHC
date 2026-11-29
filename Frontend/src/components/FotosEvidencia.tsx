@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FiUpload, FiX } from 'react-icons/fi';
-import { MIME_FOTOS } from '../utils/casos';
+import { MAX_BYTES_FOTO, MIME_FOTOS } from '../utils/casos';
 import { plural } from '../utils/plural';
 
 /**
@@ -70,7 +70,7 @@ interface ZonaProps {
 /** Zona de carga de fotos: el mismo bloque del formulario de reporte y del detalle del caso. */
 export function ZonaCargaFotos({ id, onElegir, disabled = false }: ZonaProps) {
     const alElegir = (archivos: File[]) => {
-        const fotos = archivos.filter((f) => MIME_FOTOS.includes(f.type));
+        const fotos = archivos.filter((f) => MIME_FOTOS.includes(f.type) && f.size <= MAX_BYTES_FOTO);
         onElegir(fotos, archivos.length - fotos.length);
     };
 

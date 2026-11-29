@@ -18,7 +18,8 @@ const {
     TIPOS_HALLAZGO, TIPOS_INCIDENTE, GRAVEDADES, clasificacionDelTipo, esHallazgo,
     MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, MAX_EVIDENCIAS_POR_ENVIO, MAX_EVIDENCIAS_TOTAL, MIME_FOTOS, EXTENSION_POR_MIME_FOTO,
 } = require('../../lib/casos');
-const { resumenDelCaso, evaluarCierre } = require('../../lib/casos-servidor');
+const { resumenDelCaso, evaluarCierre, ERROR_ANONIMIZADO } = require('../../lib/casos-servidor');
+const auditoria = require('../../lib/gobernanza/auditoria');
 
 const incidentsRepo = new IncidentsRepository();
 const router = Router();
@@ -82,7 +83,7 @@ const sinPermiso = (mensaje) => jsonResponse({ success: false, error: mensaje },
  */
 const rechazoParaEvidencia = (incidente, sesion) => {
     if (!incidente) return noEncontrado();
-    if (incidente.reportadoPor === sesion.personaId || sesionPuede(sesion, PERMISSIONS.INCIDENTES_REPORTAR)) return null;
+    if (incidente.reportadoPor === sesion.personaId || sesionPuede(sesion, PERMISSIONS.INCIDENTES_REPORTAR)) return rechazoSiAnonimizado(incidente);
     if (!puedeLeer(incidente, sesion)) return noEncontrado();
     return sinPermiso('Solo quien reportó el caso puede adjuntarle evidencia.');
 };
@@ -95,8 +96,14 @@ const rechazoParaEvidencia = (incidente, sesion) => {
 const rechazoParaGestionar = (incidente, sesion, permiso, mensaje) => {
     if (!puedeLeer(incidente, sesion)) return noEncontrado();
     if (!sesionPuede(sesion, permiso)) return sinPermiso(mensaje);
-    return null;
+    return rechazoSiAnonimizado(incidente);
 };
+
+const rechazoSiAnonimizado = (incidente) => (incidente?.anonimizadoEl
+    ? jsonResponse({ success: false, error: ERROR_ANONIMIZADO }, 409)
+    : null);
+
+const sinAfectado = ({ trabajador, trabajadorNombre, afectadoRutHmac, ...resto }) => resto;
 
 /**
  * Un caso cerrado no acepta cambios (clasificación, papeles,
@@ -337,7 +344,7 @@ async function list(request) {
         const { obraId, tipo, estado, fechaInicio, fechaFin } = request.query || {};
         const tenantId = ses.sesion.tenantId;
         const { items: todos } = await incidentsRepo.list({ tenantId, obraId, tipo, estado, fechaInicio, fechaFin });
-        const items = veHistorial(ses.sesion) ? todos : todos.filter((i) => i.reportadoPor === ses.sesion.personaId);
+        const items = veHistorial(ses.sesion) ? todos : todos.filter((i) => i.reportadoPor === ses.sesion.personaId).map(sinAfectado);
 
         // Return in format expected by frontend: data is the array, total is top-level
         return jsonResponse({
@@ -363,7 +370,8 @@ async function get(request) {
         const result = await incidentsRepo.get(request.params.id, item);
         // El siguiente paso se calcula acá, con los papeles reales: el cliente no los
         // recibe (`sinPapeles`) y no podría calcularlo él.
-        return jsonResponse({ ...result, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result) });
+        const visible = veHistorial(ses.sesion) ? result : sinAfectado(result);
+        return jsonResponse({ ...visible, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result) });
     } catch (err) {
         return errorResponse(err);
     }
@@ -377,7 +385,7 @@ async function markViewed(request) {
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         if (!puedeLeer(incidente, ses.sesion)) return noEncontrado();
         // Quién lo vio es quien tiene la sesión.
-        await incidentsRepo.markAsViewed(request.params.id, ses.sesion.personaId);
+        if (!incidente.anonimizadoEl) await incidentsRepo.markAsViewed(request.params.id, ses.sesion.personaId);
         return jsonResponse({ success: true });
     } catch (err) {
         return errorResponse(err);
@@ -489,6 +497,8 @@ async function agregarEvidencias(request) {
         if (previas.length + nuevas.length > MAX_EVIDENCIAS_TOTAL) {
             return jsonResponse({ success: false, error: `El caso admite hasta ${MAX_EVIDENCIAS_TOTAL} archivos de evidencia` }, 400);
         }
+        const problema = await incidentsRepo.revisarFotos(nuevas);
+        if (problema) return jsonResponse({ success: false, error: problema.error }, problema.estado);
         const result = await incidentsRepo.agregarEvidencias(incidente, nuevas);
         return jsonResponse({ success: true, data: { evidencias: result.evidencias } });
     } catch (err) {
@@ -893,7 +903,28 @@ async function clasificar(request) {
             }
         }
 
-        const incident = await incidentsRepo.clasificar(incidente, datos, sesion.personaId);
+        let afectado = null;
+        if (body.afectadoPersonaId !== undefined && body.afectadoPersonaId !== null && body.afectadoPersonaId !== '') {
+            if (body.tipo !== 'accidente') return solicitudInvalida('Solo un accidente lleva trabajador afectado.');
+            afectado = await personaDeLaEmpresa(body.afectadoPersonaId, sesion);
+            if (!afectado) return jsonResponse({ success: false, error: 'Persona no encontrada' }, 404);
+            if (afectado.solicitudesBloqueo?.length > 0) {
+                return solicitudInvalida('Esa persona no puede registrarse como afectada en este momento.');
+            }
+        }
+
+        const incident = await incidentsRepo.clasificar(incidente, datos, sesion.personaId, afectado);
+        if (afectado) {
+            await auditoria.registrar({
+                tenantId: sesion.tenantId,
+                operacion: 'datos.modificacion',
+                actor: { id: sesion.personaId, tipo: 'persona', rol: sesion.rol },
+                origen: auditoria.origenDe(request.event),
+                titulares: [afectado.personaId],
+                recurso: { tipo: 'incidente', id: incidente.incidentId },
+                detalle: { campos: ['afectado'] },
+            });
+        }
         return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Caso clasificado.' });
     } catch (err) {
         return errorResponse(err);
