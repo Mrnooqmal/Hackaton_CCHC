@@ -43,14 +43,16 @@ const ESTADO_POR_CODIGO = {
 };
 const error409 = (m, c) => Object.assign(new Error(m), { codigo: c });
 
-const claveValida = (key, tenantId) => esDeLaEmpresa(key, tenantId) || esClaveAnteriorDeIncidente(key);
+const incidentesDe = (operaciones) => new Set(operaciones.filter((o) => o.tabla === 'INCIDENTS_TABLE').map((o) => o.clave.incidentId));
+const claveValida = (key, tenantId, incidentes) => esDeLaEmpresa(key, tenantId)
+    || (esClaveAnteriorDeIncidente(key) && incidentes.has(key.split('/')[0]));
 
 // ─── Contenido actual (se recalcula al proponer, aprobar y ejecutar) ─────────
 
-async function versionesDe(tenantId, keys) {
+async function versionesDe(tenantId, keys, incidentes) {
     const res = {};
     for (const key of keys) {
-        if (!claveValida(key, tenantId)) throw error409('Un archivo del plan no es de esta empresa.', 'ESTADO_INVALIDO');
+        if (!claveValida(key, tenantId, incidentes)) throw error409('Un archivo del plan no es de esta empresa.', 'ESTADO_INVALIDO');
         const versiones = [];
         let marcador; let marcadorVersion;
         do {
@@ -87,7 +89,7 @@ async function todo(params) {
 async function contenidoActual(tenantId, ambito, { hoy = new Date() } = {}) {
     if (ambito.origen === L.ORIGENES.RETENCION) {
         const plan = await calcularPlan(await empresa(tenantId), { hoy });
-        return L.contenidoDesdePlan(plan, await versionesDe(tenantId, plan.archivos.suprimir));
+        return L.contenidoDesdePlan(plan, await versionesDe(tenantId, plan.archivos.suprimir, incidentesDe(plan.acciones)));
     }
     if (ambito.origen === L.ORIGENES.SOLICITUD) {
         const s = (await docClient.send(new GetCommand({ TableName: T('GOBERNANZA_TABLE'), Key: { tenantId, sk: `SOLICITUD#${ambito.solicitudId}` }, ConsistentRead: true }))).Item;
@@ -171,8 +173,9 @@ async function ejecutarContenido(tenantId, contenido) {
             resultado.errores.push({ tabla: op.tabla, clave: op.clave, error: err.name || 'Error' });
         }
     }
+    const incidentes = incidentesDe(contenido.operaciones);
     for (const a of contenido.archivos) {
-        if (!claveValida(a.key, tenantId)) { resultado.errores.push({ key: a.key, error: 'OtraEmpresa' }); continue; }
+        if (!claveValida(a.key, tenantId, incidentes)) { resultado.errores.push({ key: a.key, error: 'OtraEmpresa' }); continue; }
         for (const versionId of a.versiones) {
             try {
                 await s3Client.send(new DeleteObjectCommand({ Bucket: bucketDeClave(a.key), Key: a.key, VersionId: versionId, BypassGovernanceRetention: true }));

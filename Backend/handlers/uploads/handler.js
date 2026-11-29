@@ -81,25 +81,30 @@ const { clavesDeDocumento } = almacenamiento;
 const documentosPorClave = async (tenantId) => {
     const mapa = new Map();
     try {
-        const res = await docClient.send(new QueryCommand({
-            TableName: DOCUMENTS_TABLE,
-            IndexName: 'tenantId-index',
-            KeyConditionExpression: 'tenantId = :t',
-            ExpressionAttributeValues: { ':t': tenantId },
-        }));
-        for (const doc of (res.Items || [])) {
-            for (const clave of clavesDeDocumento(doc)) {
-                if (!mapa.has(clave)) mapa.set(clave, doc);
+        let desde;
+        do {
+            const res = await docClient.send(new QueryCommand({
+                TableName: DOCUMENTS_TABLE,
+                IndexName: 'tenantId-index',
+                KeyConditionExpression: 'tenantId = :t',
+                ExpressionAttributeValues: { ':t': tenantId },
+                ...(desde ? { ExclusiveStartKey: desde } : {}),
+            }));
+            for (const doc of (res.Items || [])) {
+                for (const clave of clavesDeDocumento(doc)) {
+                    if (!mapa.has(clave)) mapa.set(clave, doc);
+                }
             }
-        }
+            desde = res.LastEvaluatedKey;
+        } while (desde);
     } catch (err) {
-        // Si la consulta falla se deniega lo heredado, no se abre: los archivos
-        // bajo el prefijo de la empresa siguen sirviéndose igual. Desde afuera eso
-        // se ve como "ese archivo no existe", así que el fallo queda medible.
         registrarFallo('uploads.documentos-referencia', err);
+        return null;
     }
     return mapa;
 };
+
+const sinVerificar = () => error('No se pudo verificar el archivo. Intenta de nuevo en unos minutos.', 503);
 
 /**
  * ¿Puede esta sesión leer esta clave?
@@ -271,6 +276,7 @@ module.exports.getDownloadUrl = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (!puedeLeerClave(body.fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }
@@ -335,6 +341,7 @@ module.exports.confirmUpload = conAuditoriaSalud(async (event) => {
             return error('Archivo no encontrado', 404);
         }
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (!puedeLeerClave(fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }
@@ -418,6 +425,7 @@ module.exports.deleteFile = async (event) => {
         // sobre ese archivo. Para eso está el borrado del documento, que sí
         // comprueba firmas (y las conserva archivando versiones).
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (mapaDocs.has(fileKey)) {
             return error('Este archivo respalda un documento del sistema. Elimina el documento si corresponde.', 409);
         }
@@ -475,6 +483,7 @@ module.exports.getBatchDownloadUrls = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         const expiresIn = 900;
 
         const urls = await Promise.all(
@@ -545,6 +554,7 @@ module.exports.getLectura = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (!puedeLeerClave(body.fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }

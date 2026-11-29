@@ -28,6 +28,7 @@ const anotarDocumentosSalud = (docs, tipo = TIPOS_ACCESO_SALUD.DOCUMENTO) => {
 };
 const { DESTINATARIO, MEDIO } = require('../../lib/distribucion');
 const almacenamiento = require('../../lib/almacenamiento');
+const { archivoNoAdmitido } = require('../../lib/claves-propias');
 const { camposDeArchivo, verificarArchivo } = require('../../lib/huellaArchivo');
 const {
     firmoLaAsignacion, hayFirmas, esCopiaIndividual, asignacionPendiente, relatorPendiente,
@@ -282,32 +283,6 @@ const esProcedimiento = (tipo) => TIPOS_PROCEDIMIENTO.has(tipo);
 const TIPOS_CORPORATIVOS = new Set(['REGLAMENTO_INTERNO', 'POLITICA_SSO']);
 
 const ARCHIVO_NO_ADMITIDO = 'El archivo indicado no pertenece a tu empresa.';
-
-const referenciaClavesPropias = async (claves, tenantId, actual) => {
-    const pendientes = new Set(claves);
-    almacenamiento.clavesDeDocumento(actual).forEach((c) => pendientes.delete(c));
-    let desde;
-    while (pendientes.size > 0) {
-        const res = await docClient.send(new QueryCommand({
-            TableName: TABLE_NAME,
-            IndexName: 'tenantId-index',
-            KeyConditionExpression: 'tenantId = :t',
-            ExpressionAttributeValues: { ':t': tenantId },
-            ...(desde ? { ExclusiveStartKey: desde } : {}),
-        }));
-        for (const doc of (res.Items || [])) almacenamiento.clavesDeDocumento(doc).forEach((c) => pendientes.delete(c));
-        desde = res.LastEvaluatedKey;
-        if (!desde) break;
-    }
-    return pendientes.size === 0;
-};
-
-const archivoNoAdmitido = async (claves, tenantId, actual = null) => {
-    const lista = claves.filter(Boolean).map(String);
-    if (lista.some((c) => almacenamiento.esDeOtraEmpresa(c, tenantId))) return true;
-    const heredadas = lista.filter((c) => c.startsWith('general/'));
-    return heredadas.length > 0 && !await referenciaClavesPropias(heredadas, tenantId, actual);
-};
 
 /**
  * POST /documents - Crear nuevo documento

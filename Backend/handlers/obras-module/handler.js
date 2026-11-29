@@ -12,7 +12,7 @@ const { success, error, created, cors } = require('../../lib/utils/response');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro } = require('../../lib/degradacion');
 const { evaluarCierre } = require('../../lib/casos-servidor');
-const { PERMISO_CLASIFICAR } = require('../../lib/casos');
+const { PERMISO_CLASIFICAR, esHallazgo } = require('../../lib/casos');
 const { conAuditoriaSalud, anotarAccesoSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 
 const respuestaErrorDeFirma = (firmaErr) => {
@@ -330,6 +330,9 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 return error('Incidente no encontrado', 404);
             }
             if ((incident.obraId || null) !== obraId) return error('El incidente no pertenece a esta obra', 400);
+            if (esHallazgo(incident)) {
+                return error('Un hallazgo no lleva informe de investigación de accidente. Ciérralo desde el detalle del caso.', 400);
+            }
 
             const comentarioCierre = typeof body.comentarioCierre === 'string' && body.comentarioCierre.trim()
                 ? body.comentarioCierre
@@ -353,6 +356,9 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 });
             } catch (firmaErr) {
                 return respuestaErrorDeFirma(firmaErr);
+            }
+            if (!resultado.s3Key) {
+                return error('No se pudo guardar el archivo del informe, así que el caso no se cerró. Vuelve a firmarlo en unos minutos.', 502);
             }
 
             const rechazo = await cerrarYEnlazarInforme({

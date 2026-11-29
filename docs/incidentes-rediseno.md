@@ -227,7 +227,7 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 - La lista de investigaciones pendientes de la obra dice si el plan de medidas está subido. Los indicadores de `RegistroService` no cambian.
 - El registro AT/EP responde igual que el cierre ante un PIN incorrecto y ante una persona que no puede firmar (400, 403 o 409 en vez de 500).
 - Tras una revisión independiente: 503 si no se pueden leer los roles, el informe no se entrega en un caso anonimizado, los anulados no ocupan cupo y la lista avisa si no pudo consultar el informe.
-- Pendiente y por decidir (anterior al rediseño): si falla la escritura del informe en S3, `RegistroService.generarInformeInvestigacion` sigue, y el caso se cierra con un informe sin archivo.
+- Anterior al rediseño: si falla la escritura del informe en S3, `RegistroService.generarInformeInvestigacion` sigue. Desde la segunda tanda del 29 de noviembre el caso ya no se cierra (ver abajo).
 
 ### Correcciones de privacidad y acceso (29 de noviembre)
 
@@ -237,6 +237,16 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 - **Claves de otra empresa:** crear o versionar un documento rechaza una clave `tenants/` ajena, y una `general/` que ningún documento propio referencie. Las rutas de descarga tampoco entregan una clave ajena ya guardada. Las plantillas con clave ajena se ignoran. La clave del logo la escribe solo el servidor (el cliente solo puede borrarla).
 - **Confirmar una subida:** `POST /uploads/confirm` entregaba un enlace de descarga de cualquier clave de la propia empresa, incluidos los archivos de salud ajenos. Ahora aplica el mismo control que la descarga (permiso, huella y auditoría). Lo recién subido, todavía sin documento, se confirma igual.
 - **Pendiente:** «Descargar» y el visor de la obra piden el PDF con anexo de firmas, que falla con el informe Art. 71 porque es HTML. Viene de antes.
+
+### Segunda tanda del 29 de noviembre
+
+- **Plazo de retención:** lo fijan solo el afectado, quien generó el reporte, el responsable del hallazgo y los responsables de medidas antiguas, como antes del rediseño (`personasDePlazo`). Quien clasificó, cerró, reabrió, verificó o subió papeles sigue en la exportación al titular y en el informe de brecha (`personasDe`), pero no alarga el plazo: un prevencionista vigente dejaba el caso sin anonimizar.
+- **Cierre desde la obra:** sin archivo del informe responde 502 y no cierra ni enlaza. El documento y la firma ya quedaron escritos y no se deshacen. Un hallazgo se rechaza antes de firmar. El botón solo aparece con `incidentes.calificar_accidente`.
+- **Consulta de documentos en `/uploads`:** lee todas las páginas. Si falla, responde 503 en todas las rutas, incluido el borrado: sin la lista no se sabe si un archivo es de salud o respalda un documento.
+- **Claves fuera de `tenants/{empresa}/`:** solo se admiten si un documento propio ya las referencia, también en las plantillas. Las formas antiguas no dicen de qué empresa son.
+- **Lotes:** una clave antigua `{incidente}/documents/…` se borra solo si ese incidente está en el lote, porque el borrado salta la retención.
+- **Sin `incidentes.historial`:** el detalle y el listado tampoco entregan `reporteFlash.afectados` ni `investigaciones`.
+- **Huella de los papeles:** se comprueba al pedir el enlace. Los que no la tienen registrada se entregan.
 
 ### Decisiones de implementación
 
@@ -269,7 +279,7 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 - La lectura de casos está fuera del repositorio para que el panel del FUF no tenga que construirlo.
 - `reportadoPor` guardaba un nombre antes del 15 de septiembre de 2026: la retención lo cuenta como persona solo si tiene forma de id o el caso es posterior.
 - Las DIAT y DIEP del contrato anterior entran en la retención solo si la clave es de ese incidente.
-- La exportación para el titular usa las mismas personas que la retención; los días perdidos salen solo si el titular es el afectado.
+- La exportación para el titular usa todas las personas que aparecen en el caso; los días perdidos salen solo si el titular es el afectado.
 
 **Pantallas**
 
@@ -303,12 +313,13 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 - Correr Playwright.
 - Base de conocimiento (`okf/`, rama `docs/okf`): agregar D-43 y la anulación de papeles cuando esa rama tenga estos documentos.
 - Coordinar con Adrean la fase ACTUAR y los indicadores de `RegistroService`.
-- La ayuda del formulario de gobernanza todavía pide "las medidas completas", y el de reporte de incidentes dice que se avisa "al jefe directo": ninguna de las dos cosas es así.
-- Si falla la consulta de documentos en `/uploads`, o si la empresa tiene más documentos que una página de la consulta, un archivo de salud que no quede en el resultado se entrega como uno sin documento. Es anterior al rediseño.
+- Si dos documentos referencian el mismo archivo y solo uno es de salud, `/uploads` aplica el resguardo según cuál aparezca primero. Es anterior al rediseño.
+- Un documento guardado antes con una clave antigua ajena sigue contando como referencia propia: revisar los datos.
+- Editar, gobernanza e investigaciones devuelven el incidente completo a quien puede gestionar sin `incidentes.historial`.
 - Sin verificar: las DIAT de 2025 y 2026 con la clave antigua (en dev no hay ninguna), el modo sin señal y el tema oscuro.
 
 **Por decidir.**
-- Si falla la escritura del informe en S3, el caso se cierra igual y el informe cuenta como cumplido sin archivo. Propuesta: no cerrar el caso. Toca evidencia firmada.
+- Si falla la escritura del informe en S3, queda en el repositorio un informe firmado sin archivo. Evitarlo toca `RegistroService`.
 - Para que un trabajador sea responsable de un hallazgo hay que darle `incidentes.historial`, que abre también las DIAT y DIEP de toda la empresa. Confirmar que es lo que se quiere.
 
 **Levantar el entorno en otro computador.**

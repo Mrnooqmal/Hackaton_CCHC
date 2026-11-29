@@ -1944,7 +1944,7 @@ export default function Incidents() {
                         <textarea className="form-input" rows={3} value={gobForm.comentarioCierre} onChange={(e) => setGobForm({ ...gobForm, comentarioCierre: e.target.value })} style={{ resize: 'vertical' }} />
                         <span className="form-hint">
                             {canCalificarAccidente
-                                ? `Cerrar el hallazgo cierra el caso: pide la clasificación, la foto, el responsable con plazo y las medidas completas. El cierre queda verificado por ti (${user?.nombre || 'usuario actual'}).`
+                                ? `Cerrar el hallazgo cierra el caso: pide la clasificación, al menos una foto, el responsable con plazo y este comentario. El cierre queda verificado por ti (${user?.nombre || 'usuario actual'}).`
                                 : 'El cierre del caso lo hace quien clasifica incidentes (prevención de riesgos).'}
                         </span>
                     </div>

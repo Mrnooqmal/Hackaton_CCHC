@@ -89,3 +89,9 @@ test('sin plantillas con archivo no se recorre a nadie', async () => {
     await syncPlantillasObra({ tenantId: 't1', obra: obra({ JORNAL: {} }) });
     assert.equal(consultas, 0);
 });
+
+test('una plantilla fuera de la carpeta propia, sin documento que la referencie, no se adjunta', async () => {
+    const ajena = { JORNAL: { PROCEDIMIENTO_TRABAJO: { fileKey: 'otra-empresa/documentos/p.pdf', nombre: 'p.pdf' } } };
+    await syncPlantillasObra({ tenantId: 't1', obra: obra(ajena) });
+    assert.deepEqual(creados.map((d) => d.s3Key), [null]);
+});

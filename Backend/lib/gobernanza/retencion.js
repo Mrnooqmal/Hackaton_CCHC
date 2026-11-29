@@ -124,7 +124,7 @@ function planDeRetencion({ personas = [], registros = {}, empresa = {}, hoy = ne
             continue;
         }
         for (const it of registros[fuente.tabla] || []) {
-            const involucradas = [...new Set(fuente.personasDe(it, ctx))];
+            const involucradas = [...new Set((fuente.personasDePlazo || fuente.personasDe)(it, ctx))];
             const archivos = fuente.archivosDe(it);
             // Sin personas identificables: no vence por personas (regla 5).
             if (involucradas.length === 0) { archivos.forEach((k) => conservar(k, INDEFINIDO)); continue; }

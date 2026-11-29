@@ -41,6 +41,7 @@
 
 const { estaCerrado, tieneInforme } = require('../casos');
 const { investigacionAnterior } = require('../casos-servidor');
+const { esClaveAnteriorDeIncidente } = require('../almacenamiento');
 
 const CLASE = { EVIDENCIA: 'evidencia', CONVENIENCIA: 'conveniencia', OPERACIONAL: 'operacional' };
 const AL_VENCER = { SUPRIMIR: 'suprimir', ANONIMIZAR: 'anonimizar', GRUPAL: 'grupal', EMPRESA: 'empresa', TTL: 'ttl' };
@@ -57,6 +58,26 @@ const reportadoPorComoPersona = (it) => {
     if (FORMA_UUID.test(quien)) return quien;
     return typeof it.createdAt === 'string' && it.createdAt.slice(0, 10) >= FECHA_IDENTIDAD_DE_SESION ? quien : null;
 };
+
+const personasDePlazoDeIncidente = (it, ctx = {}) => [
+    ...uno(ctx.personaPorRutHmac?.[it.afectadoRutHmac]), ...uno(it.realizadoPor?.personaId),
+    ...uno(it.gobernanza?.responsableId), ...ids(it.medidasCorrectivas, 'responsableId'),
+].filter(esPersona);
+
+const personasDeIncidente = (it, ctx = {}) => [
+    ...personasDePlazoDeIncidente(it, ctx),
+    ...[
+        reportadoPorComoPersona(it),
+        it.gobernanza?.verificadoPor,
+        it.triaje?.clasificadoPor, ...ids(it.triaje?.anteriores, 'clasificadoPor'),
+        it.cierre?.cerradoPor,
+        ...ids(it.reaperturas, 'reabiertoPor'),
+        ...(Array.isArray(it.reaperturas) ? it.reaperturas.map((r) => r?.cierreAnterior?.cerradoPor) : []),
+        ...ids(it.medidasCorrectivas, 'creadaPor'), ...ids(it.medidasCorrectivas, 'editadaPor'),
+        ...ids(it.papeles, 'subidoPor'),
+        ...(Array.isArray(it.papeles) ? it.papeles.map((p) => p?.anulado?.anuladoPor) : []),
+    ].filter(esPersona),
+];
 
 /**
  * Cada fuente dice, para un ítem de su tabla, qué personas involucra
@@ -163,24 +184,14 @@ const FUENTES = [
         }),
         // La persona afectada se vincula por `afectadoRutHmac` (el mismo HMAC de su
         // ficha), que el proceso resuelve a personaId con `ctx.personaPorRutHmac`.
-        personasDe: (it, ctx = {}) => [
-            ...uno(ctx.personaPorRutHmac?.[it.afectadoRutHmac]), ...uno(it.realizadoPor?.personaId),
-            ...uno(reportadoPorComoPersona(it)),
-            ...uno(it.gobernanza?.responsableId), ...uno(it.gobernanza?.verificadoPor),
-            ...uno(it.triaje?.clasificadoPor), ...ids(it.triaje?.anteriores, 'clasificadoPor'),
-            ...uno(it.cierre?.cerradoPor),
-            ...ids(it.reaperturas, 'reabiertoPor'),
-            ...(Array.isArray(it.reaperturas) ? it.reaperturas.flatMap((r) => uno(r?.cierreAnterior?.cerradoPor)) : []),
-            ...ids(it.medidasCorrectivas, 'responsableId'), ...ids(it.medidasCorrectivas, 'creadaPor'), ...ids(it.medidasCorrectivas, 'editadaPor'),
-            ...ids(it.papeles, 'subidoPor'),
-            ...(Array.isArray(it.papeles) ? it.papeles.flatMap((p) => uno(p?.anulado?.anuladoPor)) : []),
-        ].filter(esPersona),
+        personasDe: personasDeIncidente,
+        personasDePlazo: personasDePlazoDeIncidente,
         archivosDe: (it) => [
             ...(Array.isArray(it.evidencias) ? it.evidencias.map((e) => (typeof e === 'string' ? e : e?.key || e?.fileKey)) : []),
             ...(Array.isArray(it.papeles) ? it.papeles.map((x) => x?.s3Key) : []),
             ...['diat', 'diep'].map((t) => it.documentos?.[t]?.s3Key).filter((k) => typeof k === 'string'
                 && (k.startsWith(`tenants/${it.tenantId}/incidentes/${it.incidentId}/`) || k.startsWith(`${it.incidentId}/documents/`)) && !k.includes('..')),
-        ].filter((k) => typeof k === 'string' && k),
+        ].filter((k) => typeof k === 'string' && k && (!esClaveAnteriorDeIncidente(k) || k.startsWith(`${it.incidentId}/documents/`))),
     },
     {
         tabla: 'SURVEYS_TABLE',

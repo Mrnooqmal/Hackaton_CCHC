@@ -73,7 +73,7 @@ test('reemplazar el archivo archiva la versión anterior y sube el contador', as
     store.doc = {
         documentId: 'd1',
         tenantId: 't1',
-        s3Key: 'obras/politica-v1.pdf',
+        s3Key: 'tenants/t1/obras/politica-v1.pdf',
         archivoNombre: 'politica-v1.pdf',
         version: 1,
         createdBy: 'p-1',
@@ -82,7 +82,7 @@ test('reemplazar el archivo archiva la versión anterior y sube el contador', as
         createdAt: '2026-02-01T10:00:00.000Z',
     };
 
-    const res = await handler.update(ev('d1', { s3Key: 'obras/politica-v2.pdf', archivoNombre: 'politica-v2.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/politica-v2.pdf', archivoNombre: 'politica-v2.pdf' }));
     assert.equal(res.statusCode, 200);
 
     const w = escrito(store.updates[0]);
@@ -91,7 +91,7 @@ test('reemplazar el archivo archiva la versión anterior y sube el contador', as
 
     const [v1] = w.versiones;
     assert.equal(v1.version, 1);
-    assert.equal(v1.s3Key, 'obras/politica-v1.pdf', 'conserva el archivo anterior');
+    assert.equal(v1.s3Key, 'tenants/t1/obras/politica-v1.pdf', 'conserva el archivo anterior');
     assert.equal(v1.archivoNombre, 'politica-v1.pdf');
     assert.equal(v1.publicadaEn, '2026-03-01T10:00:00.000Z', 'conserva la fecha de subida');
     assert.equal(v1.publicadaPorNombre, 'Ana Prevención');
@@ -101,22 +101,22 @@ test('el historial se acumula: la segunda actualización deja dos versiones', as
     store.doc = {
         documentId: 'd1',
         tenantId: 't1',
-        s3Key: 'obras/v2.pdf',
+        s3Key: 'tenants/t1/obras/v2.pdf',
         version: 2,
-        versiones: [{ version: 1, s3Key: 'obras/v1.pdf', publicadaEn: '2026-02-01T00:00:00.000Z' }],
+        versiones: [{ version: 1, s3Key: 'tenants/t1/obras/v1.pdf', publicadaEn: '2026-02-01T00:00:00.000Z' }],
         updatedAt: '2026-03-01T00:00:00.000Z',
     };
 
-    await handler.update(ev('d1', { s3Key: 'obras/v3.pdf' }));
+    await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v3.pdf' }));
 
     const w = escrito(store.updates[0]);
     assert.equal(w.version, 3);
     assert.deepEqual(w.versiones.map((v) => v.version), [1, 2], 'conserva el historial previo y suma el actual');
-    assert.equal(w.versiones[1].s3Key, 'obras/v2.pdf');
+    assert.equal(w.versiones[1].s3Key, 'tenants/t1/obras/v2.pdf');
 });
 
 test('actualizar metadatos sin cambiar el archivo no crea versiones', async () => {
-    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'obras/v1.pdf', version: 1 };
+    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'tenants/t1/obras/v1.pdf', version: 1 };
 
     await handler.update(ev('d1', { fechaCaducidad: '2027-01-01' }));
 
@@ -127,9 +127,9 @@ test('actualizar metadatos sin cambiar el archivo no crea versiones', async () =
 });
 
 test('reenviar el mismo s3Key no crea una versión duplicada', async () => {
-    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'obras/v1.pdf', version: 1 };
+    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'tenants/t1/obras/v1.pdf', version: 1 };
 
-    await handler.update(ev('d1', { s3Key: 'obras/v1.pdf', fechaCaducidad: '2027-01-01' }));
+    await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v1.pdf', fechaCaducidad: '2027-01-01' }));
 
     const w = escrito(store.updates[0]);
     assert.equal(w.versiones, undefined);
@@ -139,7 +139,7 @@ test('reenviar el mismo s3Key no crea una versión duplicada', async () => {
 test('la primera subida (documento sin archivo) no genera versión previa', async () => {
     store.doc = { documentId: 'd1', tenantId: 't1', s3Key: null, version: 1 };
 
-    await handler.update(ev('d1', { s3Key: 'obras/v1.pdf' }));
+    await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v1.pdf' }));
 
     const w = escrito(store.updates[0]);
     assert.equal(w.versiones, undefined, 'no hay nada anterior que archivar');
@@ -154,14 +154,14 @@ test('reemplazar el archivo cambia la clave del PDF estampado', async () => {
     const { claveEstampado } = require('../lib/almacenamiento');
     const firmas = [{ token: 'tok-1' }, { token: 'tok-2' }];
 
-    const antes = claveEstampado({ tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'obras/v1.pdf', firmas });
-    const despues = claveEstampado({ tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'obras/v2.pdf', firmas });
+    const antes = claveEstampado({ tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'tenants/t1/obras/v1.pdf', firmas });
+    const despues = claveEstampado({ tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'tenants/t1/obras/v2.pdf', firmas });
 
     assert.notEqual(antes, despues, 'otro archivo, otra clave');
 
     // Y el update ya no escribe ningún campo de caché.
-    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'obras/v1.pdf', version: 1 };
-    await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    store.doc = { documentId: 'd1', tenantId: 't1', s3Key: 'tenants/t1/obras/v1.pdf', version: 1 };
+    await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     const w = escrito(store.updates[0]);
     assert.equal('documentoFirmadoS3Key' in w, false);
     assert.equal('documentoFirmadoFirmaCount' in w, false);
@@ -169,7 +169,7 @@ test('reemplazar el archivo cambia la clave del PDF estampado', async () => {
 
 test('una firma nueva cambia la clave del PDF estampado', async () => {
     const { claveEstampado } = require('../lib/almacenamiento');
-    const base = { tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'obras/v1.pdf' };
+    const base = { tenantId: 't1', documentId: 'd1', s3KeyOriginal: 'tenants/t1/obras/v1.pdf' };
 
     const conDos = claveEstampado({ ...base, firmas: [{ token: 'a' }, { token: 'b' }] });
     const conTres = claveEstampado({ ...base, firmas: [{ token: 'a' }, { token: 'b' }, { token: 'c' }] });
@@ -192,7 +192,7 @@ const evVersion = (id, body) => ({ ...SESION, pathParameters: { id }, body: JSON
 test('la MIPER acepta publicar una nueva versión', async () => {
     store.doc = {
         documentId: 'd-miper', tenantId: 't1', tipo: 'MIPER', titulo: 'MIPER Obra Central',
-        s3Key: 'obras/miper-v1.pdf', version: 1,
+        s3Key: 'tenants/t1/obras/miper-v1.pdf', version: 1,
         asignaciones: [
             { personaId: 'p-1', estado: 'firmado', fechaFirma: '2026-04-01T12:00:00.000Z' },
             { personaId: 'p-2', estado: 'firmado', fechaFirma: '2026-04-02T12:00:00.000Z' },
@@ -201,22 +201,22 @@ test('la MIPER acepta publicar una nueva versión', async () => {
     };
 
     const res = await handler.nuevaVersion(evVersion('d-miper', {
-        s3Key: 'obras/miper-v2.pdf',
+        s3Key: 'tenants/t1/obras/miper-v2.pdf',
         motivo: 'Se incorporó el riesgo de sílice tras el cambio de faena',
     }));
 
     assert.equal(res.statusCode, 200);
     const w = escrito(store.updates[0]);
     assert.equal(w.version, 2);
-    assert.equal(w.s3Key, 'obras/miper-v2.pdf');
+    assert.equal(w.s3Key, 'tenants/t1/obras/miper-v2.pdf');
     assert.equal(w.versiones.length, 1, 'la v1 queda archivada');
-    assert.equal(w.versiones[0].s3Key, 'obras/miper-v1.pdf');
+    assert.equal(w.versiones[0].s3Key, 'tenants/t1/obras/miper-v1.pdf');
 });
 
 test('publicar una versión de la MIPER obliga a re-firmar', async () => {
     store.doc = {
         documentId: 'd-miper', tenantId: 't1', tipo: 'MIPER', titulo: 'MIPER Obra Central',
-        s3Key: 'obras/miper-v1.pdf', version: 1,
+        s3Key: 'tenants/t1/obras/miper-v1.pdf', version: 1,
         asignaciones: [
             { personaId: 'p-1', estado: 'firmado', fechaFirma: '2026-04-01T12:00:00.000Z' },
             { personaId: 'p-2', estado: 'firmado', fechaFirma: '2026-04-02T12:00:00.000Z' },
@@ -224,7 +224,7 @@ test('publicar una versión de la MIPER obliga a re-firmar', async () => {
         firmas: [{ personaId: 'p-1', token: 'tok-1' }],
     };
 
-    await handler.nuevaVersion(evVersion('d-miper', { s3Key: 'obras/miper-v2.pdf', motivo: 'Revisión anual' }));
+    await handler.nuevaVersion(evVersion('d-miper', { s3Key: 'tenants/t1/obras/miper-v2.pdf', motivo: 'Revisión anual' }));
 
     const w = escrito(store.updates[0]);
     assert.deepEqual(w.asignaciones.map((a) => a.estado), ['pendiente', 'pendiente']);
@@ -238,26 +238,26 @@ test('publicar una versión de la MIPER obliga a re-firmar', async () => {
 });
 
 test('MATRIZ_MIPPER (alias histórico) también se versiona', async () => {
-    store.doc = { documentId: 'd-old', tenantId: 't1', tipo: 'MATRIZ_MIPPER', s3Key: 'obras/matriz-v1.pdf', version: 1 };
+    store.doc = { documentId: 'd-old', tenantId: 't1', tipo: 'MATRIZ_MIPPER', s3Key: 'tenants/t1/obras/matriz-v1.pdf', version: 1 };
 
-    const res = await handler.nuevaVersion(evVersion('d-old', { s3Key: 'obras/matriz-v2.pdf', motivo: 'Actualización' }));
+    const res = await handler.nuevaVersion(evVersion('d-old', { s3Key: 'tenants/t1/obras/matriz-v2.pdf', motivo: 'Actualización' }));
 
     assert.equal(res.statusCode, 200);
 });
 
 test('un documento no versionable sigue rechazando /nueva-version', async () => {
-    store.doc = { documentId: 'd-mapa', tenantId: 't1', tipo: 'MAPA_RIESGOS', s3Key: 'obras/mapa-v1.pdf', version: 1 };
+    store.doc = { documentId: 'd-mapa', tenantId: 't1', tipo: 'MAPA_RIESGOS', s3Key: 'tenants/t1/obras/mapa-v1.pdf', version: 1 };
 
-    const res = await handler.nuevaVersion(evVersion('d-mapa', { s3Key: 'obras/mapa-v2.pdf', motivo: 'Cambio' }));
+    const res = await handler.nuevaVersion(evVersion('d-mapa', { s3Key: 'tenants/t1/obras/mapa-v2.pdf', motivo: 'Cambio' }));
 
     assert.equal(res.statusCode, 400);
     assert.equal(store.updates.length, 0);
 });
 
 test('publicar una versión exige motivo', async () => {
-    store.doc = { documentId: 'd-miper', tenantId: 't1', tipo: 'MIPER', s3Key: 'obras/miper-v1.pdf', version: 1 };
+    store.doc = { documentId: 'd-miper', tenantId: 't1', tipo: 'MIPER', s3Key: 'tenants/t1/obras/miper-v1.pdf', version: 1 };
 
-    const res = await handler.nuevaVersion(evVersion('d-miper', { s3Key: 'obras/miper-v2.pdf' }));
+    const res = await handler.nuevaVersion(evVersion('d-miper', { s3Key: 'tenants/t1/obras/miper-v2.pdf' }));
 
     assert.equal(res.statusCode, 400);
     assert.match(JSON.parse(res.body).error, /motivo/i);
@@ -310,7 +310,7 @@ const conFirmantes = async (doc, body, personas = {}) => {
     PersonaService.prototype.getById = async (id) => personas[id] || null;
     eventBus.emit = async (evento, data) => { avisos.push({ evento, data }); };
     try {
-        const res = await handler.nuevaVersion(ev(doc.documentId, { s3Key: 'obras/miper-v2.pdf', motivo: 'Revisión anual', versionEsperada: 1, ...body }));
+        const res = await handler.nuevaVersion(ev(doc.documentId, { s3Key: 'tenants/t1/obras/miper-v2.pdf', motivo: 'Revisión anual', versionEsperada: 1, ...body }));
         return { res, avisos, w: store.updates.length ? escrito(store.updates[0]) : null };
     } finally {
         PersonaService.prototype.getById = getById;
@@ -318,7 +318,7 @@ const conFirmantes = async (doc, body, personas = {}) => {
     }
 };
 const miper = (asignaciones) => ({
-    documentId: 'm1', tenantId: 't1', tipo: 'MIPER', titulo: 'MIPER', s3Key: 'obras/miper-v1.pdf', version: 1, asignaciones,
+    documentId: 'm1', tenantId: 't1', tipo: 'MIPER', titulo: 'MIPER', s3Key: 'tenants/t1/obras/miper-v1.pdf', version: 1, asignaciones,
 });
 const asig = (personaId, estado = 'firmado') => ({ personaId, nombre: personaId, estado, fechaFirma: estado === 'firmado' ? '2026-08-01' : null });
 
@@ -363,9 +363,9 @@ test('editar el documento no puede marcar firmas: asignaciones, firmas o firma d
         { firmas: [{ token: 'SIG-INVENTADA', personaId: 'p-1' }] },
         { firmaRelator: { personaId: 'p-2', estado: 'firmado' } },
     ]) {
-        store.doc = { documentId: 'd-1', tenantId: 't1', tipo: 'PROCEDIMIENTO_TRABAJO', s3Key: 'obras/v1.pdf', asignaciones: [], firmas: [] };
+        store.doc = { documentId: 'd-1', tenantId: 't1', tipo: 'PROCEDIMIENTO_TRABAJO', s3Key: 'tenants/t1/obras/v1.pdf', asignaciones: [], firmas: [] };
         store.updates = [];
-        const res = await handler.update(ev('d-1', { s3Key: 'obras/v2.pdf', ...campo }));
+        const res = await handler.update(ev('d-1', { s3Key: 'tenants/t1/obras/v2.pdf', ...campo }));
         assert.equal(res.statusCode, 400, `se rechaza ${Object.keys(campo)[0]}`);
         assert.equal(store.updates.length, 0, 'y no se escribe nada, ni siquiera el archivo');
     }
@@ -373,7 +373,7 @@ test('editar el documento no puede marcar firmas: asignaciones, firmas o firma d
 
 const firmadoPor = (personaId) => ({
     documentId: 'd1', tenantId: 't1', tipo: 'RESPONSABILIDADES', titulo: 'Responsabilidades',
-    s3Key: 'obras/v1.pdf', version: 1,
+    s3Key: 'tenants/t1/obras/v1.pdf', version: 1,
     firmas: [{ personaId, token: 'tok-1' }],
     asignaciones: [{ personaId, estado: 'firmado', fechaFirma: '2026-03-01T00:00:00.000Z' }],
 });
@@ -388,7 +388,7 @@ test('reemplazar el archivo de un documento firmado archiva las firmas y pide fi
         return base(cmd);
     };
 
-    const res = await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     assert.equal(res.statusCode, 200);
 
     assert.deepEqual(store.updates[0].Key, { signatureId: 'sig-1' });
@@ -402,7 +402,7 @@ test('reemplazar el archivo de un documento firmado archiva las firmas y pide fi
 });
 
 test('editar metadatos o reenviar el mismo archivo no toca las firmas', async () => {
-    for (const cuerpo of [{ titulo: 'Otro' }, { s3Key: 'obras/v1.pdf' }]) {
+    for (const cuerpo of [{ titulo: 'Otro' }, { s3Key: 'tenants/t1/obras/v1.pdf' }]) {
         store.doc = firmadoPor('ana');
         store.updates = [];
         await handler.update(ev('d1', cuerpo));
@@ -415,10 +415,10 @@ test('editar metadatos o reenviar el mismo archivo no toca las firmas', async ()
 
 test('la evidencia reutilizada no cuenta como firma al reemplazar', async () => {
     store.doc = {
-        documentId: 'd1', tenantId: 't1', s3Key: 'obras/v1.pdf', version: 1, firmas: [],
+        documentId: 'd1', tenantId: 't1', s3Key: 'tenants/t1/obras/v1.pdf', version: 1, firmas: [],
         asignaciones: [{ personaId: 'ana', estado: 'firmado', fechaFirma: '2026-03-01T00:00:00.000Z', reutilizado: true }],
     };
-    await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     assert.equal(escrito(store.updates[0]).asignaciones, undefined);
 });
 
@@ -456,7 +456,7 @@ test('publicar una versión corporativa supera las firmas de cada copia', async 
         return base(cmd);
     };
     const res = await handler.nuevaVersionCorporativa({
-        ...SESION, body: JSON.stringify({ tipo: 'REGLAMENTO_INTERNO', s3Key: 'obras/ri-v2.pdf', motivo: 'Revisión anual' }),
+        ...SESION, body: JSON.stringify({ tipo: 'REGLAMENTO_INTERNO', s3Key: 'tenants/t1/obras/ri-v2.pdf', motivo: 'Revisión anual' }),
     });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(superadas.sort(), ['sig-ana', 'sig-luis']);
@@ -464,7 +464,7 @@ test('publicar una versión corporativa supera las firmas de cada copia', async 
 
 test('la primera subida sobre un documento firmado no reabre firmas ni crea versión', async () => {
     store.doc = { ...firmadoPor('ana'), s3Key: null };
-    const res = await handler.update(ev('d1', { s3Key: 'obras/v1.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v1.pdf' }));
     assert.equal(res.statusCode, 200);
     const w = escrito(store.updates[0]);
     assert.equal(store.updates.length, 1);
@@ -479,7 +479,7 @@ test('si no se pueden superar las firmas, no se escribe el documento', async () 
         if (cmd.constructor.name === 'QueryCommand' && cmd.input.IndexName === 'personaId-index') throw new Error('sin capacidad');
         return base(cmd);
     };
-    const res = await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     assert.equal(res.statusCode, 500);
     assert.equal(store.updates.length, 0);
 });
@@ -494,7 +494,7 @@ test('reemplazar exige que el documento no haya cambiado desde que se leyó', as
         }
         return base(cmd);
     };
-    const res = await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     assert.equal(res.statusCode, 409);
 });
 
@@ -504,11 +504,11 @@ test('con solo persona.onboarding no se reemplaza un documento firmado por varia
         return { ...e, requestContext: { authorizer: { lambda: { ...e.requestContext.authorizer.lambda, permisos: 'persona.onboarding' } } } };
     };
     store.doc = { ...firmadoPor('ana'), clasificacion: 'obra' };
-    assert.equal((await handler.update(soloOnboarding({ s3Key: 'obras/v2.pdf' }))).statusCode, 403);
+    assert.equal((await handler.update(soloOnboarding({ s3Key: 'tenants/t1/obras/v2.pdf' }))).statusCode, 403);
     assert.equal(store.updates.length, 0);
 
     store.doc = { ...firmadoPor('ana'), clasificacion: 'diario' };
-    assert.equal((await handler.update(soloOnboarding({ s3Key: 'obras/v2.pdf' }))).statusCode, 200);
+    assert.equal((await handler.update(soloOnboarding({ s3Key: 'tenants/t1/obras/v2.pdf' }))).statusCode, 200);
 });
 
 test('reemplazar o publicar reinicia la firma del relator y quita la marca de asistida', async () => {
@@ -523,7 +523,7 @@ test('reemplazar o publicar reinicia la firma del relator y quita la marca de as
 
     store.doc = conRelator();
     store.updates = [];
-    await handler.update(ev('m1', { s3Key: 'obras/miper-v2.pdf' }));
+    await handler.update(ev('m1', { s3Key: 'tenants/t1/obras/miper-v2.pdf' }));
     const u = escrito(store.updates.find((x) => x.Key.documentId));
     assert.equal(u.firmaRelator.estado, 'pendiente');
     assert.equal('asistidoPor' in u.asignaciones[0], false);
@@ -548,7 +548,7 @@ const falloAlEscribirElDocumento = (nombre) => {
 test('si el documento no se puede escribir, las firmas vuelven a ser válidas', async () => {
     store.doc = firmadoPor('ana');
     let estados = falloAlEscribirElDocumento('ConditionalCheckFailedException');
-    const res = await handler.update(ev('d1', { s3Key: 'obras/v2.pdf' }));
+    const res = await handler.update(ev('d1', { s3Key: 'tenants/t1/obras/v2.pdf' }));
     assert.ok(res.statusCode >= 400);
     assert.deepEqual(estados, ['superada', 'valida']);
 

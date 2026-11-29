@@ -83,7 +83,10 @@ const rechazoSiAnonimizado = (incidente) => (incidente?.anonimizadoEl
     ? jsonResponse({ success: false, error: ERROR_ANONIMIZADO }, 409)
     : null);
 
-const sinAfectado = ({ trabajador, trabajadorNombre, afectadoRutHmac, ...resto }) => resto;
+const sinAfectadosDelFlash = ({ afectados, ...flash }) => flash;
+const sinAfectado = ({ trabajador, trabajadorNombre, afectadoRutHmac, investigaciones, reporteFlash, ...resto }) => (
+    reporteFlash ? { ...resto, reporteFlash: sinAfectadosDelFlash(reporteFlash) } : resto
+);
 
 const rechazoSiCerrado = (incidente) => (estaCerrado(incidente)
     ? jsonResponse({ success: false, error: 'El caso está cerrado y no admite cambios. Reábrelo con un motivo si hay que corregirlo.' }, 409)
@@ -950,7 +953,8 @@ async function getEnlacePapel(request) {
             ? await incidentsRepo.informeFirmado(incidente)
             : papelesDelCaso(incidente).find((p) => p.papelId === papelId);
         if (!papel) return jsonResponse({ success: false, error: 'Papel no encontrado' }, 404);
-        if (papel.firmado && await verificarEntrega(papel.documento, papel.s3Key) === 'alterada') {
+        const registrado = papel.firmado ? papel.documento : { s3Key: papel.s3Key, archivoHuella: papel.huella };
+        if (await verificarEntrega(registrado, papel.s3Key) === 'alterada') {
             return jsonResponse({ success: false, error: 'El archivo guardado no coincide con su huella de integridad registrada. No se entrega.' }, 409);
         }
 

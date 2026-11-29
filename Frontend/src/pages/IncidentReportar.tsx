@@ -370,7 +370,7 @@ export default function IncidentReportar() {
                             <span style={{ marginRight: 'auto', fontSize: 'var(--text-sm)', color: 'var(--danger-600)' }}>{formError}</span>
                         ) : (
                             <span style={{ marginRight: 'auto', fontSize: '12px', color: 'var(--text-muted)' }}>
-                                {esHallazgoForm ? 'Se notifica al equipo de prevención de la obra.' : 'Se notifica a prevención y al jefe directo de inmediato.'}
+                                Se avisa a prevención y a quienes clasifican incidentes en tu empresa.
                             </span>
                         )}
                         <button type="button" className="btn btn-secondary" onClick={() => navigate('/incidents')} disabled={uploading}>

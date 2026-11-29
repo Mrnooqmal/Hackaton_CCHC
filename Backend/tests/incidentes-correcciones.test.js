@@ -50,7 +50,7 @@ beforeEach(async () => {
     generarInforme = RegistroService.prototype.generarInformeInvestigacion;
     RegistroService.prototype.generarInformeInvestigacion = async function falso({ incident }) {
         informes.push(incident.incidentId);
-        return { documentId: `doc-${informes.length}`, token: 't', hash: 'h', huella: {}, s3Key: null };
+        return { documentId: `doc-${informes.length}`, token: 't', hash: 'h', huella: {}, s3Key: `informe-${informes.length}.html` };
     };
 
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
@@ -196,12 +196,13 @@ test('cerrar desde la obra usa el comentario de la petición si viene, no cierra
     assert.deepEqual(informes, [id], 'el informe se firmó una sola vez');
 });
 
-test('cerrar desde la obra un hallazgo sin foto ni responsable también responde 409', async () => {
+test('cerrar desde la obra un hallazgo responde 400 sin firmar informe', async () => {
     const res = await pedir(gest(), 'POST', '/incidents', { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: 'Baranda suelta', obraId: obraA });
     const id = datos(res).incidentId;
     await clasificar(id, { tipo: 'condicion_subestandar' });
     const cierre = await cerrarDesdeObra(prev(), id);
-    assert.equal(cierre.statusCode, 409, cierre.body);
+    assert.equal(cierre.statusCode, 400, cierre.body);
+    assert.deepEqual(informes, []);
     assert.notEqual(guardado(id).gobernanza?.estadoCierre, 'cerrado');
 });
 

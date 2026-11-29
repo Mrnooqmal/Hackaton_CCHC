@@ -14,6 +14,7 @@ import ObraAplicabilidadKit from '../components/ObraAplicabilidadKit';
 import ObraPlantillasOnboarding from '../components/ObraPlantillasOnboarding';
 import { estadoPtp, aprobadoPorRepresentanteLegal } from '../utils/ptp';
 import { incidenteAbierto, incidenteCerrado } from '../utils/incidentes';
+import { esHallazgo } from '../utils/casos';
 import { abrirHtmlEnPestana, htmlRegistroATEP } from '../utils/informesHtml';
 import { LuFileText, LuShieldAlert, LuClock, LuCircleCheck, LuDownload, LuHistory } from 'react-icons/lu';
 import { FiUploadCloud, FiEye } from 'react-icons/fi';
@@ -1989,9 +1990,11 @@ export default function ObraDetalle() {
                         </div>
                         <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexShrink: 0 }}>
                           <button className="btn btn-secondary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}`)}>Ver / investigar</button>
+                          {hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE) && !esHallazgo(inc) && (
                           <button className="btn btn-primary btn-sm" type="button" onClick={() => { setCerrarInvModal({ incidentId: inc.incidentId, descripcion: inc.descripcion || inc.incidentId }); setCerrarInvPin(''); setCerrarInvError(null); setCerrarInvResult(null); }}>
                             Cerrar y firmar informe
                           </button>
+                          )}
                         </div>
                       </div>
                     ))}
