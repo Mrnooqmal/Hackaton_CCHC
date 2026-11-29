@@ -2674,9 +2674,8 @@ export default function ObraDetalle() {
             </div>
           )}
           {cerrarInvResult && (
-            <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', fontSize: '0.78rem', color: '#065f46', wordBreak: 'break-all' }}>
-              Investigación cerrada e informe firmado. Token: <strong>{cerrarInvResult.token}</strong><br />
-              Hash: {cerrarInvResult.hash}
+            <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', fontSize: '0.82rem', color: '#065f46' }}>
+              Se cerró la investigación y se firmó el informe. Puedes verlo en los papeles del caso (Incidentes → el caso).
             </div>
           )}
         </div>

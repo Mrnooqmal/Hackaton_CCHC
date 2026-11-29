@@ -15,7 +15,8 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { Modal, Select, PageHeader, SegmentedControl, SearchInput, StatCard, EmptyState, IncidentesSkeleton, IncidentesStatsSkeleton } from '../components/ui';
-import { incidenteCerrado, ETAPAS_CONSTRUCTIVAS } from '../utils/incidentes';
+import { incidenteCerrado, ordenarCasos, ETAPAS_CONSTRUCTIVAS } from '../utils/incidentes';
+import { fechaCorta } from '../utils/papeles';
 import { esHallazgo } from '../utils/casos';
 import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
@@ -821,7 +822,7 @@ export default function Incidents() {
                 {/* Listado Tab Content */}
                 {activeTab === 'listado' && canVerHistorial && (() => {
                     const base = incidents.filter((i) => listTab === 'hallazgos' ? esHallazgo(i) : !esHallazgo(i));
-                    const filtered = base.filter((i) => {
+                    const filtered = ordenarCasos(base).filter((i) => {
                         if (listSearch && !(i.descripcion || '').toLowerCase().includes(listSearch.toLowerCase())) return false;
                         if (filtroGravedad && i.gravedad !== filtroGravedad) return false;
                         if (filtroCierre === 'abierto' && incidenteCerrado(i)) return false;
@@ -912,7 +913,7 @@ export default function Incidents() {
                                                         {(incident.realizadoPor?.nombre || incident.trabajadorNombre) && (
                                                             <><span>{incident.realizadoPor?.nombre || incident.trabajadorNombre}</span><span className="dot">·</span></>
                                                         )}
-                                                        <span>{new Date(incident.fecha).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                                        <span>{fechaCorta(String(incident.fecha || '').slice(0, 10))}</span>
                                                         {incident.evidencias?.length > 0 && (
                                                             <><span className="dot">·</span><span><FiImage size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />{incident.evidencias.length} foto{incident.evidencias.length !== 1 ? 's' : ''}</span></>
                                                         )}
@@ -958,8 +959,7 @@ export default function Incidents() {
                             <div className="card inc-mis-reportes">
                                 <h3 className="inc-mis-reportes-titulo">Mis reportes</h3>
                                 <div className="incident-list">
-                                    {[...incidents]
-                                        .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
+                                    {ordenarCasos(incidents)
                                         .map((incident) => (
                                             <div
                                                 key={incident.incidentId}
@@ -976,7 +976,7 @@ export default function Incidents() {
                                                     <div className="incident-row-eyebrow">{getTipoLabel(incident.tipo)}</div>
                                                     <p className="incident-row-desc">{incident.descripcion || 'Sin descripción registrada'}</p>
                                                     <div className="incident-row-meta">
-                                                        <span>{new Date(incident.fecha).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                                        <span>{fechaCorta(String(incident.fecha || '').slice(0, 10))}</span>
                                                     </div>
                                                 </div>
                                                 <div className="incident-row-status">
@@ -1002,7 +1002,7 @@ export default function Incidents() {
                         setLightboxIndex(null);
                     }}
                     title={`Detalle del ${selectedIncident ? getTipoLabel(selectedIncident.tipo) : ''}`}
-                    subtitle={`Reportado el ${selectedIncident ? new Date(selectedIncident.fecha).toLocaleDateString('es-CL') : ''}`}
+                    subtitle={`Reportado el ${selectedIncident ? fechaCorta(String(selectedIncident.fecha || '').slice(0, 10)) : ''}`}
                     icon={<FiAlertTriangle size={24} />}
                     size="xl"
                     footer={
@@ -1042,7 +1042,7 @@ export default function Incidents() {
                                 {renderGravedadBadge(selectedIncident.gravedad)}
                                 <span style={{ flexGrow: 1 }} />
                                 <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-                                    {new Date(selectedIncident.fecha).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    {fechaCorta(String(selectedIncident.fecha || '').slice(0, 10))}
                                     {selectedIncident.hora && ` · ${selectedIncident.hora}`}
                                 </span>
                             </div>
@@ -1182,7 +1182,7 @@ export default function Incidents() {
                                                         </div>
                                                         <div className="inc-gob-row">
                                                             <span>Plazo de respuesta</span>
-                                                            <strong>{gob.plazoRespuestaISO ? new Date(gob.plazoRespuestaISO).toLocaleDateString('es-CL') : 'Sin definir'}</strong>
+                                                            <strong>{gob.plazoRespuestaISO ? fechaCorta(String(gob.plazoRespuestaISO || '').slice(0, 10)) : 'Sin definir'}</strong>
                                                         </div>
                                                         {gob.comentarioCierre && (
                                                             <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -1922,12 +1922,12 @@ export default function Incidents() {
                         </div>
                     )}
                     <div className="form-group">
-                        <label className="form-label">Responsable de cierre</label>
+                        <label className="form-label">Responsable de cierre (opcional)</label>
                         <SelectorResponsable value={gobForm.responsableId} onChange={(personaId) => setGobForm({ ...gobForm, responsableId: personaId })} placeholder="Selecciona…" nombreActual={gobForm.responsableId === gobIncident?.gobernanza?.responsableId ? gobIncident?.gobernanza?.responsableNombre : undefined} />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="form-group">
-                            <label className="form-label">Plazo de respuesta</label>
+                            <label className="form-label">Plazo de respuesta (opcional)</label>
                             <input type="date" className="form-input" value={gobForm.plazoRespuestaISO} onChange={(e) => setGobForm({ ...gobForm, plazoRespuestaISO: e.target.value })} />
                         </div>
                         <div className="form-group">
@@ -1944,7 +1944,7 @@ export default function Incidents() {
                         <textarea className="form-input" rows={3} value={gobForm.comentarioCierre} onChange={(e) => setGobForm({ ...gobForm, comentarioCierre: e.target.value })} style={{ resize: 'vertical' }} />
                         <span className="form-hint">
                             {canCalificarAccidente
-                                ? `Cerrar el hallazgo cierra el caso: pide la clasificación, al menos una foto, el responsable con plazo y este comentario. El cierre queda verificado por ti (${user?.nombre || 'usuario actual'}).`
+                                ? `Cerrar el hallazgo cierra el caso: pide la clasificación, al menos una foto y este comentario. El cierre queda verificado por ti (${user?.nombre || 'usuario actual'}).`
                                 : 'El cierre del caso lo hace quien clasifica incidentes (prevención de riesgos).'}
                         </span>
                     </div>

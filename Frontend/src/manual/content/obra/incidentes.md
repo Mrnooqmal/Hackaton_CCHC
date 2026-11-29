@@ -9,6 +9,9 @@ por descripción y filtra por **gravedad**, **estado de cierre** (abiertos o cer
 Cada evento muestra su estado: un hallazgo, **Abierto**, **En proceso** o **Cerrado**; un
 incidente, **Reportado**, **En investigación** o **Cerrado**.
 
+Los casos sin cerrar aparecen siempre arriba y los cerrados abajo; en cada grupo, del más reciente
+al más antiguo según la fecha del evento.
+
 Al tocar un evento se abre una **ventana de detalle** sobre el listado, con la descripción, las
 fotos y, según el caso, la gobernanza o las investigaciones. Para trabajar el caso toca **Abrir
 página del reporte**: ahí está la **página del caso**, que se explica más abajo.
@@ -22,6 +25,7 @@ En la ventana de detalle, quien tiene permiso ve la sección **Gestionar**:
   **Responsable de cierre** (una persona activa que tenga **Ver historial**), el **Plazo de
   respuesta**, el **Estado de cierre** y un comentario de cierre. El estado **Cerrado** solo se
   ofrece a quien tiene **Calificar accidente**, y exige lo mismo que cerrar el caso desde su página.
+  El responsable y el plazo son opcionales, también para cerrar.
 - **Marcar como accidente** — cambia el tipo del evento a accidente, después de confirmar.
   Requiere el permiso **Calificar accidente**.
 
@@ -75,12 +79,13 @@ caso, cuáles faltan y el avance. Lo que se exige depende del tipo:
 
 | Caso | Papeles |
 | --- | --- |
-| Hallazgo | Una foto, responsable y plazo, y el comentario de cierre |
+| Hallazgo | Una foto y el comentario de cierre |
 | Incidente | Informe de investigación, solo si es de alto potencial |
 | Accidente | DIAT, informe de investigación y plan de medidas correctivas |
 | Accidente grave o fatal | Lo del accidente, más la constancia del aviso a la Inspección del Trabajo y a la SEREMI de Salud |
 
-Un incidente que no es de alto potencial no exige papeles: aparece como *"no exige papeles"*. La
+En un hallazgo, quién lo corrige y el plazo son opcionales. Un incidente que no es de alto
+potencial no exige papeles: aparece como *"no exige papeles"*. La
 **DIEP** se puede subir como respaldo, pero no se exige en ningún caso.
 
 :::: solo incidentes.reportar
@@ -119,8 +124,8 @@ Los casos que ya tenían medidas registradas las siguen mostrando, solo para con
 ### Cerrar y reabrir un caso
 
 Cuando el caso está clasificado aparece **Cerrar el caso**. Escribe el **Comentario de cierre**
-(qué se hizo y cómo se verificó) y toca **Cerrar caso**. Si falta algo —clasificar, un papel, la
-foto o el responsable de un hallazgo— el cierre no se hace y te lista exactamente qué falta.
+(qué se hizo y cómo se verificó) y toca **Cerrar caso**. Si falta algo —clasificar, un papel o la
+foto de un hallazgo— el cierre no se hace y te lista exactamente qué falta.
 
 Un caso cerrado **no admite cambios**, salvo seguir completando sus papeles. Para corregirlo,
 toca **Reabrir el caso** y escribe el **motivo**: es obligatorio y queda registrado junto con el
@@ -170,9 +175,10 @@ Puedes descargar el consolidado en **CSV** o **PDF**.
 ## Si solo reportas
 
 Quien no tiene **Ver historial** ni **Ver estadísticas** (un trabajador, por ejemplo) ve en
-**Incidentes** el botón para reportar y la lista **Mis reportes**, con lo que reportó y su estado.
+**Incidentes** el botón para reportar y la lista **Mis reportes**, con lo que reportó y su estado:
+arriba lo que sigue sin cerrar y abajo lo cerrado, en cada grupo del más reciente al más antiguo.
 Al tocar un reporte se abre directamente su página: ve **Qué sigue** en palabras simples (por
-ejemplo, que prevención de riesgos lo está revisando o que hay una persona a cargo de corregirlo) y
+ejemplo, que prevención de riesgos lo está revisando o que falta cerrar el caso) y
 puede **agregar fotos** mientras no esté cerrado. No ve los papeles del caso ni las secciones para
 clasificar y cerrar.
 
@@ -189,7 +195,7 @@ registrada. Trátalos con reserva y compártelos solo con quien participa en la 
 **No puedo cerrar el caso.**
 Al intentarlo te dice qué falta: clasificarlo, algún papel (en un accidente, la DIAT, el informe y
 el plan de medidas correctivas; si es grave o fatal, además la constancia del aviso) o, en un
-hallazgo, la foto, el responsable con plazo y el comentario de cierre. Ver [Los papeles del
+hallazgo, la foto y el comentario de cierre. Ver [Los papeles del
 caso](#los-papeles-del-caso).
 
 **Cerré un caso por error.**

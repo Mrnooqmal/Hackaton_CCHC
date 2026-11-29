@@ -211,7 +211,7 @@ test('reabrir un hallazgo limpia el comentario de cierre: el papel "Comentario d
     assert.equal(g.gobernanza.comentarioCierre, null);
     assert.equal(g.reaperturas[0].cierreAnterior.comentario, 'Listo', 'el anterior queda en el historial');
     assert.equal(papelesRequeridos(g).find((p) => p.clave === 'comentario_cierre').cumplido, false);
-    assert.deepEqual(avanceDelCaso(g), { cumplidos: 2, total: 3, porcentaje: 67 });
+    assert.deepEqual(avanceDelCaso(g), { cumplidos: 1, total: 2, porcentaje: 50 });
 });
 
 test('PUT /incidents/{id} rechaza tipo y clasificacion con 400 y manda a la clasificación; no cambia nada', async () => {

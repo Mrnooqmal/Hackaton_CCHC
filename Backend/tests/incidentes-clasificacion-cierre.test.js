@@ -412,12 +412,29 @@ test('cierre de un hallazgo: el comentario viaja en la misma petición, y queda 
     assert.equal(g.estado, 'reportado', 'el hallazgo no usa el estado');
 });
 
-test('cierre: un hallazgo sin foto, o sin responsable y plazo, no cierra', async () => {
+test('cierre: un hallazgo sin foto no cierra; responsable y plazo no se exigen', async () => {
     const id = await crearHallazgo();
     await triaje(id, { tipo: 'condicion_subestandar' });
     const res = await cerrar(id);
     assert.equal(res.statusCode, 409);
-    assert.deepEqual(cuerpo(res).pendientes, ['Falta: Al menos una foto del hallazgo.', 'Falta: Responsable y plazo.']);
+    assert.deepEqual(cuerpo(res).pendientes, ['Falta: Al menos una foto del hallazgo.']);
+});
+
+test('cierre: un hallazgo con foto y comentario cierra sin responsable ni plazo, por el cierre del caso y por la gobernanza', async () => {
+    const rutas = {
+        cierre: (id) => cerrar(id),
+        gobernanza: (id) => pedir(prev(), 'PUT', `/incidents/${id}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'Se reparó la baranda', responsableId: null, plazoRespuestaISO: null }),
+    };
+    for (const [nombre, ruta] of Object.entries(rutas)) {
+        const id = await crearHallazgo();
+        await triaje(id, { tipo: 'condicion_subestandar' });
+        guardado(id).evidencias = ['foto.jpg'];
+        const res = await ruta(id);
+        assert.equal(res.statusCode, 200, `${nombre}: ${res.body}`);
+        assert.equal(guardado(id).gobernanza.estadoCierre, 'cerrado', nombre);
+        assert.ok(!guardado(id).gobernanza.responsableId, nombre);
+        assert.ok(!guardado(id).gobernanza.plazoRespuestaISO, nombre);
+    }
 });
 
 test('cierre y reapertura: solo con incidentes.calificar_accidente (403); 404 desde otra empresa o sin leer el caso', async () => {

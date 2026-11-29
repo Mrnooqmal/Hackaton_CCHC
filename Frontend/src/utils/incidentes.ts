@@ -16,6 +16,18 @@ export const incidenteCerrado = (inc: CasoParaPasos | null | undefined): boolean
 
 export const incidenteAbierto = (inc: CasoParaPasos | null | undefined): boolean => !incidenteCerrado(inc);
 
+type CasoParaOrden = CasoParaPasos & { fecha?: string; hora?: string; createdAt?: string };
+
+const alFinal = (inc: CasoParaOrden): number => (inc.anonimizadoEl || incidenteCerrado(inc) ? 1 : 0);
+
+const masRecientePrimero = (a?: string, b?: string): number => String(b || '').localeCompare(String(a || ''));
+
+export const ordenarCasos = <T extends CasoParaOrden>(casos: readonly T[]): T[] => [...casos].sort((a, b) =>
+  alFinal(a) - alFinal(b)
+  || masRecientePrimero(a.fecha, b.fecha)
+  || masRecientePrimero(a.hora, b.hora)
+  || masRecientePrimero(a.createdAt, b.createdAt));
+
 // Etapas constructivas del catálogo de incidentes. Compartida entre el
 // listado/estadísticas (pages/Incidents.tsx) y el formulario de reporte
 // (pages/IncidentReportar.tsx).

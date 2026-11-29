@@ -45,7 +45,7 @@ const QUE_SIGUE: Record<'hallazgo' | 'incidente', Record<PasoDelCaso, string>> =
     hallazgo: {
         clasificar: 'Tu reporte está siendo revisado por prevención de riesgos.',
         papeles: 'Prevención de riesgos está reuniendo lo necesario para resolverlo.',
-        cerrar: 'Hay una persona a cargo de corregirlo. Falta que prevención de riesgos cierre el caso.',
+        cerrar: 'Falta que prevención de riesgos verifique la corrección y cierre el caso.',
         cerrado: 'Lo que reportaste fue corregido y revisado. Gracias por avisar.',
     },
     incidente: {

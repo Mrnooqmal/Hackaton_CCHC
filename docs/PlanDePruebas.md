@@ -667,7 +667,7 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
 - [ ] **14.8** `[T]` Como desarrollador quiero reportar un hallazgo sin permisos de gestión, para validar la vista del trabajador.
   - [ ] En Incidentes solo se ve el botón de reportar y "Mis reportes", con lo que reportó esa persona y su estado; no se ve el reporte de otra persona.
   - [ ] Las fotos del hallazgo llegan al caso aunque el trabajador no tenga `incidentes.reportar`.
-  - [ ] La página del reporte muestra "Qué sigue" con un texto simple, sin afirmar que algo ya se corrigió ("Hay una persona a cargo de corregirlo…", con el plazo si lo hay).
+  - [ ] La página del reporte muestra "Qué sigue" con un texto simple, sin afirmar que algo ya se corrigió ("Falta que prevención de riesgos verifique la corrección…", con el plazo si lo hay).
   - [ ] No aparecen la clasificación, los papeles ni el cierre; sí se pueden agregar fotos mientras no esté cerrado.
   - [ ] Abrir el reporte de otra persona o de otra empresa por la URL responde "no encontrado".
 
@@ -680,7 +680,7 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
   - [ ] Cambiar el tipo por "Editar" no es posible: solo por la clasificación.
 
 - [ ] **14.10** `[J][P][S]` Como desarrollador quiero juntar los papeles de un caso, para validar la carpeta del caso.
-  - [ ] "Papeles del caso" muestra qué exige el tipo de caso (hallazgo: foto, responsable y plazo, comentario de cierre; incidente: informe solo si es de alto potencial; accidente: DIAT, informe y plan de medidas; grave o fatal: además la constancia del aviso a la Inspección del Trabajo y la SEREMI) y el avance.
+  - [ ] "Papeles del caso" muestra qué exige el tipo de caso (hallazgo: foto y comentario de cierre, sin exigir responsable ni plazo; incidente: informe solo si es de alto potencial; accidente: DIAT, informe y plan de medidas; grave o fatal: además la constancia del aviso a la Inspección del Trabajo y la SEREMI) y el avance.
   - [ ] Se sube un PDF o una imagen con el tipo de papel y la fecha del documento; aparece en "Archivos subidos" y el papel pasa a cumplido.
   - [ ] Un archivo de más de 15 MB, o de un tipo no permitido (.zip), se rechaza con un mensaje.
   - [ ] Si el archivo llega pero no se puede registrar, aparece "Reintentar registro" y no se sube de nuevo.

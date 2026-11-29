@@ -34,14 +34,14 @@ El paso de medidas con responsable y plazo del diseño original ya no existe: se
 
 | Tipo | Papeles del caso |
 |---|---|
-| Hallazgo | Reporte con foto, responsable y plazo, comentario de cierre |
+| Hallazgo | Reporte con foto y comentario de cierre (responsable y plazo opcionales) |
 | Incidente | Informe de investigación, solo si es de alto potencial |
 | Accidente | DIAT, informe de investigación, plan de medidas correctivas (documento) |
 | Accidente grave o fatal | Lo anterior, más la constancia del aviso a la Inspección del Trabajo y a la SEREMI de Salud |
 
 No existe el tipo "enfermedad profesional": la DIEP se puede subir, pero no se exige.
 
-El avance del caso son los requisitos cumplidos sobre los que aplican a su tipo (en un hallazgo, la foto, el responsable con plazo y el comentario de cierre).
+El avance del caso son los requisitos cumplidos sobre los que aplican a su tipo (en un hallazgo, la foto y el comentario de cierre).
 
 ## 4. Arquitectura
 
@@ -290,6 +290,12 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 - El visor de fotos escucha Escape en captura y va por encima del modal, para no cerrar los dos.
 - El PIN usa `autocomplete="one-time-code"`: Chrome ignora `off` y rellenaba la contraseña guardada.
 - El PIN actual se comprueba en su propio paso al cambiarlo, y ese intento cuenta para el límite.
+
+### Orden de los casos, cierre de hallazgos y aviso desde la obra
+
+- **Orden:** en el listado de gestión y en «Mis reportes» lo que sigue sin cerrar va arriba y lo cerrado o anonimizado abajo, para que lo pendiente no quede enterrado; dentro de cada grupo, por fecha y hora del evento, de lo más reciente a lo más antiguo. Se ordena en la pantalla (`ordenarCasos`, en `utils/incidentes.ts`), porque el listado llega completo, sin paginar.
+- **Responsable y plazo de un hallazgo:** son opcionales, como ya decían los formularios. No se exigen para cerrar ni cuentan en el avance; si se indican, se validan igual que antes. El cierre sigue pidiendo foto y comentario.
+- **Cerrar desde la obra:** el aviso ya no muestra token ni hash, que no le sirven a quien cierra; ambos se siguen guardando con el informe.
 
 ## 10. Pendientes de decisión
 

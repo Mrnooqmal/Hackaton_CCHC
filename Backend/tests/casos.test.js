@@ -49,16 +49,16 @@ const CASOS = {
     vacio: {},
 };
 
-test('hallazgo: foto, responsable y plazo, comentario de cierre', () => {
-    assert.deepEqual(claves(CASOS.hallazgoVacio), ['foto', 'responsable_plazo', 'comentario_cierre']);
-    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoVacio).map((p) => p.cumplido), [false, false, false]);
-    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoCompleto).map((p) => p.cumplido), [true, true, true]);
-    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoSoloResponsable).map((p) => p.cumplido), [true, false, false]);
-    assert.deepEqual(claves(CASOS.hallazgoSinGobernanza), ['foto', 'responsable_plazo', 'comentario_cierre']);
-    assert.deepEqual(claves(CASOS.hallazgoSinClasificacion), ['foto', 'responsable_plazo', 'comentario_cierre']);
+test('hallazgo: foto y comentario de cierre; responsable y plazo no se exigen', () => {
+    assert.deepEqual(claves(CASOS.hallazgoVacio), ['foto', 'comentario_cierre']);
+    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoVacio).map((p) => p.cumplido), [false, false]);
+    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoCompleto).map((p) => p.cumplido), [true, true]);
+    assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoSoloResponsable).map((p) => p.cumplido), [true, false]);
+    assert.deepEqual(claves(CASOS.hallazgoSinGobernanza), ['foto', 'comentario_cierre']);
+    assert.deepEqual(claves(CASOS.hallazgoSinClasificacion), ['foto', 'comentario_cierre']);
     assert.ok(C.papelesRequeridos(CASOS.hallazgoVacio).every((p) => p.tipoDocumento === null));
-    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoCompleto), { cumplidos: 3, total: 3, porcentaje: 100 });
-    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoSoloResponsable), { cumplidos: 1, total: 3, porcentaje: 33 });
+    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoCompleto), { cumplidos: 2, total: 2, porcentaje: 100 });
+    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoSoloResponsable), { cumplidos: 1, total: 2, porcentaje: 50 });
 });
 
 test('incidente: el informe de investigación solo si es de alto potencial; el campo ausente cuenta como no requerido', () => {
@@ -109,12 +109,12 @@ test('accidente con medidas guardadas antes: cuenta como el plan cumplido, para 
 test('el plan de medidas no se exige en incidentes ni en hallazgos: se puede subir como respaldo, sin exigirse', () => {
     assert.deepEqual(claves(CASOS.incidenteConPlan), []);
     assert.deepEqual(claves(CASOS.incidenteAltoPotencialConPlan), ['informe_investigacion']);
-    assert.deepEqual(claves(CASOS.hallazgoConPlan), ['foto', 'responsable_plazo', 'comentario_cierre']);
+    assert.deepEqual(claves(CASOS.hallazgoConPlan), ['foto', 'comentario_cierre']);
     for (const inc of [CASOS.incidente, CASOS.incidenteAltoPotencial, CASOS.hallazgoVacio, CASOS.hallazgoCompleto]) {
         assert.ok(!claves(inc).includes('plan_medidas'), JSON.stringify(inc));
     }
     assert.deepEqual(C.avanceDelCaso(CASOS.incidenteConPlan), { cumplidos: 0, total: 0, porcentaje: 100 });
-    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoConPlan), { cumplidos: 2, total: 3, porcentaje: 67 });
+    assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoConPlan), { cumplidos: 1, total: 2, porcentaje: 50 });
     assert.equal(C.esTipoPapel('plan_medidas'), true);
     assert.equal(C.tipoPapelConSalud('plan_medidas'), false);
     assert.equal(C.etiquetaTipoPapel('plan_medidas'), 'Plan de medidas correctivas');
@@ -190,7 +190,7 @@ const ETAPAS = {
 test('siguientePaso: clasificar, papeles, cerrar y cerrado (sin paso de medidas), para cada tipo de caso', () => {
     const esperado = {
         sinClasificarHallazgo: 'clasificar', sinClasificarIncidente: 'clasificar', sinClasificarAccidente: 'clasificar',
-        hallazgoSinResponsable: 'papeles', hallazgoSinFoto: 'papeles', hallazgoListoParaCerrar: 'cerrar',
+        hallazgoSinResponsable: 'cerrar', hallazgoSinFoto: 'papeles', hallazgoListoParaCerrar: 'cerrar',
         hallazgoConMedidaAntigua: 'cerrar', hallazgoCerrado: 'cerrado', hallazgoCerradoPorEstado: 'cerrado',
         incidenteListoParaCerrar: 'cerrar', incidenteAltoPotencialSinInforme: 'papeles', incidenteAltoPotencialCompleto: 'cerrar', incidenteCerrado: 'cerrado',
         accidenteSinDiat: 'papeles', accidenteSinPlan: 'papeles', accidenteConMedidaAntiguaSinTerminar: 'cerrar', accidenteListoParaCerrar: 'cerrar',
@@ -211,7 +211,8 @@ test('siguientePaso: devuelve paso, título, detalle y el permiso de quien lo ha
     }
     assert.match(C.siguientePaso(ETAPAS.sinClasificarHallazgo).detalle, /hallazgo/i);
     assert.match(C.siguientePaso(ETAPAS.graveSinConstancia).detalle, /Constancia del aviso/);
-    assert.match(C.siguientePaso(ETAPAS.hallazgoSinResponsable).detalle, /Responsable y plazo/);
+    assert.doesNotMatch(C.siguientePaso(ETAPAS.hallazgoSinResponsable).detalle, /responsable|plazo/i);
+    assert.deepEqual(C.pendientesDeCierre(ETAPAS.hallazgoSinResponsable, 'Se reparó'), []);
     assert.match(C.siguientePaso(ETAPAS.accidenteSinPlan).detalle, /Plan de medidas correctivas/);
     assert.equal(C.siguientePaso(ETAPAS.accidenteSinPlan).paso, 'papeles');
     assert.match(C.siguientePaso(ETAPAS.accidenteListoParaCerrar).detalle, /plan de medidas correctivas/);
@@ -382,4 +383,23 @@ test('papelesDelCaso: los papeles del contrato anterior (documentos.diat / diep)
         assert.deepEqual(E.avanceDelCaso(inc), C.avanceDelCaso(inc), nombre);
     }
     assert.equal(require('../lib/casos-servidor').resumenDelCaso({ ...accidente, documentos: anterior('diat', CLAVE('diat')) }).requeridos[0].cumplido, true);
+});
+
+test('orden de los casos: sin cerrar arriba, cerrados y anonimizados abajo, y en cada grupo del más reciente al más antiguo', () => {
+    const { ordenarCasos } = cargarTs('incidentes.ts');
+    const casos = [
+        { id: 'cerrado-viejo', clasificacion: 'incidente', tipo: 'accidente', estado: 'cerrado', fecha: '2026-02-01' },
+        { id: 'abierto-viejo', clasificacion: 'incidente', tipo: 'incidente', estado: 'reportado', fecha: '2026-01-10' },
+        { id: 'hallazgo-cerrado', clasificacion: 'hallazgo', tipo: 'condicion_subestandar', estado: 'reportado', gobernanza: { estadoCierre: 'cerrado' }, fecha: '2026-11-29' },
+        { id: 'anonimizado', clasificacion: 'incidente', tipo: 'accidente', estado: 'reportado', anonimizadoEl: '2040-01-01', fecha: '2026-11-30' },
+        { id: 'abierto-manana', clasificacion: 'hallazgo', tipo: 'condicion_subestandar', gobernanza: { estadoCierre: 'en_proceso' }, fecha: '2026-11-20', hora: '08:00' },
+        { id: 'abierto-tarde', clasificacion: 'incidente', tipo: 'incidente', estado: 'en_investigacion', fecha: '2026-11-20', hora: '17:30' },
+        { id: 'abierto-sin-fecha', clasificacion: 'incidente', tipo: 'incidente', estado: 'reportado' },
+    ];
+    const original = casos.map((c) => c.id);
+    assert.deepEqual(ordenarCasos(casos).map((c) => c.id), [
+        'abierto-tarde', 'abierto-manana', 'abierto-viejo', 'abierto-sin-fecha',
+        'anonimizado', 'hallazgo-cerrado', 'cerrado-viejo',
+    ]);
+    assert.deepEqual(casos.map((c) => c.id), original, 'no reordena la lista recibida');
 });

@@ -286,7 +286,7 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
                         <details className="inc-papeles-opcional">
                             <summary>Subir un respaldo (opcional)</summary>
                             <p className="inc-ficha-texto inc-papeles-ayuda">
-                                Un hallazgo no necesita archivos para cerrarse: su foto se agrega en "Fotos" y el resto (responsable, plazo y comentario de cierre) se completa en las otras secciones del caso. Acá solo se suben respaldos opcionales, como un informe o una constancia.
+                                Un hallazgo no necesita archivos para cerrarse: su foto se agrega en "Fotos" y el comentario de cierre se escribe al cerrarlo; quién lo corrige y el plazo son opcionales. Acá solo se suben respaldos opcionales, como un informe o una constancia.
                             </p>
                             {formulario}
                         </details>

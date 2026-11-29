@@ -135,7 +135,6 @@ export function papelesRequeridos(incidente?: CasoParaPapeles | null): PapelRequ
 
     if (esHallazgo(inc)) {
         exigir('foto', 'Al menos una foto del hallazgo', hayLista(inc.evidencias));
-        exigir('responsable_plazo', 'Responsable y plazo', Boolean(inc.gobernanza?.responsableId) && Boolean(inc.gobernanza?.plazoRespuestaISO));
         exigir('comentario_cierre', 'Comentario de cierre', hayTexto(inc.gobernanza?.comentarioCierre));
         return lista;
     }
