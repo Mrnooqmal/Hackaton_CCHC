@@ -3,7 +3,8 @@
 > **Propósito de este documento:** dar a otro modelo (o desarrollador) todo el
 > contexto necesario para trabajar en este repositorio sin tener que re-explorar
 > todo el código. Refleja el **estado real del código** (rama `pruebas`,
-> septiembre 2026), que ha evolucionado más allá de lo descrito en `README.md` y
+> septiembre 2026; lo de incidentes, §4.10, la rama `incidentes-rediseño` al 29 de
+> noviembre de 2026), que ha evolucionado más allá de lo descrito en `README.md` y
 > `ARCHITECTURE.md`. **Ante discrepancias, este documento y el código mandan
 > sobre el README.**
 
@@ -103,6 +104,8 @@ Hackaton_CCHC/
 │   │   ├── ds44.js         # ★ Catálogo de cargos + kits DS44 (núcleo del dominio)
 │   │   ├── ptp.js          # ★ Plazo del Art. 8 + aprobación (espejo de utils/ptp.ts)
 │   │   ├── permissions.js  # ★ Catálogo de permisos y presets por rol
+│   │   ├── casos.js        # ★ Reglas del caso de incidentes (espejo de utils/casos.ts, §4.10)
+│   │   ├── casos-servidor.js  # Lo del caso que solo usa el servidor (§4.10)
 │   │   └── utils/          # response.js, validation.js
 │   └── scripts/
 └── Frontend/
@@ -113,6 +116,7 @@ Hackaton_CCHC/
     │   ├── context/        # Auth, Brand, Layout, Obra, Toast
     │   ├── utils/ds44.ts   # ★ ESPEJO de Backend/lib/ds44.js (mantener sync)
     │   ├── utils/ptp.ts    # ★ ESPEJO de Backend/lib/ptp.js
+    │   ├── utils/casos.ts  # ★ ESPEJO de Backend/lib/casos.js
     │   ├── utils/versionarDocumento.ts  # publicar versión = nuevaVersion + SignatureRequest
     │   ├── utils/vigenciaDocumento.ts   # caducidad por defecto + "hace 3 meses"
     │   └── permissions.ts  # ★ ESPEJO de Backend/lib/permissions.js
@@ -128,12 +132,13 @@ Hackaton_CCHC/
 >
 > **⚠️ Archivos espejo críticos:** `Backend/lib/ds44.js` ↔ `Frontend/src/utils/ds44.ts`,
 > `Backend/lib/permissions.js` ↔ `Frontend/src/permissions.ts` y
-> `Backend/lib/ptp.js` ↔ `Frontend/src/utils/ptp.ts`. Si cambias uno, cambia el
+> `Backend/lib/ptp.js` ↔ `Frontend/src/utils/ptp.ts` y
+> `Backend/lib/casos.js` ↔ `Frontend/src/utils/casos.ts`. Si cambias uno, cambia el
 > otro. Están marcados como "ESPEJO — mantener sincronizados".
 >
-> El frontend no tiene runner de tests, así que la forma práctica de verificar un
-> espejo es ejecutar ambos módulos y comparar salidas:
-> `node --experimental-strip-types` sobre un script que importe los dos.
+> Las pruebas de espejo viven en el backend (`tests/cargar-ts.js` carga el TypeScript del
+> frontend; para los casos, `tests/casos.test.js`). El frontend tiene además sus propias
+> pruebas (`node --test "tests/*.test.mjs"`) y Playwright (`tests/e2e`).
 
 ---
 
@@ -574,6 +579,86 @@ Sobre el módulo de actividades (`handlers/activities/handler.js` + `Frontend/sr
   convocados sin firmar (excluye ausentes). **Idempotente** por día (flags en
   `activity.alertas.{horaLimiteAvisada,mediodiaAvisada}`).
 
+### 4.10 Incidentes y hallazgos (el caso)
+
+El caso es el reporte más sus papeles y vive dentro del incidente (tabla `Incidents`).
+Las decisiones y su historia están en `docs/incidentes-rediseno.md`.
+
+**Piezas.**
+
+- `Backend/lib/casos.js` ↔ `Frontend/src/utils/casos.ts` (**espejo**): tipos, gravedades,
+  topes, papeles que exige cada tipo, avance, pendientes de cierre y siguiente paso.
+  `Backend/tests/casos.test.js` corre los dos con los mismos casos.
+- `Backend/lib/casos-servidor.js` (sin espejo): lectura de datos antiguos (medidas sin
+  número, `viewedBy` como conjunto), resumen sin datos personales y reglas de cierre.
+- `Backend/lib/incidentes-lectura.js`: lectura paginada de los casos de una empresa; la
+  usan el repositorio de incidentes y el módulo de estructura (ítem 66 del FUF).
+- `Backend/lib/auth/permisos-empresa.js`: permisos efectivos según los roles de la empresa.
+  `tenantParaPermisos` cae a los permisos por defecto si no puede leerla (aviso de un
+  reporte nuevo); `tenantParaPermisosEstricto` responde 503 (decidir quién puede quedar a
+  cargo).
+
+**Ciclo.** Reportar → clasificar → juntar papeles → cerrar (y reabrir con motivo).
+
+- Un incidente o accidente usa `estado`: `reportado` → `en_investigacion` (al clasificar)
+  → `cerrado`.
+- Un hallazgo usa `gobernanza.estadoCierre`: `abierto` → `en_proceso` → `cerrado`.
+- La clasificación se deriva del tipo. Se cambia con `triaje` o `calificar-accidente`.
+- Cerrar exige el caso clasificado, los papeles que exige su tipo y un comentario.
+- Un caso cerrado solo admite: reabrirlo, subir papeles y marcar como completada o
+  verificada una medida antigua. Uno anonimizado (`anonimizadoEl`) no admite escrituras.
+- Las escrituras del caso llevan bloqueo optimista sobre `updatedAt` (409 si cambió).
+  Marcar como visto no toca `updatedAt`.
+
+**Rutas** (`/incidents/{proxy+}`, una sola Lambda). «Leer el caso» = tener
+`incidentes.historial` o ser quien lo reportó; quien no puede leerlo recibe 404.
+
+| Ruta | Quién |
+|---|---|
+| `POST /incidents` | Sesión (hallazgo); incidente o accidente, `incidentes.reportar` |
+| `GET /incidents`, `GET /incidents/{id}` | Leer el caso. Sin historial: solo lo propio y sin los datos del afectado |
+| `POST /incidents/{id}/viewed` | Leer el caso |
+| `GET /incidents/stats`, `GET /incidents/analytics` | Sesión (el permiso `incidentes.estadisticas` lo aplica la interfaz) |
+| `POST /incidents/upload-evidence`, `POST /incidents/{id}/evidencias` | Quien reportó o `incidentes.reportar`; caso abierto |
+| `PUT /incidents/{id}`, `/gobernanza`, `/flash-completar`, `POST /investigations` | Leer el caso y `incidentes.reportar`; caso abierto. Cerrar por gobernanza exige además `incidentes.calificar_accidente` |
+| `PUT /incidents/{id}/medidas/{numero}` | Leer el caso y `incidentes.reportar` (solo medidas antiguas) |
+| `PUT /incidents/{id}/calificar-accidente`, `/triaje`, `/cerrar`, `/reabrir` | Leer el caso y `incidentes.calificar_accidente` |
+| `POST /incidents/{id}/documents` y `/documents/confirmar` | Leer el caso y `incidentes.reportar` (también en un caso cerrado) |
+| `GET /incidents/{id}/documents` y `/documents/{papelId}/enlace` | Leer el caso y `incidentes.historial` |
+| `PUT /incidents/{id}/documents/{papelId}/anular` | `incidentes.reportar` e `incidentes.historial`; caso abierto |
+| `GET /incidents/casos-resumen?obraId=` | `incidentes.historial`; sin nombres, relato ni archivos |
+
+Fuera del módulo: `POST /obras/{id}/investigaciones/{incidentId}/cerrar` (informe Art. 71
+firmado con PIN; `incidentes.calificar_accidente`, mismas reglas de cierre),
+`GET /obras/{id}/medidas-correctivas` (solo medidas antiguas),
+`GET /personas?conPermiso=incidentes.historial` (quién puede quedar a cargo) y
+`GET /personas?minimo=1` (elegir al afectado). El reporte rápido por QR
+(`POST /incidents/quick-report`) ya no existe.
+
+Ninguna respuesta del módulo incluye `papeles` ni `documentos` del incidente: se quitan al
+serializar. La lista de papeles sale solo por `GET /incidents/{id}/documents`.
+
+**Acceso a archivos.**
+
+| Archivo | Clave | Cómo se entrega |
+|---|---|---|
+| Fotos del caso | `tenants/{t}/incidentes/{id}/{uuid}.{ext}` | Enlaces firmados en `GET /incidents/{id}` |
+| Papeles | `tenants/{t}/incidentes/{id}/papeles/…` (y `{id}/documents/…` los antiguos) | `…/documents/{papelId}/enlace`, 15 minutos; DIAT y DIEP quedan en la auditoría de salud |
+| Informe Art. 71 | `tenants/{t}/registros/{obraId}/investigaciones/{documentId}.html` | Desde el caso (auditado); también por documentos y `/uploads`, solo con `incidentes.historial` |
+
+- `/uploads/download-url`, `/uploads/batch-download-urls`, `/uploads/lectura` y
+  `/uploads/confirm` aplican el mismo control (`puedeLeerClave`): 404 para fotos y papeles
+  de casos, para claves de otra empresa y para archivos de salud ajenos sin
+  `persona.vigilancia_salud`; una clave sin el prefijo de la empresa solo si un documento
+  propio la referencia. Un archivo que no coincide con su huella responde 409 (en el lote,
+  queda sin enlace). Un archivo recién subido, todavía sin documento, se puede confirmar.
+- `/uploads/confirm` además nunca confirma un informe de investigación: lo escribe el
+  servidor.
+- La descarga firmada de documentos responde 404 ante fotos, papeles, claves de otra
+  empresa y el informe sin `incidentes.historial`.
+- Crear, editar o versionar un documento rechaza una clave `tenants/` de otra empresa y una
+  `general/` que ningún documento propio referencie.
+
 ---
 
 ## 5. Módulos backend (`Backend/handlers/`)
@@ -590,10 +675,10 @@ Sobre el módulo de actividades (`handlers/activities/handler.js` + `Frontend/sr
 | `activities/` | por-endpoint | charlas, capacitaciones; planificación mensual (`plan`), edición/cierre/**reasignación de relator** (`patch`), registro de asistencia, respaldo de **evaluaciones** (vía `patch`), stats (ver §4.9) |
 | `ausencias/` | por-endpoint | permisos/ausencias del día por obra/fecha (control de asistencia §6): `POST/GET/DELETE /ausencias` |
 | `scheduler/` | schedule (EventBridge) | Lambda programada (cada 30 min) de alertas de asistencia al inbox: charla vencida sin cerrar y pendientes de firmar a mediodía (ver §4.9) |
-| `incidents-module/` | itty-router | reportes de incidentes/accidentes, estadísticas KPI |
+| `incidents-module/` | itty-router `{proxy+}` | reporte, clasificación, papeles, cierre y estadísticas de incidentes y hallazgos (§4.10) |
 | `surveys/` | por-endpoint | encuestas, respuestas |
 | `inbox-module/` | itty-router | mensajería interna + notificaciones |
-| `uploads/` | por-endpoint | presigned URLs S3 (upload/download/batch), confirm, delete |
+| `uploads/` | una Lambda con enrutador (`enrutar`) | presigned URLs S3 (upload/download/batch), confirm, delete, lectura en voz alta; control de acceso en §4.10 |
 | `ai/` | por-endpoint | transcripción de audio (dictado del relato de un incidente) |
 | `suggestions/` | por-endpoint | buzón de sugerencias |
 | `notifications/` | por-endpoint | envío de emails (welcome, test) |
@@ -637,7 +722,7 @@ Rutas protegidas (con `ProtectedRoute` + `requiredPermission`):
 - `/obras`, `/obras/nueva`, `/obras/:obraId` (detalle), `/obras/:obraId/equipo`
 - `/cargos-onboarding` (CargosOnboarding — editor de kits DS44 por cargo)
 - `/documents`, `/documents-repository`
-- `/surveys`, `/incidents`, `/activities`
+- `/surveys`, `/incidents`, `/incidents/reportar`, `/incidents/:id` (página del caso), `/activities`
 - `/signature-requests`, `/my-signatures`
   — `/offline-signatures` se eliminó el 19 de septiembre de 2026 junto con
     `POST /signature-requests/offline-batch`: recolectaba PIN en claro en el
@@ -679,9 +764,9 @@ Todas `PAY_PER_REQUEST`. Nombre real: `${service}-{tabla}-${stage}`.
 | **Suggestions** | `PK=suggestionId` | tenantId-createdAt-index | buzón |
 
 Ver el detalle de campos en `ARCHITECTURE.md` (base, con algunas evoluciones ya
-reflejadas aquí). Estructura S3: un bucket con aislamiento por prefijo
-`tenants/{tenantId}/obras/{obraId}/...`, `.../personas/{personaId}/...`,
-`.../evidencias/{incidentId}/...`.
+reflejadas aquí). Estructura S3: dos buckets (`evidencia`, con bloqueo de objetos, y
+`trabajo`); las claves son `tenants/{tenantId}/{carpeta}/…` y la carpeta decide el bucket
+(`lib/almacenamiento.js`).
 
 ---
 

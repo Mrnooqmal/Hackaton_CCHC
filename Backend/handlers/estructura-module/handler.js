@@ -61,21 +61,6 @@ const listarActividadesTenant = async (tenantId) => {
     }
 };
 
-/**
- * Resumen de los casos de incidentes del tenant, para el ítem 66 (investigación
- * de accidentes). Cada uno sale de `resumenDelCaso`: sin nombres, RUT, relato ni
- * archivos, porque la completitud la lee cualquiera que abre el panel y es el
- * módulo de incidentes el que decide quién ve los casos. Solo se conserva, además,
- * la obra a la que pertenecen.
- *
- * La lectura es la misma, paginada, del repositorio de incidentes (`casosDeLaEmpresa`),
- * pero sin construir el repositorio completo: un listado que solo lee la primera página
- * deja casos fuera del conteo de "accidentes sin informe".
- *
- * A diferencia de documentos y actividades, un fallo de lectura devuelve `null` y
- * no una lista vacía: "no hay accidentes sin informe" sería una afirmación de
- * cumplimiento hecha con lo que no se pudo leer. El ítem lo trata como no verificado.
- */
 const listarCasosTenant = async (tenantId) => {
     try {
         const items = await casosDeLaEmpresa(docClient, process.env.INCIDENTS_TABLE, tenantId);
@@ -132,7 +117,6 @@ const contextoDelTenant = async (tenantId) => {
     ]);
     // Documentos y actividades sí se degradan, y hacia el lado correcto: sin
     // ellos los requisitos quedan PENDIENTES, nunca cumplidos (ver sus lectores).
-    // Los casos también se degradan, pero a `null` (no verificado), no a vacío.
     const [documentos, actividades, casos] = await Promise.all([
         listarDocumentosTenant(tenantId),
         listarActividadesTenant(tenantId),

@@ -1,16 +1,3 @@
-// Correcciones de la segunda revisión del módulo de incidentes.
-//
-//   1  cerrar desde la obra (Art. 71): mismo permiso, mismas reglas y misma escritura que el cierre del caso
-//   2  retención: un nombre en `reportadoPor` (casos anteriores a la identidad desde la sesión) no ata al caso
-//   3  reclasificar a hallazgo quita la gravedad
-//   4  claves del formato anterior en los lotes de supresión y en la extensión de bloqueos
-//   5  descarga: lista sin enlaces, enlace de un papel con su auditoría y el titular, nombre neutro (RFC 5987)
-//   7  exportación para el titular: todos los roles del inventario; `realizadoPor` sale de la sesión
-//  10  fotos: reintento ante un 409
-//  11  elementos sin `updatedAt`
-//  12  código muerto y módulo del servidor aparte del espejo
-//  13  lectura de casos sin el repositorio completo; avisos en paralelo acotado
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -59,7 +46,6 @@ beforeEach(async () => {
     consola = { log: console.log, error: console.error, warn: console.warn };
     console.log = () => {}; console.error = () => {}; console.warn = () => {};
 
-    // Firmar el informe del Art. 71 (PIN, S3, documento) no es lo que se prueba acá: se cuenta cuántas veces se pide.
     informes = [];
     generarInforme = RegistroService.prototype.generarInformeInvestigacion;
     RegistroService.prototype.generarInformeInvestigacion = async function falso({ incident }) {
@@ -137,8 +123,6 @@ test('con el PIN incorrecto de verdad, cerrar desde la obra y el registro AT/EP 
     assert.equal(registro.statusCode, 400, registro.body);
 });
 
-// ─── 1. Cerrar la investigación desde la obra ────────────────────────────────
-
 const rutaCierre = (id) => `/obras/${obraA}/investigaciones/${id}/cerrar`;
 const cerrarDesdeObra = (quien, id, extra = {}) => pedirObra(quien, rutaCierre(id), { firmante: { pin: '1234' }, ...extra });
 
@@ -184,12 +168,10 @@ test('cerrar desde la obra, con el caso completo: firma el informe, cierra con `
     assert.ok(g.fechaCierre);
     assert.equal(g.cierre.cerradoPor, prevencionista);
     assert.match(g.cierre.comentario, /Art\. 71/, 'sin comentario en la petición, queda uno fijo que dice cómo se cerró');
-    // El informe firmado es el informe de investigación del caso: en las reglas y en el resumen.
     assert.equal(casos.papelesRequeridos(g).find((r) => r.clave === 'informe_investigacion').cumplido, true);
     assert.equal(casosServidor.resumenDelCaso(g).informeInvestigacion, true);
     assert.deepEqual(casos.pendientesDeCierre({ ...g, estado: 'en_investigacion' }, 'x'), []);
 
-    // Y reabrir lo deshecho tiene de dónde leer.
     const reabrir = await pedir(prev(), 'PUT', `/incidents/${id}/reabrir`, { motivo: 'Faltaba un testigo' });
     assert.equal(reabrir.statusCode, 200, reabrir.body);
     assert.equal(guardado(id).reaperturas[0].cierreAnterior.cerradoPor, prevencionista);
@@ -310,13 +292,10 @@ test('el informe Art. 71 cuenta como investigación igual en el espejo del front
     assert.equal(E.papelesRequeridos({ ...base, informeDocumentId: 'doc-1' }).find((r) => r.clave === 'informe_investigacion').cumplido, true);
 });
 
-// ─── 2. Retención: reportadoPor con un nombre ────────────────────────────────
-
 const personasDe = (it) => fuente('INCIDENTS_TABLE').personasDe(it, {});
 const UUID = '0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
 
 test('`reportadoPor` cuenta como persona solo si tiene forma de id, o si el caso es posterior al cambio de la identidad desde la sesión', () => {
-    // Antes del 15 de septiembre de 2026 guardaba el nombre que escribía el cliente.
     assert.deepEqual(personasDe({ reportadoPor: 'Juan Pérez', createdAt: '2026-05-01T10:00:00.000Z' }), []);
     assert.deepEqual(personasDe({ reportadoPor: 'Juan Pérez' }), [], 'sin fecha, un nombre tampoco es una persona');
     assert.deepEqual(personasDe({ reportadoPor: UUID, createdAt: '2026-05-01T10:00:00.000Z' }), [UUID], 'un id con forma de persona cuenta aunque el caso sea antiguo');
@@ -338,8 +317,6 @@ test('un caso antiguo con un nombre en `reportadoPor` vence con su única person
     assert.deepEqual(plan.archivos.suprimir, ['i1/documents/diat-x.pdf']);
 });
 
-// ─── 3. Reclasificar a hallazgo ──────────────────────────────────────────────
-
 test('clasificar un accidente como hallazgo quita la gravedad, y la anterior queda en el historial de la clasificación', async () => {
     const id = await crearAccidente({ gravedad: 'grave' });
     await clasificar(id, { tipo: 'accidente', gravedad: 'grave' });
@@ -349,14 +326,10 @@ test('clasificar un accidente como hallazgo quita la gravedad, y la anterior que
     assert.equal(g.clasificacion, 'hallazgo');
     assert.ok(!('gravedad' in g), 'un hallazgo no lleva gravedad');
     assert.equal(g.triaje.anteriores.at(-1).gravedad, 'grave');
-    // Ya no cuenta como un incidente grave pendiente de investigación.
     assert.equal(casosServidor.resumenDelCaso(g).gravedad, null);
-    // Volver a incidente la pone de nuevo con la gravedad que se elija.
     await clasificar(id, { tipo: 'accidente', gravedad: 'leve' });
     assert.equal(guardado(id).gravedad, 'leve');
 });
-
-// ─── 4. Claves del formato anterior en la retención ──────────────────────────
 
 test('almacenamiento reconoce las claves `{id}/documents/…` como del bucket de evidencia, y no confunde otras', () => {
     assert.equal(almacenamiento.esClaveAnteriorDeIncidente('i1/documents/diat-x.pdf'), true);
@@ -372,8 +345,6 @@ test('la lista de archivos del inventario no incluye una clave del formato anter
     assert.deepEqual(f.archivosDe({ incidentId: 'i1', tenantId: 't', documentos: { diat: { s3Key: 'i1/documents/diat-x.pdf' } } }), ['i1/documents/diat-x.pdf']);
     assert.deepEqual(f.archivosDe({ incidentId: 'i1', tenantId: 't', documentos: { diat: { s3Key: 'i2/documents/diat-x.pdf' } } }), []);
 });
-
-// ─── 5. Descarga ─────────────────────────────────────────────────────────────
 
 test('el nombre de descarga se codifica según RFC 5987 (incluye \' ( ) * !) y es neutro: tipo y fecha, no el nombre del archivo', () => {
     const { _interno } = require('../handlers/incidents-module/incidents.repository');
@@ -391,8 +362,6 @@ test('el frontend pide el enlace al hacer clic en Descargar y no usa una URL de 
     assert.doesNotMatch(fuenteTsx, /href=\{p\.url\}/);
     assert.doesNotMatch(leer('Frontend', 'src', 'api', 'incidents.api.ts'), /Enlace firmado de 15 minutos\.\s*\n\s*url: string/);
 });
-
-// ─── 7. Exportación para el titular ──────────────────────────────────────────
 
 test('la exportación incluye los casos donde la persona figura en cualquier rol del inventario, sin datos de terceros', () => {
     const yo = 'p-yo';
@@ -435,8 +404,6 @@ test('`realizadoPor.personaId` sale de la sesión, no del cuerpo de la petición
     assert.doesNotMatch(leer('Frontend', 'src', 'pages', 'IncidentReportar.tsx'), /realizadoPor: \{\s*personaId/);
 });
 
-// ─── 10. Fotos: reintento ante un 409 ────────────────────────────────────────
-
 test('subirYAdjuntarFotos reintenta una vez, con las mismas claves, si adjuntar choca con otro cambio (409)', async () => {
     const llamadas = [];
     let respuestas = [{ success: false, codigo: 'CONFLICTO' }, { success: true }];
@@ -460,14 +427,12 @@ test('subirYAdjuntarFotos reintenta una vez, con las mismas claves, si adjuntar 
         assert.deepEqual(llamadas, [['i-1', ['k-a.jpg', 'k-b.jpg']], ['i-1', ['k-a.jpg', 'k-b.jpg']]]);
         assert.deepEqual(ok, { adjuntas: ['k-a.jpg', 'k-b.jpg'], sinAdjuntar: 0 });
 
-        // Dos conflictos seguidos: no insiste más de una vez.
         llamadas.length = 0;
         respuestas = [{ success: false, codigo: 'CONFLICTO' }, { success: false, codigo: 'CONFLICTO' }, { success: true }];
         const falla = await subirYAdjuntarFotos('i-1', fotos);
         assert.equal(llamadas.length, 2);
         assert.deepEqual(falla, { adjuntas: [], sinAdjuntar: 2 });
 
-        // Otro error no se reintenta.
         llamadas.length = 0;
         respuestas = [{ success: false, error: 'No tienes permiso' }];
         await subirYAdjuntarFotos('i-1', fotos);
@@ -497,8 +462,6 @@ test('agregarEvidencias usa el elemento que el handler ya leyó: no lo vuelve a 
     }
 });
 
-// ─── 11. Elementos sin updatedAt ─────────────────────────────────────────────
-
 test('un incidente sin `updatedAt` se puede escribir con cada escritura del caso (y un doble que lo rechace como DynamoDB lo detecta)', async () => {
     const repo = new IncidentsRepository();
     const sinFecha = async () => {
@@ -507,7 +470,6 @@ test('un incidente sin `updatedAt` se puede escribir con cada escritura del caso
         return id;
     };
 
-    // El doble rechaza un valor indefinido que la expresión usa, como DynamoDB.
     const id0 = await sinFecha();
     await assert.rejects(() => repo.dynamo.send(new UpdateCommand({
         TableName: 'INCIDENTS_TABLE', Key: { incidentId: id0 }, UpdateExpression: 'SET x = :u', ConditionExpression: 'updatedAt = :leido',
@@ -518,7 +480,6 @@ test('un incidente sin `updatedAt` se puede escribir con cada escritura del caso
     const actualizado = await repo.actualizarCaso(guardado(a), { diasPerdidos: 4 });
     assert.equal(actualizado.diasPerdidos, 4);
     assert.ok(actualizado.updatedAt, 'queda con fecha');
-    // Con fecha, el bloqueo optimista sigue funcionando.
     await assert.rejects(() => repo.actualizarCaso({ ...guardado(a), updatedAt: '1999-01-01T00:00:00.000Z' }, { diasPerdidos: 5 }), /cambió/);
 
     const b = await sinFecha();
@@ -537,8 +498,6 @@ test('un incidente sin `updatedAt` se puede escribir con cada escritura del caso
         s3.send = enviarS3;
     }
 });
-
-// ─── 12. Código muerto y módulos ─────────────────────────────────────────────
 
 test('el handler de incidentes no deja código muerto: ni `esSupervisorOSuperior` ni marcas de edición', () => {
     const handler = leer('Backend', 'handlers', 'incidents-module', 'handler.js');
@@ -578,8 +537,6 @@ test('evaluarCierre: el mismo veredicto para cualquier ruta', () => {
     assert.equal(evaluarCierre(accidente, 'x').estado, 409, 'falta el informe');
     assert.deepEqual(evaluarCierre(accidente, 'x', { conInforme: true }), { comentario: 'x' });
 });
-
-// ─── 13. Lectura de casos y avisos ───────────────────────────────────────────
 
 test('el panel del FUF lee los casos sin construir el repositorio de incidentes completo', () => {
     const estructura = leer('Backend', 'handlers', 'estructura-module', 'handler.js');

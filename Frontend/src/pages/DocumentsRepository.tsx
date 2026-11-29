@@ -653,11 +653,6 @@ export default function DocumentsRepository() {
                     </div>
                 )}
 
-                {/* ── Casos de incidentes y accidentes de la obra ──
-                    Una lista con el avance de papeles de cada caso y el enlace a su
-                    detalle, donde están los archivos y su descarga auditada. Son casos
-                    sensibles (accidentes con su fecha y gravedad): solo con el permiso
-                    del historial de incidentes, el mismo que exige el servidor. */}
                 {!loading && !sinDatos && selectedObraId && showFolders && activeScope === 'general'
                     && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL) && (
                     <CasosDeLaObra obraId={selectedObraId} />

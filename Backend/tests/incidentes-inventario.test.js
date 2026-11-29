@@ -1,18 +1,3 @@
-// El inventario de datos personales conoce todo lo que el módulo de incidentes
-// escribe en el incidente.
-//
-// La retención (`lib/gobernanza/retencion.js`) anonimiza un incidente vencido quitando
-// los campos de `camposPersonales`, y decide cuándo vence mirando las personas que
-// devuelve `personasDe`. Un campo con texto libre o con un personaId que el inventario
-// no conoce queda sin anonimizar (o no entra en el cálculo del plazo): el rediseño agregó
-// medidas inmediatas, clasificación, cierre, reaperturas y quién creó o editó cada medida
-// sin avisarle al inventario.
-//
-// Esta prueba crea casos completos por TODAS las rutas que escriben en el incidente y
-// compara lo que quedó guardado con el inventario. Si alguien agrega un campo al
-// repositorio, la prueba falla hasta que lo clasifique: como dato personal (con texto
-// libre o personas) o como dato que se conserva (con su razón, acá abajo).
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -38,11 +23,6 @@ const incidentes = require('../handlers/incidents-module/handler');
 
 const fuente = FUENTES.find((f) => f.tabla === 'INCIDENTS_TABLE');
 
-/**
- * Campos del incidente que se CONSERVAN al anonimizar, cada uno con su razón. Son hechos
- * del caso (para los indicadores de accidentabilidad) o claves técnicas; ninguno tiene
- * texto libre ni nombra a una persona. Agregar uno acá es afirmar eso.
- */
 const CONSERVADOS = {
     incidentId: 'clave',
     tenantId: 'empresa',
@@ -71,7 +51,6 @@ const CONSERVADOS = {
     teniaInforme: 'hecho: sí o no (el caso anonimizado tenía informe de investigación)',
 };
 
-/** Campos donde aparecen personas que NO cuentan para el plazo de retención del caso. */
 const PERSONAS_NO_INVOLUCRADAS = {
     viewedBy: 'quién abrió el caso: se quita al anonimizar, y sumarlos haría depender el plazo de cada lector',
     trabajador: 'reporte antiguo: guarda en el nombre el personaId de quien reporta (decisión 11 del documento); esa persona ya cuenta por `reportadoPor`, y el campo es texto libre en otros flujos',
@@ -145,10 +124,7 @@ const subirPapel = async (quien, id, tipo) => {
     ok(await pedir(quien, 'POST', `/incidents/${id}/documents/confirmar`, { s3Key, fileName: `${tipo}.pdf`, fechaDocumento: '2026-11-01' }));
 };
 
-/** Casos completos por todas las rutas que escriben en el incidente. */
 async function crearCasos() {
-    // 1. Un accidente con todo: clasificación, medidas antiguas (ya no se crean), papeles, foto,
-    //    investigación, vistas, edición, cierre y reapertura.
     const a = datos(ok(await pedir(gest(), 'POST', '/incidents', {
         tipo: 'accidente', gravedad: 'grave', descripcion: 'Caída desde el andamio', obraId: obraA, centroTrabajo: 'Torre A',
         etapaConstructiva: 'Obra Gruesa', ubicacion: { lat: -33.4, lng: -70.6 }, medidasInmediatas: 'Se acordonó la zona',
@@ -156,9 +132,7 @@ async function crearCasos() {
         realizadoPor: { personaId: personas.gestora, nombre: 'Sara', cargo: 'Supervisora' },
     }))).incidentId;
     ok(await pedir(prev(), 'PUT', `/incidents/${a}/triaje`, { tipo: 'accidente', gravedad: 'grave' }));
-    ok(await pedir(prev(), 'PUT', `/incidents/${a}/triaje`, { tipo: 'accidente', gravedad: 'fatal' })); // deja `anteriores`
-    // Las medidas ya no se crean por ninguna ruta, pero los casos anteriores las conservan (con su responsable
-    // y quién las creó o editó) y el inventario tiene que seguir anonimizándolas y contando a esas personas.
+    ok(await pedir(prev(), 'PUT', `/incidents/${a}/triaje`, { tipo: 'accidente', gravedad: 'fatal' }));
     doble.items('INCIDENTS_TABLE').find((i) => i.incidentId === a).medidasCorrectivas = [{
         numero: 1, medida: 'Instalar baranda y red', causaRaiz: 'Sin protección', responsableId: personas.otraResponsable, responsableNombre: 'Luis',
         fechaMaxEjecucion: hoyMas(10), estado: 'pendiente', creadaPor: personas.gestora, creadaEn: '2026-11-01T12:00:00.000Z',
@@ -177,7 +151,6 @@ async function crearCasos() {
     ok(await pedir(prev(), 'PUT', `/incidents/${a}/cerrar`, { comentarioCierre: 'Medidas verificadas' }));
     ok(await pedir(prev(), 'PUT', `/incidents/${a}/reabrir`, { motivo: 'Faltó una medida' }));
 
-    // 2. Un hallazgo: responsable y plazo, gobernanza, foto y cierre por gobernanza.
     const h = datos(ok(await pedir(trab(), 'POST', '/incidents', {
         clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: 'Baranda suelta', obraId: obraA,
         responsableId: personas.responsable, plazoRespuestaISO: hoyMas(5),
@@ -188,7 +161,6 @@ async function crearCasos() {
     ok(await pedir(trab(), 'POST', `/incidents/${h}/evidencias`, { evidencias: [`tenants/${A}/incidentes/${h}/${UUID}.png`] }));
     ok(await pedir(prev(), 'PUT', `/incidents/${h}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'Reparada' }));
 
-    // 3. Un reporte flash, y su completado (lee y escribe la traza, donde vive el reporte flash).
     const f = datos(ok(await pedir(gest(), 'POST', '/incidents', {
         clasificacion: 'incidente', tipo: 'incidente', esFlash: true, descripcionBreve: 'Caída leve', obraId: obraA, ubicacionReferencia: 'Piso 3',
         afectados: [{ nombre: 'Juan Pérez', rut: '17.777.777-3', cargo: 'Enfierrador' }],
@@ -213,12 +185,10 @@ test('el repositorio no escribe ningún campo del incidente que el inventario no
         'Campos que el repositorio escribe en el incidente y el inventario no conoce. Si tienen texto libre o nombran a una persona, '
         + 'agrégalos a `camposPersonales` en lib/gobernanza/inventario.js (y sus personaId a `personasDe`); si son un hecho del caso, '
         + 'agrégalos a CONSERVADOS en esta prueba con su razón.');
-    // Los campos que el caso completo debe haber escrito: si la prueba deja de ejercitar una ruta, se nota.
     for (const esperado of ['medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas', 'papeles', 'evidencias',
         'viewedBy', 'investigaciones', 'altoPotencial', 'medidasVerificadas']) {
         assert.ok(vistos.has(esperado), `la prueba no ejercitó la ruta que escribe \`${esperado}\``);
     }
-    // Nada de lo personal puede quedar listado como conservado, ni al revés.
     assert.deepEqual(Object.keys(CONSERVADOS).filter((c) => personal.has(c)), []);
 });
 
@@ -239,7 +209,6 @@ test('toda persona que aparece en el incidente, campo por campo, la devuelve `pe
             if (enCampo.size === 0) continue;
             personasVistas += enCampo.size;
             if (campo in PERSONAS_NO_INVOLUCRADAS) continue;
-            // Solo ese campo: así una persona que aparece en otro campo no tapa un hueco.
             const devueltas = new Set(fuente.personasDe({ [campo]: valor }, {}));
             for (const id of enCampo) if (!devueltas.has(id)) hallazgos.push(`${campo} → ${id}`);
         }

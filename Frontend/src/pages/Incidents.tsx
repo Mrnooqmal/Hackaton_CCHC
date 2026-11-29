@@ -44,7 +44,6 @@ const buildEvidenceUrl = (s3Key: string) => {
     return '';
 };
 
-// Una celda del calendario: vacía (antes del día 1) o un día con su resumen.
 interface DiaCalendario {
     empty: boolean;
     date?: string;
@@ -97,9 +96,6 @@ export default function Incidents() {
     const canVerHistorial = hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
     const canCalificarAccidente = hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE);
     const [listTab, setListTab] = useState<'hallazgos' | 'incidentes'>('incidentes');
-    // Quien no tiene ni listado ni estadísticas (un trabajador) no ve nada más que el botón
-    // de reportar: se le da un bloque central que lo dice con palabras simples. El botón
-    // del encabezado se oculta en ese caso para no repetirlo.
     const soloReporta = !canVerHistorial && !canVerEstadisticas;
 
     // Gobernanza de hallazgos (panel supervisor+)
@@ -128,10 +124,6 @@ export default function Incidents() {
             setGobError('El comentario de cierre es requerido para cerrar el hallazgo.');
             return;
         }
-        // Cerrar el hallazgo es cerrar el caso: el servidor lo exige a quien tiene
-        // `incidentes.calificar_accidente`. La opción ni se ofrece a quien no lo tiene.
-        // Se comprueba ANTES de marcar "guardando": con el `return` después, el panel
-        // quedaba pegado en "guardando" sin que nada lo volviera a soltar.
         if (gobForm.estadoCierre === 'cerrado' && !canCalificarAccidente) {
             setGobError('Solo quien clasifica incidentes puede cerrar el hallazgo.');
             return;
@@ -139,7 +131,6 @@ export default function Incidents() {
         setGobSaving(true);
         setGobError('');
         try {
-            // El nombre del responsable lo lee el servidor de su ficha.
             const res = await incidentsApi.updateGobernanza(gobIncident.incidentId, {
                 actorId: user.personaId,
                 responsableId: gobForm.responsableId || null,
@@ -497,14 +488,11 @@ export default function Incidents() {
         if (lightboxIndex === null) return;
         const onKey = (e: globalThis.KeyboardEvent) => {
             if (e.key === 'Escape') {
-                // El Modal escucha Escape en `document`: sin cortar la propagación acá,
-                // el mismo Escape que cierra el visor cerraría también el modal de abajo.
                 e.stopPropagation();
                 setLightboxIndex(null);
             } else if (e.key === 'ArrowLeft') showPrevEvidence();
             else if (e.key === 'ArrowRight') showNextEvidence();
         };
-        // En captura, para correr antes que el listener del Modal.
         window.addEventListener('keydown', onKey, true);
         return () => window.removeEventListener('keydown', onKey, true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -945,9 +933,6 @@ export default function Incidents() {
                     );
                 })()}
 
-                {/* Trabajador: sin listado ni estadísticas, el reporte es lo único que puede hacer.
-                    "Mis reportes" sale del mismo `GET /incidents`, que sin `incidentes.historial`
-                    devuelve solo lo que la persona reportó. */}
                 {soloReporta && (
                     <div className="inc-solo-reporta">
                         <EmptyState
@@ -1022,8 +1007,6 @@ export default function Incidents() {
                     size="xl"
                     footer={
                         <>
-                            {/* La página del reporte (IncidentDetalle) muestra el estado y
-                                "qué sigue"; el modal sigue siendo el de gestión. */}
                             {selectedIncident && (
                                 <button
                                     className="btn btn-ghost"
@@ -1356,7 +1339,6 @@ export default function Incidents() {
 
 
                 <style>{`
-                /* ── Trabajador: bloque de reporte y "Mis reportes" ── */
                 .inc-solo-reporta {
                     display: flex;
                     flex-direction: column;
@@ -1825,9 +1807,6 @@ export default function Incidents() {
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    /* Por encima de .modal-overlay (999998) y .modal (999999): el visor se
-                       abre desde el modal de detalle y con 2000 quedaba detrás. Además va
-                       en un portal a body, así no depende del apilamiento de su padre. */
                     z-index: 1000001;
                     padding: var(--space-6);
                 }
@@ -1956,7 +1935,6 @@ export default function Incidents() {
                             <select className="form-input form-select" value={gobForm.estadoCierre} onChange={(e) => setGobForm({ ...gobForm, estadoCierre: e.target.value })}>
                                 <option value="abierto">Abierto</option>
                                 <option value="en_proceso">En proceso</option>
-                                {/* Cerrar exige el permiso de cierre; sin él la opción no se ofrece (salvo que ya esté cerrado). */}
                                 {(canCalificarAccidente || gobForm.estadoCierre === 'cerrado') && <option value="cerrado">Cerrado</option>}
                             </select>
                         </div>

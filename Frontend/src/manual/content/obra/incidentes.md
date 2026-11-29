@@ -4,22 +4,28 @@ Lo que se reporta en **Incidentes** se gestiona desde el mismo módulo: cada rep
 
 ## El listado
 
-Busca por descripción y filtra por **gravedad**, **estado de cierre** (abiertos o cerrados) y
-**etapa**. Cada evento muestra su estado: **Reportado**, **En investigación**, **En proceso**,
-**Abierto** o **Cerrado**.
+Quien tiene **Ver historial** ve los eventos separados en **Hallazgos** e **Incidentes**. Busca
+por descripción y filtra por **gravedad**, **estado de cierre** (abiertos o cerrados) y **etapa**.
+Cada evento muestra su estado: un hallazgo, **Abierto**, **En proceso** o **Cerrado**; un
+incidente, **Reportado**, **En investigación** o **Cerrado**.
 
-Al tocar un evento se abre la **página del caso**, que se explica más abajo.
+Al tocar un evento se abre una **ventana de detalle** sobre el listado, con la descripción, las
+fotos y, según el caso, la gobernanza o las investigaciones. Para trabajar el caso toca **Abrir
+página del reporte**: ahí está la **página del caso**, que se explica más abajo.
 
 :::: solo incidentes.reportar incidentes.calificar_accidente
 ### Gestionar un evento
 
-Quien tiene permiso ve la sección **Gestionar**:
+En la ventana de detalle, quien tiene permiso ve la sección **Gestionar**:
 
-- **Editar gobernanza** — define el **Responsable** del seguimiento (Prevencionista, Jefe
-  directo o Comité paritario), el **Plazo de respuesta**, el **Responsable de cierre**, el
-  **Estado de cierre** y un comentario de cierre.
-- **Marcar como accidente** — califica un incidente como accidente. Requiere el permiso
-  **Calificar accidente**.
+- **Editar gobernanza** — solo en hallazgos, con el permiso **Reportar incidente**. Define el
+  **Responsable de cierre** (una persona activa que tenga **Ver historial**), el **Plazo de
+  respuesta**, el **Estado de cierre** y un comentario de cierre. El estado **Cerrado** solo se
+  ofrece a quien tiene **Calificar accidente**, y exige lo mismo que cerrar el caso desde su página.
+- **Marcar como accidente** — cambia el tipo del evento a accidente, después de confirmar.
+  Requiere el permiso **Calificar accidente**.
+
+Un caso cerrado no admite estos cambios.
 ::::
 
 ## La página del caso
@@ -28,9 +34,11 @@ Arriba ves **Qué sigue**: el paso que toca dar (**clasificar**, **juntar los pa
 **cerrar**) y a quién le toca. Si te toca a ti, lo dice (*"Te toca: …"*) con lo que falta.
 Debajo está lo que se reportó: fecha y hora, obra, etapa constructiva, descripción, medidas
 inmediatas y fotos. Mientras el caso no esté cerrado, quien lo reportó y quien lo gestiona pueden
-**agregar fotos**.
+**agregar fotos** (hasta 10 por vez y 20 por caso).
 
-Según tus permisos, más abajo aparecen las secciones para clasificar, juntar los papeles y cerrar.
+Más abajo aparecen las secciones para clasificar, juntar los papeles y cerrar. Las tres exigen
+**Ver historial**; además, clasificar y cerrar exigen **Calificar accidente**, y subir papeles,
+**Reportar incidente**.
 Cada acción actualiza **Qué sigue**. Si dos personas trabajan el mismo caso a la vez y una guarda
 primero, a la otra le pide recargar y volver a intentar: no se pisa lo que la primera guardó.
 
@@ -41,8 +49,8 @@ Quien tiene el permiso **Calificar accidente** confirma de qué se trata en **Cl
 reporte**:
 
 - **Qué es** — **Hallazgo** (condición o acción subestándar), **Incidente** (sin lesión, pudo ser
-  grave) o **Accidente** (hubo lesión). Es la única forma de cambiar el tipo: el reporte original
-  no se edita.
+  grave) o **Accidente** (hubo lesión). El reporte original no se edita: el tipo se cambia aquí, o
+  con **Marcar como accidente** en el listado.
 - **Gravedad** — **Leve**, **Grave** o **Fatal**, solo en incidentes y accidentes. Un hallazgo no
   tiene gravedad: si un accidente se reclasifica como hallazgo, la gravedad se quita.
 - **Trabajador afectado** — solo en accidentes y opcional. Se elige a una persona de la empresa por
@@ -80,7 +88,8 @@ Un incidente que no es de alto potencial no exige papeles: aparece como *"no exi
 o imagen JPG, PNG o WebP, hasta 15 MB; hasta 30 archivos vigentes por caso; los anulados no cuentan, con un máximo de 60 guardados) y toca **Subir papel**. Si el
 archivo ya llegó pero no se pudo registrar, aparece **Reintentar registro**: no hace falta subirlo
 de nuevo. Los archivos se acumulan: subir una segunda DIAT no reemplaza a la primera. También se
-pueden subir papeles a un caso ya cerrado, para completar su respaldo.
+pueden subir papeles a un caso ya cerrado, para completar su respaldo. En un hallazgo el
+formulario está plegado bajo **Subir un respaldo (opcional)**.
 
 **Anular un papel.** Si subiste el archivo con el tipo equivocado, o no era el archivo, toca
 **Anular** y escribe el motivo. El papel deja de contar para el caso y queda en la lista marcado
@@ -125,8 +134,9 @@ Los incidentes **graves y fatales** requieren una **investigación** (Art. 71). 
 **Detalle de obra → Cumplimiento DS 44 → Verificar → Investigaciones AT/EP**, con **Cerrar y
 firmar informe**: genera el informe con tu PIN, lo guarda como documento de la obra y **cierra el
 caso**. Por eso exige el mismo permiso que cerrarlo (**Calificar accidente**) y las mismas
-condiciones: el caso tiene que estar clasificado y tener el resto de sus papeles (la DIAT y el plan
-de medidas correctivas); si falta algo, te lo dice y no se firma nada. El informe firmado cuenta
+condiciones: el caso tiene que estar clasificado y tener el resto de los papeles que exige su tipo
+(en un accidente grave o fatal, la DIAT, el plan de medidas correctivas y la constancia del aviso);
+si falta algo, te lo dice y no se firma nada. El informe firmado cuenta
 como el informe de investigación del caso: aparece en **Archivos subidos** como **Informe firmado
 desde la obra**, con su botón **Descargar**, y cada descarga queda registrada. En la lista de
 investigaciones pendientes se ve si el accidente tiene el plan de medidas subido. Ver [Obras](/obra/cumplimiento#módulos-de-cada-fase).
@@ -159,11 +169,12 @@ Puedes descargar el consolidado en **CSV** o **PDF**.
 
 ## Si solo reportas
 
-Quien no tiene **Ver historial** (un trabajador, por ejemplo) ve en **Incidentes** el botón para
-reportar y la lista **Mis reportes**, con lo que reportó y su estado. Al tocar un reporte abre su
-página: ve **Qué sigue** en palabras simples (por ejemplo, que prevención de riesgos lo está
-revisando o que hay una persona a cargo de corregirlo) y puede **agregar fotos** mientras no esté
-cerrado. No ve los papeles del caso ni la clasificación.
+Quien no tiene **Ver historial** ni **Ver estadísticas** (un trabajador, por ejemplo) ve en
+**Incidentes** el botón para reportar y la lista **Mis reportes**, con lo que reportó y su estado.
+Al tocar un reporte se abre directamente su página: ve **Qué sigue** en palabras simples (por
+ejemplo, que prevención de riesgos lo está revisando o que hay una persona a cargo de corregirlo) y
+puede **agregar fotos** mientras no esté cerrado. No ve los papeles del caso ni las secciones para
+clasificar y cerrar.
 
 ## Preguntas frecuentes
 
@@ -177,8 +188,9 @@ registrada. Trátalos con reserva y compártelos solo con quien participa en la 
 
 **No puedo cerrar el caso.**
 Al intentarlo te dice qué falta: clasificarlo, algún papel (en un accidente, la DIAT, el informe y
-el plan de medidas correctivas) o, en un hallazgo, la foto, el responsable con plazo y el comentario
-de cierre. Ver [Los papeles del caso](#los-papeles-del-caso).
+el plan de medidas correctivas; si es grave o fatal, además la constancia del aviso) o, en un
+hallazgo, la foto, el responsable con plazo y el comentario de cierre. Ver [Los papeles del
+caso](#los-papeles-del-caso).
 
 **Cerré un caso por error.**
 Quien tiene **Calificar accidente** puede reabrirlo con un motivo.

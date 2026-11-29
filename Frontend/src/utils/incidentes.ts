@@ -12,11 +12,6 @@ import { estaCerrado, type CasoParaPasos } from './casos';
 // Contar sólo por `estado` marcaba los hallazgos gestionados como abiertos en el
 // Registro de Actividad Preventiva (Art. 72) y en el dashboard. Usar este helper
 // en todos los contadores para mantener el criterio consistente.
-//
-// Es `estaCerrado` de `utils/casos` (espejo de lib/casos.js): una sola regla para el
-// servidor, el detalle del caso y los contadores. Antes esta función comparaba
-// `clasificacion === 'hallazgo'` y un incidente anterior a la clasificación (sin ese campo)
-// se contaba como incidente aunque su tipo fuera de hallazgo.
 export const incidenteCerrado = (inc: CasoParaPasos | null | undefined): boolean => estaCerrado(inc);
 
 export const incidenteAbierto = (inc: CasoParaPasos | null | undefined): boolean => !incidenteCerrado(inc);

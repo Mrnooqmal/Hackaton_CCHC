@@ -43,7 +43,6 @@ const ESTADO_POR_CODIGO = {
 };
 const error409 = (m, c) => Object.assign(new Error(m), { codigo: c });
 
-/** Una clave del plan es de la empresa por su prefijo, o es un papel de incidente del formato anterior (sin empresa en la clave). */
 const claveValida = (key, tenantId) => esDeLaEmpresa(key, tenantId) || esClaveAnteriorDeIncidente(key);
 
 // ─── Contenido actual (se recalcula al proponer, aprobar y ejecutar) ─────────

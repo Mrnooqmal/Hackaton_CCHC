@@ -14,37 +14,18 @@ import { tamanoLegible } from '../utils/papeles';
 import { plural } from '../utils/plural';
 
 const MB = 1024 * 1024;
-/** Espera antes de reintentar la confirmación tras un 409 (otra escritura sobre el mismo caso). */
 const REINTENTO_CONFIRMAR_MS = 1200;
 
 interface Props {
     incidente: Incident;
-    /**
-     * `incidentes.reportar`: quien gestiona incidentes puede subir papeles. También en un caso
-     * cerrado: completar el respaldo documental de un caso cerrado (por ejemplo, el informe de
-     * investigación de un accidente anterior al rediseño) es justo lo que pide el repositorio.
-     */
     puedeSubir: boolean;
-    /** Se llama después de subir un papel: lo que sigue en el caso puede haber cambiado. */
     onCambio?: () => void;
 }
 
-/**
- * "Papeles del caso" (fase 2 del rediseño): los papeles que el tipo de caso
- * exige y cuáles faltan, el avance, y los archivos subidos con su descarga.
- *
- * La plataforma es un repositorio: guarda la DIAT y la DIEP como archivos y no
- * las envía a nadie ni lee su contenido. Esta sección solo se monta para quien
- * tiene `incidentes.historial` (el padre decide): el trabajador que ve su propio
- * reporte no la recibe, y el servidor también se lo niega.
- *
- * Las reglas de qué se exige vienen de `utils/casos`, espejo de `lib/casos.js`.
- */
 export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Props) {
     const { toast } = useToast();
     const id = incidente.incidentId;
 
-    // Lo cargado queda junto al id y a la recarga que se pidió (como en el detalle).
     const [recarga, setRecarga] = useState(0);
     const [descargando, setDescargando] = useState<string | null>(null);
     const [cargado, setCargado] = useState<{ clave: string; archivos: PapelDelCaso[]; error: string; informeNoDisponible?: boolean } | null>(null);
@@ -55,9 +36,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
     const [fechaDocumento, setFechaDocumento] = useState('');
     const [subiendo, setSubiendo] = useState(false);
     const [errorSubida, setErrorSubida] = useState('');
-    // El archivo que ya llegó a S3 pero cuyo registro en el caso falló. Se conserva la clave para
-    // reintentar SOLO la confirmación (el servidor es idempotente con la misma clave): si se
-    // volviera a subir el archivo, el primero quedaría huérfano en un bucket que no deja borrar.
     const [sinConfirmar, setSinConfirmar] = useState<{ s3Key: string; tipo: TipoPapel } | null>(null);
 
     useEffect(() => {
@@ -75,12 +53,9 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
     const actual = cargado && cargado.clave === clave ? cargado : null;
     const archivos = useMemo(() => actual?.archivos ?? [], [actual]);
 
-    // Lo exigido se calcula con las mismas reglas que el servidor, sobre el
-    // incidente y los archivos que acaban de llegar.
     const requeridos = useMemo(() => papelesRequeridos({ ...incidente, papeles: archivos }), [incidente, archivos]);
     const avance = useMemo(() => avanceDelCaso({ ...incidente, papeles: archivos }), [incidente, archivos]);
 
-    // Con otro archivo u otro tipo, la clave pendiente ya no corresponde (el tipo va en la clave).
     const cambiarTipo = (nuevo: TipoPapel) => {
         setTipo(nuevo);
         if (sinConfirmar && sinConfirmar.tipo !== nuevo) setSinConfirmar(null);
@@ -90,8 +65,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
         setSinConfirmar(null);
     };
 
-    // El enlace se pide al hacer clic, no al abrir la página: pedirlo es lo que queda registrado
-    // (y firma uno nuevo de 15 minutos), y listar los papeles no es descargarlos.
     const handleDescargar = async (p: PapelDelCaso) => {
         if (descargando) return;
         setDescargando(p.papelId);
@@ -125,26 +98,20 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
         try {
             let s3Key = sinConfirmar?.s3Key;
             if (!s3Key) {
-                // 1. URL de subida. El servidor todavía no registra nada.
                 const url = await incidentsApi.pedirSubidaPapel(id, { archivo, tipo });
                 if (!url.success || !url.data) { setErrorSubida(url.error || 'No se pudo preparar la subida.'); return; }
-                // 2. El archivo va directo a S3. `fetch` no lanza con un 4xx/5xx: se mira `ok`.
                 const subida = await fetch(url.data.uploadUrl, { method: 'PUT', body: archivo, headers: url.data.uploadHeaders });
                 if (!subida.ok) { setErrorSubida('No se pudo subir el archivo. Intenta de nuevo.'); return; }
                 s3Key = url.data.s3Key;
                 archivoYaSubido = true;
-                // Desde acá el archivo existe: si confirmar falla, se reintenta con esta misma clave.
                 setSinConfirmar({ s3Key, tipo });
             }
-            // 3. Confirmar: el servidor comprueba que llegó y recién ahí lo registra.
             const datosConfirmacion = {
                 s3Key,
                 fileName: archivo.name,
                 ...(fechaDocumento ? { fechaDocumento } : {}),
             };
             let confirmado = await incidentsApi.confirmarPapel(id, datosConfirmacion);
-            // 409: el caso cambió justo en ese momento (otra persona guardó algo). Confirmar con la misma
-            // clave es seguro y la segunda vez ya lee el caso nuevo: se reintenta una vez, sin pedirle nada a la persona.
             if (!confirmado.success && confirmado.codigo === 'CONFLICTO') {
                 await new Promise((resolver) => setTimeout(resolver, REINTENTO_CONFIRMAR_MS));
                 confirmado = await incidentsApi.confirmarPapel(id, datosConfirmacion);
@@ -168,10 +135,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
         }
     };
 
-    // Los papeles que exige un hallazgo (foto, responsable y plazo, comentario de cierre)
-    // no se cumplen subiendo un archivo: la foto se agrega arriba, en "Fotos", y lo demás
-    // se completa en sus propias secciones. Acá solo cabe un respaldo opcional (informe,
-    // constancia, otro), así que el formulario va plegado y con esa aclaración.
     const soloRespaldos = esHallazgo(incidente);
 
     const formulario = (
@@ -212,7 +175,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
                     ayuda={`PDF o imagen (JPG, PNG o WebP), hasta ${MAX_BYTES_PAPEL / MB} MB`}
                     disabled={subiendo}
                     onElegir={(elegidos) => {
-                        // Cancelar el selector no trae archivos: se conserva el que ya había.
                         if (elegidos[0]) { cambiarArchivo(elegidos[0]); setErrorSubida(''); }
                     }}
                 />

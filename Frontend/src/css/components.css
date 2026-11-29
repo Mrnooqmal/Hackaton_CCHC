@@ -498,10 +498,6 @@
 
 .ui-select-search input {
     flex: 1;
-    /* Sin min-width: 0 el input conserva su ancho por defecto (~20 caracteres) y, en un
-       panel angosto, se sale del panel: al enfocarlo el navegador desplaza el panel
-       (overflow: hidden también hace scroll) y el texto de las opciones queda cortado
-       por la izquierda. */
     min-width: 0;
     width: 100%;
     background: transparent;

@@ -1,12 +1,3 @@
-// Fase 2 del rediseño de incidentes: la carpeta del caso.
-//
-// Subir un papel (DIAT, DIEP, informe, constancia, respaldo) es en dos pasos:
-// pedir la URL de subida —que no registra nada— y confirmar cuando el archivo ya
-// está en S3, con HeadObject. Se acumulan en una lista sin pisar lo anterior; se
-// descargan con enlace firmado de 15 minutos; y la entrega de la DIAT y la DIEP
-// queda en la auditoría de acceso a datos de salud (y si no se puede registrar,
-// no sale).
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -31,7 +22,7 @@ const { MAX_BYTES_PAPEL, MAX_PAPELES_POR_CASO } = require('../lib/casos');
 const incidentes = require('../handlers/incidents-module/handler');
 
 let doble; let emitir; let consola; let enviarS3;
-let objetos; // clave → lo que respondería HeadObject
+let objetos;
 let A; let B; let gestora; let soloHistorial; let trabajadora; let companero; let ajena;
 
 beforeEach(async () => {
@@ -41,8 +32,6 @@ beforeEach(async () => {
     consola = { log: console.log, error: console.error, warn: console.warn };
     console.log = () => {}; console.error = () => {}; console.warn = () => {};
 
-    // S3: solo HeadObject, con lo que la prueba haya "subido". Lo demás sigue al
-    // cliente real, que `tests/sin-aws.js` bloquea.
     objetos = new Map();
     enviarS3 = s3Client.send;
     s3Client.send = async function simulado(cmd) {
@@ -85,7 +74,6 @@ const pedir = (quien, metodo, ruta, body) => incidentes.incidentsHandler({
 const como = (personaId, permisos, tenantId = A) => ({ personaId, permisos, tenantId });
 const datos = (res) => JSON.parse(res.body).data;
 
-/** Un accidente grave, creado por quien gestiona. Devuelve su id. */
 const accidente = async (extra = {}) => {
     const res = await pedir(como(gestora, GESTION), 'POST', '/incidents', {
         tipo: 'accidente', gravedad: 'grave', descripcion: 'Caída desde el andamio', obraId: 'o-1',
@@ -96,20 +84,16 @@ const accidente = async (extra = {}) => {
 };
 const guardado = (id) => doble.items('INCIDENTS_TABLE').find((i) => i.incidentId === id);
 
-/** Paso 1: pide la URL de subida. */
 const pedirSubida = (quien, id, extra = {}) => pedir(quien, 'POST', `/incidents/${id}/documents`, {
     tipo: 'diat', fileType: 'application/pdf', checksumSha256: HUELLA, tamano: 2048, ...extra,
 });
-/** Deja el archivo "subido" en S3, como lo vería HeadObject. */
 const subirAS3 = (s3Key, extra = {}) => objetos.set(s3Key, {
     ContentType: 'application/pdf', ContentLength: 2048, ChecksumSHA256: HUELLA, VersionId: 'v1', ...extra,
 });
-/** Paso 2: confirma. */
 const confirmar = (quien, id, s3Key, extra = {}) => pedir(quien, 'POST', `/incidents/${id}/documents/confirmar`, {
     s3Key, fileName: 'DIAT.pdf', ...extra,
 });
 
-/** Los dos pasos completos; devuelve la respuesta de la confirmación y la clave. */
 const subirPapel = async (quien, id, { tipo = 'diat', fileType = 'application/pdf', fileName = 'DIAT.pdf', fecha, head } = {}) => {
     const paso1 = await pedirSubida(quien, id, { tipo, fileType });
     assert.equal(paso1.statusCode, 200, paso1.body);
@@ -119,8 +103,6 @@ const subirPapel = async (quien, id, { tipo = 'diat', fileType = 'application/pd
     return { res: paso2, s3Key };
 };
 
-// ─── Subir en dos pasos ──────────────────────────────────────────────────────
-
 test('paso 1: la URL de subida se firma con la huella y la clave queda bajo papeles/, sin registrar nada', async () => {
     const id = await accidente();
     const res = await pedirSubida(como(gestora, GESTION), id);
@@ -129,7 +111,6 @@ test('paso 1: la URL de subida se firma con la huella y la clave queda bajo pape
     assert.ok(s3Key.startsWith(`tenants/${A}/incidentes/${id}/papeles/diat-${papelId}.pdf`), s3Key);
     assert.match(uploadUrl, /X-Amz-Signature=/);
     assert.match(uploadUrl, /x-amz-checksum-sha256/i, 'la huella va firmada como header');
-    // Sin confirmación no hay registro.
     assert.deepEqual(guardado(id).papeles, []);
     const lista = await pedir(como(gestora, GESTION), 'GET', `/incidents/${id}/documents`);
     assert.deepEqual(datos(lista).archivos, []);
@@ -157,7 +138,6 @@ test('confirmar después de subir registra el papel con tipo, nombre, MIME, qui�
     assert.equal(p.fechaDocumento, '2026-11-10');
     assert.equal(p.tamano, 2048);
     assert.deepEqual(p.huella, { alg: 'sha256', valor: HUELLA, versionId: 'v1' });
-    // A quien sube no se le devuelve la clave de S3 ni la huella.
     assert.deepEqual(Object.keys(datos(res).papel).sort(), ['fechaDocumento', 'nombreArchivo', 'papelId', 'subidoEn', 'subidoPor', 'tamano', 'tipo', 'tipoMime']);
 });
 
@@ -190,8 +170,6 @@ test('se aceptan PDF y las tres imágenes; la extensión sale del tipo MIME, no 
     }
 });
 
-// ─── Qué se rechaza ──────────────────────────────────────────────────────────
-
 test('tipo de documento y tipo MIME inválidos se rechazan en el paso 1', async () => {
     const id = await accidente();
     for (const tipo of ['foto', 'DIAT', '', 'constructor', undefined, 5]) {
@@ -217,7 +195,6 @@ test('un archivo más grande que el tope se rechaza: declarado en el paso 1 y me
     const grande = await pedirSubida(como(gestora, GESTION), id, { tamano: MAX_BYTES_PAPEL + 1 });
     assert.equal(grande.statusCode, 413, grande.body);
 
-    // Un cliente que miente en el paso 1: lo que mide S3 manda.
     const { res } = await subirPapel(como(gestora, GESTION), id, { head: { ContentLength: MAX_BYTES_PAPEL + 1 } });
     assert.equal(res.statusCode, 413, res.body);
     assert.deepEqual(guardado(id).papeles, []);
@@ -235,12 +212,12 @@ test('la clave del papel: solo de esta empresa, de este incidente y de la carpet
     const otro = await accidente();
     const uuid = '0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
     const malas = [
-        `tenants/${A}/incidentes/${id}/${uuid}.jpg`,                       // una foto
-        `tenants/${A}/incidentes/${id}/diat-${uuid}.pdf`,                  // fuera de papeles/
-        `tenants/${B}/incidentes/${id}/papeles/diat-${uuid}.pdf`,          // otra empresa
-        `tenants/${A}/incidentes/${otro}/papeles/diat-${uuid}.pdf`,        // otro incidente
+        `tenants/${A}/incidentes/${id}/${uuid}.jpg`,
+        `tenants/${A}/incidentes/${id}/diat-${uuid}.pdf`,
+        `tenants/${B}/incidentes/${id}/papeles/diat-${uuid}.pdf`,
+        `tenants/${A}/incidentes/${otro}/papeles/diat-${uuid}.pdf`,
         `tenants/${A}/incidentes/${id}/papeles/../${uuid}.jpg`,
-        `tenants/${A}/incidentes/${id}/papeles/foto-${uuid}.pdf`,          // tipo desconocido
+        `tenants/${A}/incidentes/${id}/papeles/foto-${uuid}.pdf`,
         `tenants/${A}/incidentes/${id}/papeles/diat-${uuid}.exe`,
         `tenants/${A}/incidentes/${id}/papeles/sub/diat-${uuid}.pdf`,
         `tenants/${A}/incidentes/${id}/papeles/`,
@@ -288,8 +265,6 @@ test('el caso admite hasta 30 archivos', async () => {
     assert.equal(guardado(id).papeles.length, MAX_PAPELES_POR_CASO);
 });
 
-// ─── Permisos ────────────────────────────────────────────────────────────────
-
 test('quien gestiona incidentes sube; quien solo ve el historial no (403)', async () => {
     const id = await accidente();
     const ok = await subirPapel(como(gestora, GESTION), id);
@@ -297,13 +272,11 @@ test('quien gestiona incidentes sube; quien solo ve el historial no (403)', asyn
 
     const paso1 = await pedirSubida(como(soloHistorial, SOLO_HISTORIAL), id);
     assert.equal(paso1.statusCode, 403, paso1.body);
-    // Ni confirmando una clave válida que subió otra persona.
     const paso2 = await confirmar(como(soloHistorial, SOLO_HISTORIAL), id, ok.s3Key);
     assert.equal(paso2.statusCode, 403, paso2.body);
 });
 
 test('quien reportó el caso pero no gestiona incidentes: puede leerlo, no subir ni ver los papeles (403)', async () => {
-    // Un hallazgo lo reporta cualquier trabajador, sin incidentes.reportar.
     const creado = await pedir(como(trabajadora, TRABAJADOR), 'POST', '/incidents', {
         clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: 'Baranda suelta', obraId: 'o-1',
     });
@@ -325,7 +298,6 @@ test('un compañero sin permiso para leer el caso recibe 404 al subir y al lista
         const res = await pedir(como(companero, TRABAJADOR), metodo, ruta, body);
         assert.equal(res.statusCode, 404, `${metodo} ${ruta}: ${res.body}`);
     }
-    // Con permiso de gestión pero sin ser del caso ni ver el historial: el mismo 404.
     const sinHistorial = await pedirSubida(como(companero, 'incidentes.reportar'), id);
     assert.equal(sinHistorial.statusCode, 404, sinHistorial.body);
 });
@@ -352,8 +324,6 @@ test('sin sesión no hay acceso', async () => {
     });
     assert.equal(res.statusCode, 401, res.body);
 });
-
-// ─── Los papeles no salen por ninguna otra respuesta ────────────────────────
 
 test('el detalle y el listado del incidente no traen los papeles ni sus claves, ni siquiera para el historial', async () => {
     const id = await accidente();
@@ -382,8 +352,6 @@ test('no se pueden escribir papeles ni documentos por el PUT ni al crear el inci
     assert.deepEqual(guardado(id).documentos, {});
 });
 
-// ─── Descarga firmada y auditada ─────────────────────────────────────────────
-
 test('GET: la lista no trae enlaces ni la clave de S3; el enlace de UN papel es firmado, de 15 minutos y con un nombre neutro', async () => {
     const id = await accidente();
     const { s3Key } = await subirPapel(como(gestora, GESTION), id, { tipo: 'informe_investigacion', fileName: 'informe de Pedro Soto.pdf', fecha: '2026-11-11' });
@@ -405,11 +373,9 @@ test('GET: la lista no trae enlaces ni la clave de S3; el enlace de UN papel es 
     assert.equal(url.searchParams.get('X-Amz-Expires'), '900');
     assert.ok(url.searchParams.get('X-Amz-Signature'));
     assert.ok(url.pathname.endsWith(s3Key) || decodeURIComponent(url.pathname).endsWith(s3Key));
-    // El archivo se baja con el tipo de papel y su fecha, no con el nombre que escribió quien lo subió.
     const disposicion = url.searchParams.get('response-content-disposition');
     assert.match(disposicion, /^attachment; filename="informe_investigacion-2026-11-11\.pdf"; filename\*=UTF-8''informe_investigacion-2026-11-11\.pdf$/);
     assert.ok(!url.toString().includes('Pedro') && !url.toString().includes('Soto'), 'ni el nombre del archivo ni el de la persona van en el enlace');
-    // Lo que exige el caso, calculado con las reglas compartidas.
     assert.deepEqual(requeridos.map((r) => [r.clave, r.cumplido]), [
         ['diat', false], ['informe_investigacion', true], ['plan_medidas', false], ['constancia_aviso_autoridad', false],
     ]);
@@ -426,10 +392,8 @@ test('pedir el enlace de la DIAT queda en la auditoría de acceso a salud, con l
     const papelDiat = guardado(id).papeles.find((p) => p.s3Key === diat.s3Key).papelId;
     const papelInforme = guardado(id).papeles.find((p) => p.s3Key === informe.s3Key).papelId;
 
-    // Abrir la página del caso (la lista) no es una descarga: no deja registro.
     assert.equal((await pedir(como(soloHistorial, SOLO_HISTORIAL), 'GET', `/incidents/${id}/documents`)).statusCode, 200);
     assert.equal(filasDeSalud().length, 0, 'listar no audita');
-    // El enlace de un papel sin salud tampoco.
     assert.equal((await pedir(como(soloHistorial, SOLO_HISTORIAL), 'GET', `/incidents/${id}/documents/${papelInforme}/enlace`)).statusCode, 200);
     assert.equal(filasDeSalud().length, 0, 'el informe no trae salud');
 
@@ -494,8 +458,6 @@ test('si el registro de auditoría no se puede escribir, la DIAT no se entrega (
     assert.ok(!res.body.includes('X-Amz-Signature') && !res.body.includes(s3Key) && !res.body.includes('DIAT.pdf'));
 });
 
-// ─── Plan de medidas correctivas: un papel más ───────────────────────────────
-
 const creaHallazgo = async () => {
     const res = await pedir(como(gestora, GESTION), 'POST', '/incidents', {
         clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: 'Baranda suelta', obraId: 'o-1',
@@ -524,23 +486,19 @@ test('el plan de medidas correctivas se sube por el mismo flujo de papeles, sin 
     assert.equal(archivo.contieneSalud, false);
     assert.ok(!('url' in archivo));
     assert.equal((await pedir(como(soloHistorial, SOLO_HISTORIAL), 'GET', `/incidents/${id}/documents/${archivo.papelId}/enlace`)).statusCode, 200);
-    // No es un dato de salud: bajarlo no deja registro de acceso a salud.
     assert.equal(doble.items('AUDITORIA_ACCESOS_TABLE').filter((r) => Array.isArray(r.tipos) && r.tipos.includes('descarga_documento_salud')).length, 0);
 });
 
 test('el plan de medidas respeta las reglas de los demás papeles: archivos aceptados, tamaño y permisos', async () => {
     const id = await accidente();
-    // Mismos tipos de archivo.
     for (const mime of ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']) {
         const { res } = await subirPapel(como(gestora, GESTION), id, { tipo: 'plan_medidas', fileType: mime, fileName: 'plan' });
         assert.equal(res.statusCode, 201, `${mime}: ${res.body}`);
     }
     const noAceptado = await pedirSubida(como(gestora, GESTION), id, { tipo: 'plan_medidas', fileType: 'application/zip' });
     assert.equal(noAceptado.statusCode, 400, noAceptado.body);
-    // Mismo tope de tamaño.
     const grande = await pedirSubida(como(gestora, GESTION), id, { tipo: 'plan_medidas', tamano: 15 * 1024 * 1024 + 1 });
     assert.equal(grande.statusCode, 413, grande.body);
-    // Mismos permisos: quien solo ve el historial no sube (403), el caso de otra empresa responde 404.
     assert.equal((await pedirSubida(como(soloHistorial, SOLO_HISTORIAL), id, { tipo: 'plan_medidas' })).statusCode, 403);
     assert.equal((await pedirSubida(como(ajena, GESTION, B), id, { tipo: 'plan_medidas' })).statusCode, 404);
     assert.equal((await pedirSubida(como(trabajadora, TRABAJADOR), id, { tipo: 'plan_medidas' })).statusCode, 404);

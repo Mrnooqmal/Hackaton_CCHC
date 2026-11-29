@@ -3,39 +3,22 @@ import { FiUpload, FiX } from 'react-icons/fi';
 import { MAX_BYTES_FOTO, MIME_FOTOS } from '../utils/casos';
 import { plural } from '../utils/plural';
 
-/**
- * Lo que se acepta como foto de un caso, dicho como lo ve la persona. Sale de `MIME_FOTOS`
- * (el servidor rechaza todo lo demás). No se promete un tope de tamaño porque las fotos
- * de un caso no tienen uno: el de 10 MB es de otras cargas de archivos, no de esta.
- */
 export const AYUDA_FOTOS = 'JPG, PNG, WebP o HEIC';
 
 interface ZonaCargaProps {
     id: string;
-    /** Recibe los archivos que la persona eligió, tal cual: filtrar por tipo es cosa de quien la usa. */
     onElegir: (archivos: File[]) => void;
-    /** Tipos MIME que ofrece el selector del sistema (no reemplaza validar lo elegido). */
     accept: string[];
-    /** Título de la zona, por ejemplo "Seleccionar fotos". */
     titulo: string;
-    /** Lo que se acepta, dicho como lo ve la persona. */
     ayuda: string;
     multiple?: boolean;
     disabled?: boolean;
-    /** Texto del título si ya hay un archivo elegido (para cambiarlo); por defecto, el mismo `titulo`. */
     tituloCambiar?: string;
 }
 
-/**
- * Zona de carga de archivos: el bloque común del formulario de reporte, de las fotos del
- * caso y de los papeles del caso.
- * El input va oculto a la vista pero accesible: el `label` lo abre con clic y, con teclado,
- * el input recibe el foco (la zona muestra el aro de foco con `:focus-within`).
- */
 export function ZonaCarga({ id, onElegir, accept, titulo, ayuda, multiple = false, disabled = false, tituloCambiar }: ZonaCargaProps) {
     const alElegir = (e: React.ChangeEvent<HTMLInputElement>) => {
         const archivos = Array.from(e.target.files ?? []);
-        // Se vacía para poder volver a elegir el mismo archivo después de quitarlo.
         e.target.value = '';
         onElegir(archivos);
     };
@@ -62,12 +45,10 @@ export function ZonaCarga({ id, onElegir, accept, titulo, ayuda, multiple = fals
 
 interface ZonaProps {
     id: string;
-    /** Recibe las fotos elegidas (ya filtradas por tipo) y cuántos archivos se descartaron; el aviso lo da quien la usa. */
     onElegir: (archivos: File[], descartados: number) => void;
     disabled?: boolean;
 }
 
-/** Zona de carga de fotos: el mismo bloque del formulario de reporte y del detalle del caso. */
 export function ZonaCargaFotos({ id, onElegir, disabled = false }: ZonaProps) {
     const alElegir = (archivos: File[]) => {
         const fotos = archivos.filter((f) => MIME_FOTOS.includes(f.type) && f.size <= MAX_BYTES_FOTO);
@@ -93,14 +74,7 @@ interface MiniaturasProps {
     disabled?: boolean;
 }
 
-/**
- * Miniaturas de las fotos elegidas, con su botón para quitarlas, y el conteo debajo.
- * Las URL de vista previa se liberan al quitar una foto, al vaciar la lista (al subir) y
- * al desmontar, para no dejar las fotos retenidas en memoria.
- */
 export function MiniaturasFotos({ archivos, onQuitar, disabled = false }: MiniaturasProps) {
-    // Vistas previas: se crean al cambiar la lista y se liberan al cambiarla de nuevo
-    // (al quitar una foto o vaciarla al subir) y al desmontar.
     const [vistas, setVistas] = useState<string[]>([]);
     useEffect(() => {
         const nuevas = archivos.map((f) => URL.createObjectURL(f));

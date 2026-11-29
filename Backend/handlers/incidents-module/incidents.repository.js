@@ -23,16 +23,13 @@ const { cortar } = require('../../lib/utils/texto');
 const { personaPuede, PERMISSIONS } = require('../../lib/permissions');
 const { tenantParaPermisos } = require('../../lib/auth/permisos-empresa');
 
-/** RFC 5987: `encodeURIComponent` deja sin codificar `'()*!`, que en un valor de cabecera sí hay que escapar. */
 const codificarRfc5987 = (texto) => encodeURIComponent(texto).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-/** Cabecera de descarga con el nombre en las dos formas (la simple, solo ASCII, y la RFC 5987). */
 const contentDispositionAdjunto = (nombre) => {
     const ascii = nombre.replace(/[^A-Za-z0-9._-]/g, '_');
     return `attachment; filename="${ascii}"; filename*=UTF-8''${codificarRfc5987(nombre)}`;
 };
 
-/** Nombre con que se descarga un papel: su tipo, su fecha (la del documento o la de subida) y la extensión de la clave. */
 const nombreDeDescarga = (papel) => {
     const tipo = esTipoPapel(papel.tipo) ? papel.tipo : 'documento';
     const fecha = [papel.fechaDocumento, papel.subidoEn].map((f) => String(f || '').slice(0, 10)).find((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)) || 'sin-fecha';
@@ -40,21 +37,14 @@ const nombreDeDescarga = (papel) => {
     return `${tipo}-${fecha}.${extension.toLowerCase()}`;
 };
 
-/**
- * Condición de las escrituras con bloqueo optimista: el caso no cambió desde que se leyó.
- * Un elemento sin `updatedAt` (anterior al campo) usa `attribute_not_exists`: con `:leido`
- * indefinido, DynamoDB rechaza la escritura. Agrega `:leido` a `valores` cuando hace falta.
- */
 const condicionDeLectura = (incidente, valores) => {
     if (!incidente.updatedAt) return 'attribute_not_exists(anonimizadoEl) AND attribute_not_exists(updatedAt)';
     valores[':leido'] = incidente.updatedAt;
     return 'attribute_not_exists(anonimizadoEl) AND updatedAt = :leido';
 };
 
-/** Avisos a la bandeja que se escriben a la vez: lo justo para no esperar de a uno ni saturar la tabla. */
 const AVISOS_EN_PARALELO = 5;
 
-/** Corre `tarea` sobre cada elemento con a lo más `limite` a la vez; devuelve los resultados en el orden de la lista. */
 async function enParalelo(lista, limite, tarea) {
     const resultados = new Array(lista.length);
     let siguiente = 0;
@@ -68,22 +58,10 @@ async function enParalelo(lista, limite, tarea) {
     return resultados;
 }
 
-// Quién recibe el aviso de un reporte nuevo: quien puede clasificarlo, que es
-// justo lo que el aviso le pide hacer, y además SIEMPRE el prevencionista
-// (`ROL_AVISO_SIEMPRE`), tenga o no ese permiso. Con los roles por defecto son
-// prevencionista, jefe de obra y admin; no supervisor ni trabajador.
 const PERMISO_AVISO_REPORTE = PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE;
 
-// El prevencionista es el responsable de prevención de la empresa: no puede
-// quedar sin enterarse de un reporte porque alguien editó los permisos de su
-// rol en Mi Empresa (decisión del usuario, 22-11-2026). Se compara contra el rol
-// normalizado de la persona (`normalizeRol(persona.rol)`), el mismo dato con que
-// `resolvePersonaPermisos` elige su rol. `lib/permissions.js` no expone una
-// constante con este nombre: es el `tipo`/`id` protegido de `Tenant`, que no
-// cambia aunque la empresa renombre el rol.
 const ROL_AVISO_SIEMPRE = 'prevencionista';
 
-// Cómo se nombra cada tipo en el aviso a prevención (todos masculinos: "un …").
 const TIPO_EN_AVISO = {
     condicion_subestandar: 'hallazgo (condición subestándar)',
     accion_subestandar: 'hallazgo (acción subestándar)',
@@ -91,9 +69,6 @@ const TIPO_EN_AVISO = {
     accidente: 'accidente',
 };
 
-// Lo que pase del tope (`MAX_MEDIDAS_INMEDIATAS`, en lib/casos) se corta, igual que
-// `descripcionBreve` del reporte flash; el formulario no deja escribir más.
-// Se corta por caracteres completos: `slice` podía partir un emoji por la mitad.
 const textoMedidasInmediatas = (valor) => (typeof valor === 'string' ? cortar(valor.trim(), MAX_MEDIDAS_INMEDIATAS) : '');
 
 class IncidentsRepository {
@@ -169,31 +144,6 @@ class IncidentsRepository {
         return previews.filter(Boolean);
     }
 
-    /**
-     * A quiénes avisar de un reporte nuevo: las personas ACTIVAS de UNA empresa
-     * (la partición `TENANT#{tenantId}` no ve a nadie de otra) que tienen el
-     * permiso efectivo `PERMISO_AVISO_REPORTE` o cuyo rol es prevencionista
-     * (`ROL_AVISO_SIEMPRE`). Cada persona aparece una sola vez aunque cumpla las
-     * dos cosas: el filtro recorre personas, no las suma.
-     *
-     * Se busca por permiso para que una empresa que creó su rol "Encargado SST"
-     * con permisos de prevención reciba el aviso. El prevencionista lo recibe
-     * igual aunque su empresa le haya quitado el permiso: es el responsable de
-     * prevención y no debe quedar sin aviso por una edición de permisos. Cuenta
-     * como prevencionista quien tiene `persona.rol` normalizado a ese valor, el
-     * mismo criterio con que `resolvePersonaPermisos` decide su rol: un rol
-     * personalizado de otro id ("prevencionista_senior") no cuenta por nombre,
-     * solo por permiso. Los permisos se resuelven igual que en el autorizador:
-     * `TenantService.getById` → `toSafeFormat()` → `personaPuede`, con una sola
-     * lectura del tenant por aviso.
-     *
-     * Si el tenant no se puede leer, se degrada a los roles por defecto
-     * (`personaPuede` con tenant `null` usa los presets) en vez de a nadie: un
-     * aviso que llega a los roles estándar es mejor que un reporte que nadie ve.
-     * Queda constancia (`FALLO_DEPENDENCIA`, `incidente.aviso.roles`).
-     *
-     * Lanza si falla la lectura de personas: quien llama decide cómo degradar.
-     */
     async destinatariosDelAviso(tenantId) {
         if (!tenantId) return [];
         const tenantSafe = await tenantParaPermisos(tenantId, 'incidente.aviso.roles');
@@ -222,19 +172,6 @@ class IncidentsRepository {
             .map((item) => ({ userId: item.personaId, personaId: item.personaId }));
     }
 
-    /**
-     * Avisa a prevención de riesgos que hay un reporte nuevo: bandeja y SNS.
-     *
-     * Antes leía `incident.trabajador.nombre`, que el incidente guardado no tiene
-     * (el nombre va en `trabajadorNombre` y el resto en la traza): lanzaba
-     * TypeError, el `catch` se lo tragaba y nadie recibía nada. Además mandaba el
-     * relato y el nombre del afectado a la bandeja y a SNS, que no están detrás
-     * del permiso de historial. Ahora el aviso lleva lo justo para abrir el caso
-     * (ver `resumenDelAviso`), no avisa a quien reportó, y cada fallo deja
-     * constancia medible (`FALLO_DEPENDENCIA`) sin botar la creación.
-     *
-     * Nunca lanza.
-     */
     async avisarPrevencion(incident, context) {
         try {
             const resumen = await this.resumenDelAviso(incident);
@@ -243,7 +180,6 @@ class IncidentsRepository {
             if (topicArn) {
                 await conNeutro('incidente.aviso.sns', () => this.sns.send(new PublishCommand({
                     TopicArn: topicArn,
-                    // SNS exige un asunto ASCII: va el tipo como identificador.
                     Subject: `Nuevo reporte: ${incident.tipo}`,
                     Message: JSON.stringify(resumen.sns, null, 2)
                 })), null, { incidentId: incident.incidentId });
@@ -262,7 +198,6 @@ class IncidentsRepository {
 
             const now = new Date().toISOString();
             const baseMessageId = uuidv4();
-            // En paralelo acotado: cada aviso es una escritura independiente y un fallo no detiene a los demás.
             const resultados = await enParalelo(destinatarios, AVISOS_EN_PARALELO, ({ personaId }) => conNeutro('incidente.aviso.bandeja', async () => {
                 await this.dynamo.send(new PutCommand({
                     TableName: this.inboxTable,
@@ -289,11 +224,6 @@ class IncidentsRepository {
         }
     }
 
-    /**
-     * Qué dice el aviso. Solo tipo, obra, fecha, gravedad (si es incidente) y el
-     * enlace al caso: ni el relato ni quién es el afectado. Quien lo necesite lo
-     * lee al abrir el caso, donde sí se mira el permiso de historial.
-     */
     async resumenDelAviso(incident) {
         const tipoTexto = TIPO_EN_AVISO[incident.tipo] || 'reporte';
         const esIncidente = incident.clasificacion !== 'hallazgo';
@@ -334,10 +264,6 @@ class IncidentsRepository {
     }
 
     // CREATE
-    /**
-     * @param {object} [sesion] `{ personaIdDeSesion }`: quien hace el informe es quien tiene la sesión. El
-     *   cliente solo aporta su nombre y cargo; el `personaId` que mande no cuenta.
-     */
     async create(data, context, sesion = {}) {
         const incidentId = uuidv4();
         // Solo identificadores. Esto registraba el incidente completo con
@@ -358,8 +284,6 @@ class IncidentsRepository {
             throw new Error('La descripción es requerida');
         }
 
-        // La clasificación sale siempre del tipo (el handler ya la comprueba): la que traiga
-        // `data` no cuenta.
         const clasificacionNueva = clasificacionDelTipo(data.tipo);
         const esHallazgoNuevo = clasificacionNueva === 'hallazgo';
 
@@ -369,8 +293,6 @@ class IncidentsRepository {
             // Taxonomia reunion 2026-06-10: 'hallazgo' (abierto a todos, con
             // gobernanza) | 'incidente' (creacion restringida a supervisor+).
             clasificacion: clasificacionNueva,
-            // La gobernanza es solo de hallazgos y la arma el handler, con el responsable
-            // y el plazo ya validados (`responsableYPlazo`). Un incidente no la tiene.
             gobernanza: esHallazgoNuevo ? (data.gobernanza || null) : null,
             // `reporteFlash` lleva `afectados[]` con nombre y RUT: va aparte.
             centroTrabajo: data.centroTrabajo || '',
@@ -383,24 +305,13 @@ class IncidentsRepository {
             // retención y la supresión a solicitud (lib/gobernanza) no podían
             // encontrar los incidentes de alguien sin descifrarlos todos.
             afectadoRutHmac: validateRut(data.trabajador?.rut || '').valid ? await hmacRut(data.trabajador.rut) : null,
-            // Sin fecha del cliente, la de Chile: Lambda corre en UTC, y pasadas las 21:00 de
-            // Chile el día UTC ya es el siguiente.
             fecha: data.fecha || fechaHoraChile(now).fecha,
             hora: data.hora || fechaHoraChile(now).horario,
             descripcion: data.descripcion,
-            // Qué se hizo en el momento para contener el riesgo (fase 1 del
-            // rediseño). Es texto libre sobre la obra, no sobre personas: va en el
-            // elemento listado y no en la traza, como `descripcion`.
             medidasInmediatas: textoMedidasInmediatas(data.medidasInmediatas),
             gravedad: data.gravedad || 'leve',
             diasPerdidos: data.diasPerdidos || 0,
-            // Las fotos NO vienen del cliente: se adjuntan con `agregarEvidencias`, que
-            // valida que la clave sea de esta empresa y de este incidente. Con una clave
-            // ajena, `get` firmaría la descarga de un archivo de otro.
             evidencias: [],
-            // Los papeles del caso NO vienen del cliente: se agregan con
-            // `registrarPapel`, con el archivo ya comprobado. `documentos` es el campo
-            // anterior (un archivo por tipo), que ya no se escribe.
             documentos: {},
             papeles: [],
             investigaciones: {
@@ -423,10 +334,6 @@ class IncidentsRepository {
                 nombre: data.realizadoPor?.nombre || '',
                 cargo: data.realizadoPor?.cargo || '',
             },
-
-            // Las medidas correctivas ya no son datos del caso: se definen subiendo el plan de
-            // medidas correctivas (un papel). `medidasCorrectivas` solo existe en los casos
-            // guardados antes del cambio y se lee, no se escribe: ver `getMedidasByObra`.
 
             reportadoPor: data.reportadoPor || 'sistema',
             // El frontend envía tenantId; empresaId se acepta como alias legacy.
@@ -452,7 +359,6 @@ class IncidentsRepository {
             Item: incident
         }));
 
-        // Nunca lanza: el reporte ya está guardado y un aviso caído no lo deshace.
         await this.avisarPrevencion(incident, context);
 
         return {
@@ -461,16 +367,6 @@ class IncidentsRepository {
         };
     }
 
-    /**
-     * TODOS los incidentes de una empresa, o de la tabla entera si no se da empresa.
-     *
-     * Es el único lugar que los lee por empresa, y PAGINA: una consulta de DynamoDB
-     * devuelve hasta 1 MB y avisa con `LastEvaluatedKey` que hay más. Cada lector
-     * (listado, estadísticas, analítica, medidas de la obra, resumen de casos, ítem 66
-     * del FUF) hacía su propia consulta sin seguir esa llave, y una empresa con muchos
-     * casos recibía solo la primera página sin que nada lo dijera. Lanza si la lectura
-     * falla: quien llama decide si degrada (el FUF, por ejemplo, a "no verificado").
-     */
     async itemsDeLaEmpresa(tenantId) {
         if (tenantId) return casosDeLaEmpresa(this.dynamo, this.incidentsTable, tenantId);
         const items = [];
@@ -511,8 +407,6 @@ class IncidentsRepository {
     async getMedidasByObra(tenantId, obraId, estadoFilter) {
         const { items } = await this.list({ tenantId });
         const incidentes = items.filter((i) => !obraId || i.obraId === obraId);
-        // El plazo es un día de Chile: "vencida" se mide contra el de hoy en Chile, no
-        // contra el día UTC (que desde las 21:00 de Chile ya es el siguiente).
         const hoy = fechaHoraChile(Date.now()).fecha;
 
         const medidas = [];
@@ -555,17 +449,7 @@ class IncidentsRepository {
     }
 
     // ─── Gobernanza de hallazgos (reunion 2026-06-10) ────────────────────────────
-    // Actualiza responsable, plazo, estado de seguimiento y comentario SIN tocar el
-    // resto del registro, y SIN cerrar: el cierre de un hallazgo (`estadoCierre =
-    // 'cerrado'`) pasa siempre por `cerrar`, que exige el permiso de cierre, deja
-    // `cierre` escrito y verifica quién cerró. El handler ya validó a la persona
-    // responsable (de la empresa, activa, con el nombre de su ficha) y el plazo.
-    /**
-     * @param {object} incidente el elemento leído por el handler (la escritura exige que
-     *   no haya cambiado desde esa lectura: 409 si cambió).
-     * @param {{responsableId?: string|null, responsableNombre?: string|null, plazoRespuestaISO?: string|null,
-     *   estadoCierre?: 'abierto'|'en_proceso', comentarioCierre?: string|null}} cambios ya validados.
-     */
+    // Actualiza responsable, plazo y estado de cierre SIN tocar el resto del registro.
     async updateGobernanza(incidente, cambios) {
         if (!esHallazgo(incidente)) {
             throw Object.assign(new Error('La gobernanza solo aplica a hallazgos'), { statusCode: 400 });
@@ -582,17 +466,6 @@ class IncidentsRepository {
     // ─── Completar reporte flash (reunion 2026-06-10) ───────────────────────────
     // Permite corregir/completar los datos una vez disponible la informacion real.
     // esFlash y segunInformacionDisponible son INMUTABLES (trazabilidad legal).
-    /**
-     * @param {object} incidente el elemento leído por el handler: la escritura falla con 409
-     *   si el caso cambió desde esa lectura (antes escribía sin condición).
-     * @param {object} data ya validado por el handler (`validarCompletarFlash`).
-     *
-     * El reporte flash y los datos del afectado (`trabajador`, con su RUT) viven en la TRAZA
-     * (`create`), no en el elemento listado: esta ruta leía `reporteFlash` del listado y por
-     * eso nunca encontraba nada. Ahora lee la traza y, al guardar, escribe ahí lo sensible;
-     * en el elemento solo queda el nombre y el vínculo por HMAC. El elemento se escribe PRIMERO,
-     * porque es el que lleva el bloqueo: quien pierde la carrera no toca la traza.
-     */
     async completarFlash(incidente, data) {
         const completo = await conTraza(this.incidentsTable, 'incidentId', incidente);
         const flashActual = completo?.reporteFlash;
@@ -626,20 +499,11 @@ class IncidentsRepository {
 
         const actualizado = await this.actualizarCaso(incidente, campos);
         await guardarTraza(this.incidentsTable, 'incidentId', incidente.incidentId, { trabajador, reporteFlash });
-        // El elemento de un caso anterior puede traer todavía `reporteFlash` y `trabajador` en claro:
-        // la respuesta nunca los devuelve.
         const { reporteFlash: _flash, trabajador: _trabajador, ...visible } = actualizado;
         return { incident: visible };
     }
 
     // ─── DS44 Art. 71 — Seguimiento del estado de una medida correctiva ─────────
-    /**
-     * Cambia el estado de una medida. Escribe con la condición de que el incidente no
-     * haya cambiado desde que el handler lo leyó (409 si cambió): antes pisaba la lista
-     * entera con lo que había leído un instante antes, y dos cambios a la vez se
-     * perdían uno al otro (o una medida recién creada). Responde `{ incident, medidas }`
-     * como siempre: lo lee `ObraDetalle`.
-     */
     async updateMedidaEstado(incidente, numero, estado) {
         if (!ESTADOS_MEDIDA.includes(estado)) {
             throw Object.assign(new Error(`Estado inválido. Válidos: ${ESTADOS_MEDIDA.join(', ')}`), { statusCode: 400 });
@@ -663,31 +527,21 @@ class IncidentsRepository {
 
     // GET
     /**
-     * Devuelve el incidente CRUDO: sin la parte sensible (`conTraza`, que descifra
-     * con KMS) y sin previsualizaciones de evidencia.
+     * Devuelve el incidente CRUDO, sin previsualizaciones de evidencia.
      *
-     * Existe para comprobar a qué empresa pertenece, si está cerrado y qué papeles
-     * lleva antes de responder cualquier cosa sobre él, que es lo que hace toda ruta.
-     * `get()` además lee y descifra la traza y arma URLs firmadas de la evidencia, y
-     * hacer ese trabajo (y pagar esas llamadas a KMS y a S3) para un incidente que no
-     * es de quien pregunta, o solo para comprobar el estado, sería exactamente al revés.
-     * Ningún dato de la traza (RUT, género, cargo, reporte flash) se necesita para
-     * decidir permisos, estado ni papeles.
+     * Existe para comprobar a qué empresa pertenece antes de responder cualquier
+     * cosa sobre él: `get()` además arma URLs firmadas de la evidencia, y hacer
+     * ese trabajo (y pagar esas llamadas a S3) para un incidente que no es de
+     * quien pregunta sería exactamente al revés.
      */
     async getItem(incidentId) {
         const result = await this.dynamo.send(new GetCommand({
             TableName: this.incidentsTable,
             Key: { incidentId }
         }));
-        // Las medidas antiguas sin número salen numeradas (ver `conMedidasNumeradas`).
         return result.Item ? leido(result.Item) : null;
     }
 
-    /**
-     * La ficha completa: el incidente con su parte sensible y las previsualizaciones
-     * firmadas de la evidencia. Si quien llama ya leyó el elemento (`getItem`) lo pasa
-     * en `itemLeido` y no se lee otra vez.
-     */
     async get(id, itemLeido) {
         console.log('[GET] Repo.get called for ID:', id);
         let item = itemLeido;
@@ -716,18 +570,12 @@ class IncidentsRepository {
     }
 
     // UPDATE
-    /** El caso a escribir: el elemento ya leído, o el que corresponde a un id (para quien llama solo con el id). */
     async casoParaEscribir(ref) {
         const incidente = typeof ref === 'string' ? await this.getItem(ref) : ref;
         if (!incidente) throw Object.assign(new Error('Incidente no encontrado'), { statusCode: 404 });
         return incidente;
     }
 
-    /**
-     * @param {object|string} ref el elemento leído por el handler, o un id. La escritura exige que el caso no
-     *   haya cambiado desde la lectura: 409 si cambió (antes escribía sin condición, y pisaba lo
-     *   que otra persona acababa de guardar).
-     */
     async update(ref, data) {
         const incidente = await this.casoParaEscribir(ref);
         // Qué campos cambian, nunca sus valores (ver la nota de `create`).
@@ -750,8 +598,6 @@ class IncidentsRepository {
         }
         if (conInvestigacion) campos.investigaciones = investigaciones;
         if (data.diasPerdidos !== undefined) campos.diasPerdidos = data.diasPerdidos;
-        // `evidencias` no se edita acá: se agregan con `agregarEvidencias`, que el
-        // handler valida clave por clave. Esta función reemplazaba la lista entera.
         if (data.medidasInmediatas !== undefined) campos.medidasInmediatas = textoMedidasInmediatas(data.medidasInmediatas);
 
         const incident = await this.actualizarCaso(incidente, campos);
@@ -761,15 +607,6 @@ class IncidentsRepository {
         };
     }
 
-    /**
-     * Agrega claves de evidencia ya validadas por el handler (empresa, incidente,
-     * forma y tope). Agrega, nunca reemplaza: `update` con `evidencias` pisa la
-     * lista entera, y quien reporta no debe poder borrar lo que adjuntó otro.
-     *
-     * Se escribe la lista completa con la condición de que el incidente no haya
-     * cambiado desde que el handler lo leyó: así el tope de cantidad que contó
-     * sigue siendo cierto al guardar, aunque lleguen dos envíos a la vez.
-     */
     async agregarEvidencias(incidente, nuevas) {
         const { incidentId } = incidente;
         console.log('[EVIDENCIAS] incidente', incidentId, '| agregadas', nuevas.length);
@@ -830,10 +667,6 @@ class IncidentsRepository {
         if (!fileName || !fileType) {
             throw new Error('fileName y fileType son requeridos');
         }
-        // Lo que se firma va a un bucket que no deja borrar durante 5 años: solo
-        // imágenes, y solo a la carpeta de un incidente (sin id no hay carpeta, y una
-        // subida a un prefijo suelto quedaría guardada años sin dueño). El handler ya lo
-        // rechaza con 400; esto cubre a quien use el repositorio directo.
         if (!incidentId) throw Object.assign(new Error('incidentId es requerido'), { statusCode: 400 });
         if (!EXTENSION_POR_MIME_FOTO[fileType]) {
             throw Object.assign(new Error('Solo se aceptan fotos (JPG, PNG, WebP o HEIC).'), { statusCode: 400 });
@@ -848,7 +681,6 @@ class IncidentsRepository {
         // incidentes/…`. Antes empezaba por el incidentId, así que quedaba fuera
         // del modelo de pertenencia —que se apoya en ese prefijo— y ningún
         // control podía decir de quién era el archivo.
-        // La extensión sale del tipo validado, no del nombre del archivo.
         const s3Key = `tenants/${tenantId}/incidentes/${incidentId}/${uuidv4()}.${EXTENSION_POR_MIME_FOTO[fileType]}`;
 
         const command = new PutObjectCommand({
@@ -909,7 +741,6 @@ class IncidentsRepository {
     }
 
     // ADD INVESTIGATION
-    /** @param {object|string} ref el elemento leído por el handler (la escritura falla con 409 si el caso cambió desde entonces), o un id. */
     async addInvestigation(ref, data) {
         if (!ref) throw new Error('ID de incidente requerido');
         const now = new Date().toISOString();
@@ -950,15 +781,6 @@ class IncidentsRepository {
         };
     }
 
-    // ─── CLASIFICACIÓN Y CIERRE (fase 3 del rediseño) ────────────────────────────
-    //
-    // Todas escriben con la condición de que el incidente no haya cambiado desde
-    // que el handler lo leyó (`updatedAt`), como `agregarEvidencias` y
-    // `registrarPapel`: las reglas que el handler comprobó (caso abierto, nada
-    // pendiente al cerrar) siguen siendo ciertas al guardar aunque lleguen dos
-    // peticiones a la vez. Si cambió, 409.
-
-    /** Escribe `campos` en el incidente leído, o 409 si cambió desde la lectura. Devuelve el elemento guardado. */
     async actualizarCaso(incidente, campos, quitar = []) {
         const nombres = {};
         const valores = { ':u': new Date().toISOString() };
@@ -991,16 +813,6 @@ class IncidentsRepository {
         }
     }
 
-    /**
-     * Clasifica el caso (triaje). Reclasificar reemplaza `tipo`, `clasificacion`,
-     * `gravedad` y `altoPotencial` —los campos que lee todo lo demás— y deja en
-     * `triaje.anteriores` lo que había: la clasificación anterior, o, la primera vez,
-     * lo que declaró quien reportó. La lista se corta en las últimas 20.
-     *
-     * `datos`: `{ tipo, gravedad, danoMayor, granSusto }` ya validados. Para un
-     * hallazgo pueden venir además `responsableId`, `responsableNombre` y
-     * `plazoRespuestaISO` (la persona que lo va a corregir).
-     */
     async clasificar(incidente, datos, personaId, afectado = null) {
         const ahora = new Date().toISOString();
         const clasificacion = clasificacionDelTipo(datos.tipo);
@@ -1034,17 +846,11 @@ class IncidentsRepository {
         const campos = {
             tipo: datos.tipo,
             clasificacion,
-            // Es lo que lee `papelesRequeridos`: solo un incidente puede ser de alto potencial.
             altoPotencial: esIncidentePeligroso && (datos.danoMayor === true || datos.granSusto === true),
             triaje,
         };
-        // La gravedad es de los incidentes: un hallazgo no la tiene. Al pasar un incidente o un
-        // accidente a hallazgo se quita (la anterior queda en `triaje.anteriores`); dejarla haría
-        // que se cuente como investigación pendiente.
         if (!esHallazgoNuevo) campos.gravedad = datos.gravedad;
         const quitar = esHallazgoNuevo && !esHallazgo(incidente) && incidente.gravedad !== undefined ? ['gravedad'] : [];
-        // Un reporte recién llegado pasa a investigación al clasificarlo; el hallazgo
-        // lo hace por su gobernanza (no se inventan estados nuevos).
         if (!esHallazgoNuevo && incidente.estado === 'reportado') campos.estado = 'en_investigacion';
         if (esHallazgoNuevo) {
             const gobernanza = { ...(incidente.gobernanza || {
@@ -1080,25 +886,12 @@ class IncidentsRepository {
         return actualizado;
     }
 
-    /**
-     * Cierra el caso. El handler ya comprobó que no falta nada. Un incidente o
-     * accidente pasa a `estado = 'cerrado'`; un hallazgo, a `gobernanza.estadoCierre
-     * = 'cerrado'` con el comentario, quién verificó y cuándo. En los dos queda
-     * `cierre` con el comentario, quién cerró y cuándo. Es la ÚNICA vía de cierre:
-     * `PUT /incidents/{id}/cerrar` y `PUT /incidents/{id}/gobernanza` con `estadoCierre =
-     * 'cerrado'` y el cierre de la investigación desde la obra llegan acá, así que `cierre` y la
-     * reapertura siempre tienen de dónde leer.
-     *
-     * `camposExtra`: lo propio de la ruta de la obra (`fechaCierre`, `informeDocumentId`).
-     */
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {
         const ahora = new Date().toISOString();
         const campos = { ...camposExtra, cierre: { comentario: comentarioCierre, cerradoPor: personaId, cerradoEn: ahora } };
         if (esHallazgo(incidente)) {
             campos.gobernanza = {
                 ...(incidente.gobernanza || {}),
-                // Lo que se guardó junto con el cierre (responsable y plazo que vienen en la
-                // misma petición de la gobernanza), ya validado por el handler.
                 ...gobernanzaExtra,
                 estadoCierre: 'cerrado',
                 comentarioCierre,
@@ -1112,10 +905,6 @@ class IncidentsRepository {
         return this.actualizarCaso(incidente, campos);
     }
 
-    /**
-     * Reabre un caso cerrado, con el motivo. El cierre anterior no se pierde: queda
-     * en `reaperturas` (motivo, quién, cuándo y el cierre que se deshizo).
-     */
     async reabrir(incidente, motivo, personaId) {
         const ahora = new Date().toISOString();
         const reapertura = { motivo, reabiertoPor: personaId, reabiertoEn: ahora, cierreAnterior: incidente.cierre || null };
@@ -1126,12 +915,8 @@ class IncidentsRepository {
                 estadoCierre: 'en_proceso',
                 verificadoPor: null,
                 fechaVerificacion: null,
-                // El comentario del cierre anterior queda en `reaperturas[].cierreAnterior`.
-                // Dejarlo acá hacía que el papel "Comentario de cierre" siguiera cumplido con
-                // el caso abierto, y que el siguiente cierre arrastrara un texto que ya no vale.
                 comentarioCierre: null,
             };
-            // Un hallazgo cerrado por otra vía pudo dejar `estado = 'cerrado'`.
             if (incidente.estado === 'cerrado') campos.estado = 'en_investigacion';
         } else {
             campos.estado = 'en_investigacion';
@@ -1140,27 +925,10 @@ class IncidentsRepository {
         return this.actualizarCaso(incidente, campos);
     }
 
-    // ─── PAPELES DEL CASO (fase 2 del rediseño) ──────────────────────────────────
-    //
-    // Los papeles de un caso son evidencia de cumplimiento (Arts. 71-72): viven en
-    // el bucket con Object Lock, bajo `tenants/{empresa}/incidentes/{id}/papeles/`,
-    // un prefijo distinto al de las fotos. En el incidente quedan en `papeles`, una
-    // LISTA: cada subida agrega y nada se pisa ni se borra (una segunda DIAT no
-    // reemplaza a la primera; el bucket, además, no deja borrar).
-    //
-    // La subida es en dos pasos: `pedirSubidaPapel` firma la URL y NO escribe nada
-    // en el incidente; `registrarPapel` comprueba con HeadObject que el archivo
-    // llegó y recién ahí lo registra. Antes el registro se escribía al pedir la URL
-    // y quedaba aunque la subida fallara. Sin confirmación no hay registro.
-
-    /** Prefijo de los papeles de un caso. El de las fotos es el mismo sin `papeles/`. */
     prefijoPapeles(tenantId, incidentId) {
         return `tenants/${tenantId}/incidentes/${incidentId}/papeles/`;
     }
 
-    // Paso 1: URL de subida. La huella SHA-256 la calcula el navegador (S3 rechaza
-    // escrituras sin huella en el bucket con bloqueo). La extensión sale del tipo
-    // MIME validado, no del nombre del archivo, y el nombre no se escribe en logs.
     async pedirSubidaPapel({ incidentId, tenantId, tipo, fileType, checksumSha256 }) {
         console.log('[PAPELES] subida solicitada | incidente', incidentId, '| tipo', tipo);
         if (!HUELLA_SHA256.test(String(checksumSha256 || ''))) {
@@ -1178,13 +946,8 @@ class IncidentsRepository {
         return { uploadUrl, s3Key, papelId };
     }
 
-    // Paso 2: comprueba que el archivo está en el bucket y lo registra en el caso.
-    // `incidente` es el elemento leído por el handler (para el tope y la
-    // idempotencia); el agregado se hace con la condición de que no haya cambiado
-    // desde esa lectura, como `agregarEvidencias`.
     async registrarPapel(incidente, { s3Key, tipo, papelId, nombreArchivo, fechaDocumento, personaId }) {
         const previos = Array.isArray(incidente.papeles) ? incidente.papeles : [];
-        // Confirmar dos veces (un reintento tras un corte) no duplica el papel.
         const yaEsta = previos.find((p) => p.s3Key === s3Key);
         if (yaEsta) return { papel: yaEsta, yaRegistrado: true };
 
@@ -1192,7 +955,6 @@ class IncidentsRepository {
         if (!cabecera) {
             throw Object.assign(new Error('No encontramos el archivo subido. Vuelve a subirlo.'), { statusCode: 400 });
         }
-        // Lo que S3 tiene guardado manda sobre lo que diga el cliente.
         const tipoMime = String(cabecera.ContentType || '').split(';')[0].trim();
         if (!MIME_PAPELES.includes(tipoMime)) {
             throw Object.assign(new Error('El archivo subido no es un PDF ni una imagen válida.'), { statusCode: 400 });
@@ -1212,7 +974,6 @@ class IncidentsRepository {
             subidoEn: new Date().toISOString(),
             fechaDocumento: fechaDocumento || null,
             tamano,
-            // La huella que S3 verificó al recibir el PUT (lib/huellaArchivo.js).
             huella: cabecera.ChecksumSHA256
                 ? { alg: 'sha256', valor: cabecera.ChecksumSHA256, versionId: cabecera.VersionId || null }
                 : null,
@@ -1236,12 +997,6 @@ class IncidentsRepository {
         return { papel, yaRegistrado: false };
     }
 
-    /**
-     * Bucket de un papel. Las claves actuales (`tenants/{empresa}/{carpeta}/…`) lo dicen en
-     * su carpeta; las del formato anterior (`{id}/documents/{tipo}-….pdf`, sin empresa) están
-     * siempre en el bucket de evidencia. Las dos las resuelve `almacenamiento.bucketDeClave`,
-     * la misma resolución que usa la retención.
-     */
     bucketDelPapel(s3Key) {
         return almacenamiento.bucketDeClave(s3Key);
     }
@@ -1280,8 +1035,6 @@ class IncidentsRepository {
         return visible;
     }
 
-    // La lista de papeles del caso, sin enlaces: listar no entrega los archivos. Incluye los
-    // papeles del contrato anterior (`documentos.diat`/`diep`).
     async getDocuments(incidente) {
         let firmado = null;
         let informeNoDisponible = false;
@@ -1298,15 +1051,6 @@ class IncidentsRepository {
         return { archivos, informeNoDisponible };
     }
 
-    /**
-     * Enlace de descarga FIRMADO, de 15 minutos, de UN papel (`papelDelCaso`, tal como lo
-     * devuelve `papelesDelCaso`). Nunca una URL directa al bucket: no abre y, si abriera, no
-     * dejaría constancia de quién la pidió.
-     *
-     * El archivo se descarga con un nombre neutro (tipo de papel y fecha), no con el original:
-     * ese nombre lo escribe quien sube el archivo y suele traer el de una persona, y la URL
-     * firmada viaja en el historial del navegador y en los registros de quien la reciba.
-     */
     async enlaceDePapel(papelDelCaso) {
         const url = await getSignedUrl(s3Client, new GetObjectCommand({
             Bucket: this.bucketDelPapel(papelDelCaso.s3Key),
@@ -1316,11 +1060,6 @@ class IncidentsRepository {
         return { url };
     }
 
-    /**
-     * La persona afectada de un caso, como personaId de la empresa, o null (no se identificó, o
-     * no está en Personas). Se vincula por el HMAC de su RUT, el mismo de su ficha: es el
-     * titular de los datos de salud de la DIAT.
-     */
     async personaDelAfectado(tenantId, afectadoRutHmac) {
         if (!tenantId || !afectadoRutHmac) return null;
         const r = await this.dynamo.send(new QueryCommand({
@@ -1392,10 +1131,6 @@ class IncidentsRepository {
     }
 
     // MARK AS VIEWED
-    // La forma guardada es una lista. Se agrega con `list_append` solo si el campo falta o
-    // no lo contiene ya (idempotente) y sin tocar `updatedAt`: el bloqueo optimista del
-    // caso no debe fallar por una marca de lectura. Si el campo es un conjunto de texto
-    // (casos antiguos), `list_append` falla con ValidationException y se reescribe como lista.
     async markAsViewed(id, userId) {
         if (!id || !userId) return;
 

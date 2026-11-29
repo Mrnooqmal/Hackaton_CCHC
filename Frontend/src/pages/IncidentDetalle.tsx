@@ -16,7 +16,6 @@ import {
 } from '../utils/casos';
 import { plural } from '../utils/plural';
 
-/** Lo que deja `IncidentReportar` al navegar acá después de enviar. */
 interface EstadoNavegacion {
     recienReportado?: boolean;
     fotosSinAdjuntar?: number;
@@ -31,12 +30,6 @@ const ETIQUETA_TIPO: Record<Incident['tipo'], string> = {
 
 type Etapa = 'recibido' | 'en_curso' | 'cerrado';
 
-/**
- * En qué va el caso, con los estados que ya existen: un hallazgo avanza por
- * `gobernanza.estadoCierre` (abierto → en_proceso → cerrado) y un incidente por
- * `estado` (reportado → en_investigacion → cerrado). Cerrado se decide con
- * `estaCerrado` (utils/casos), el mismo criterio del servidor y de los contadores.
- */
 const etapaDe = (inc: Incident): Etapa => {
     if (estaCerrado(inc)) return 'cerrado';
     if (esHallazgo(inc)) return inc.gobernanza?.estadoCierre === 'en_proceso' ? 'en_curso' : 'recibido';
@@ -48,10 +41,6 @@ const ETIQUETA_ETAPA: Record<'hallazgo' | 'incidente', Record<Etapa, string>> = 
     incidente: { recibido: 'Reportado', en_curso: 'En investigación', cerrado: 'Cerrado' },
 };
 
-// "Qué sigue" en palabras de terreno: quien reporta no necesita saber qué es la
-// gobernanza, el triaje ni el ciclo de investigación, solo qué pasa con lo que avisó.
-// El paso lo calcula `siguientePaso` (utils/casos, espejo de lib/casos.js); acá solo
-// se le pone el texto para quien no gestiona el caso.
 const QUE_SIGUE: Record<'hallazgo' | 'incidente', Record<PasoDelCaso, string>> = {
     hallazgo: {
         clasificar: 'Tu reporte está siendo revisado por prevención de riesgos.',
@@ -67,7 +56,6 @@ const QUE_SIGUE: Record<'hallazgo' | 'incidente', Record<PasoDelCaso, string>> =
     },
 };
 
-/** A quién le toca cada permiso, para quien mira el caso y no es quien lo hace. */
 const QUIEN_HACE: Record<string, string> = {
     [PERMISO_CLASIFICAR]: 'prevención de riesgos',
     [PERMISO_GESTIONAR]: 'quien gestiona el caso',
@@ -79,15 +67,12 @@ const IconoEtapa = ({ etapa }: { etapa: Etapa }) => {
     return <FiCircle size={10} />;
 };
 
-/** El plazo de un hallazgo (AAAA-MM-DD, un día de Chile) como fecha legible; sin zona, para que no se corra un día. */
 const plazoLegible = (iso?: string | null) => {
     const [a, m, d] = String(iso || '').slice(0, 10).split('-').map(Number);
     return a && m && d ? new Date(a, m - 1, d).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 };
 
 const fechaHora = (inc: Incident) => {
-    // `fecha` es AAAA-MM-DD sin zona: con `new Date('2026-11-15')` se leería como
-    // UTC y en Chile mostraría el día anterior.
     const [a, m, d] = String(inc.fecha || '').split('-').map(Number);
     const dia = a && m && d
         ? new Date(a, m - 1, d).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -96,38 +81,18 @@ const fechaHora = (inc: Incident) => {
     return hora ? `${dia}, ${hora}` : dia;
 };
 
-/**
- * Detalle de un reporte (fase 1 del rediseño de incidentes).
- *
- * Es adonde llega quien acaba de reportar: antes el formulario volvía al
- * listado y la persona no veía ni su reporte ni qué pasaba con él. Es una página
- * aparte y no otro modal de `Incidents.tsx`, que ya pasa las 1.800 líneas.
- *
- * Lo que se puede leer lo decide el backend (`GET /incidents/{id}`): sin
- * `incidentes.historial`, cada persona solo ve lo que reportó; lo demás, y lo
- * de otra empresa, responde 404 igual que si no existiera.
- */
 export default function IncidentDetalle() {
     const { id = '' } = useParams();
     const location = useLocation();
     const navegacion = (location.state || {}) as EstadoNavegacion;
     const { obras } = useObraContext();
     const { user, hasPermission } = useAuth();
-    // Los papeles del caso (DIAT y DIEP traen datos de salud) son del historial:
-    // quien solo ve su propio reporte no recibe la sección. Subir, además, exige
-    // `incidentes.reportar`. El servidor aplica las mismas reglas.
     const verPapeles = hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
     const puedeSubirPapeles = hasPermission(PERMISSIONS.INCIDENTES_REPORTAR);
-    // Clasificar y cerrar son de quien tiene `incidentes.calificar_accidente`; los
-    // papeles, de quien gestiona (`incidentes.reportar`). El servidor aplica las mismas reglas.
     const puedeClasificar = hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE);
 
-    // Lo cargado queda junto al id que se pidió: "cargando" es que todavía no
-    // llegó la respuesta de ESTE id, sin un setState síncrono dentro del efecto.
     const [cargado, setCargado] = useState<{ id: string; incidente: Incident | null; error: string } | null>(null);
     const [avisoFotos, setAvisoFotos] = useState((navegacion.fotosSinAdjuntar ?? 0) > 0);
-    // Cada acción sobre el caso (clasificar, cierre, papeles) cambia lo que
-    // sigue: se vuelve a pedir el caso. Mientras llega, se sigue mostrando el anterior.
     const [recarga, setRecarga] = useState(0);
     const recargar = () => setRecarga((n) => n + 1);
 
@@ -171,34 +136,20 @@ export default function IncidentDetalle() {
     }
 
     const clase = esHallazgo(incidente) ? 'hallazgo' : 'incidente';
-    // El título sigue la clasificación ACTUAL del caso, no la del reporte recién hecho: si se
-    // reclasifica en esta misma pantalla, cambia.
     const nombreDelCaso = clase === 'hallazgo' ? 'Hallazgo' : incidente.tipo === 'accidente' ? 'Accidente' : 'Incidente';
     const etapa = etapaDe(incidente);
     const obra = obras.find((o) => o.obraId === incidente.obraId);
-    // Las fotos llegan con URL firmada en `evidencePreviews`; sin URL (no se pudo
-    // firmar) se muestra el recuadro vacío, como en el listado.
     const fotos = incidente.evidencePreviews?.length
         ? incidente.evidencePreviews
         : (incidente.evidencias || []).map((key) => ({ key, url: undefined as string | undefined }));
     const comentarioCierre = clase === 'hallazgo' && etapa === 'cerrado' ? incidente.gobernanza?.comentarioCierre : null;
-    // El servidor lo calcula con los papeles reales; sin ellos (una respuesta antigua)
-    // se cae al cálculo local, que con los papeles que no tiene da el mismo paso salvo
-    // el de los papeles.
     const siguiente = incidente.siguientePaso ?? calcularSiguientePaso(incidente);
     const cerrado = siguiente.paso === 'cerrado';
-    // Agregar fotos: quien reportó el caso o quien gestiona incidentes, mientras el caso esté
-    // abierto (el servidor lo exige igual). Es la salida de un hallazgo que llegó sin foto
-    // y no se puede cerrar sin una.
     const puedeAgregarFotos = !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
     const anonimizado = Boolean(incidente.anonimizadoEl);
     const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
     const cargoAfectado = incidente.trabajador?.cargo || '';
     const mostrarAfectado = verPapeles && !anonimizado && clase === 'incidente' && (incidente.tipo === 'accidente' || Boolean(afectado));
-    // "Te toca" solo para quien puede hacer el paso DESDE ESTA PANTALLA: los pasos (clasificar,
-    // papeles, cerrar) se hacen en secciones que solo ve quien tiene el historial
-    // (`verPapeles`). Con el permiso del paso pero sin esas secciones, el mensaje mandaba a
-    // hacer algo que la pantalla no ofrece; esa persona ve solo el texto simple de "Qué sigue".
     const meToca = Boolean(siguiente.permiso) && verPapeles && hasPermission(siguiente.permiso as string);
 
     return (

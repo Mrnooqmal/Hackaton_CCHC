@@ -420,11 +420,6 @@ test('si el restablecimiento cambia mientras se asiste, la asistencia no procede
     await rechaza(svc().setPin(EMPRESA, DUENA, '7395', undefined, { personaId: OTRO, puedeEnrolar: true }), 'PIN_CAMBIO_CONCURRENTE');
 });
 
-// ─── Verificar el PIN actual en su propio paso ──────────────────────────────
-//
-// "Cambiar PIN" comprueba el actual antes de pedir el nuevo, para avisar ahí
-// mismo si está mal. No escribe nada y pasa por el mismo límite de intentos.
-
 test('verificarPinActual: el PIN correcto pasa, sin escribir', async () => {
     await conPin('4821');
     assert.deepEqual(await svc().verificarPinActual(DUENA, '4821', actor(DUENA)), { valido: true });

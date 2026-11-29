@@ -1,14 +1,3 @@
-// Fase 4 del rediseño de incidentes: enlace con el FUF y el repositorio, y los
-// tres arreglos que dejó la fase 3.
-//
-//   - `GET /incidents/casos-resumen`: los casos de una obra sin datos personales ni
-//     archivos, para el repositorio de la obra.
-//   - Ítem 66 del FUF (investigación de accidentes): además del procedimiento mira
-//     los accidentes de la obra y cuántos siguen sin informe de investigación.
-//   - `calificar-accidente` actualiza la clasificación guardada; `PUT /incidents/{id}`
-//     no acepta `evidencias`; el plazo de las medidas antiguas y la fecha de un papel
-//     se comparan con el día de Chile, no con el de UTC.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -49,7 +38,6 @@ beforeEach(async () => {
     consola = { log: console.log, error: console.error, warn: console.warn };
     console.log = () => {}; console.error = () => {}; console.warn = () => {};
 
-    // S3: solo HeadObject, con lo que la prueba haya "subido".
     objetos = new Map();
     enviarS3 = s3Client.send;
     s3Client.send = async function simulado(cmd) {
@@ -115,8 +103,6 @@ const crear = async (extra = {}, quien = gest()) => {
 };
 const papel = (tipo) => ({ papelId: `p-${tipo}`, tipo, nombreArchivo: `${tipo}-de-Juan-Perez.pdf`, s3Key: `tenants/${A}/incidentes/x/papeles/${tipo}-x.pdf` });
 
-// ─── GET /incidents/casos-resumen ────────────────────────────────────────────
-
 test('resumen: por cada caso de la obra entrega tipo, gravedad, fecha, estado, avance, papeles y si hay informe', async () => {
     const id = await crear({ fecha: '2026-11-10' });
     guardado(id).papeles = [papel('diat')];
@@ -133,7 +119,6 @@ test('resumen: por cada caso de la obra entrega tipo, gravedad, fecha, estado, a
     assert.equal(c.estado, 'abierto');
     assert.equal(c.clasificado, false);
     assert.equal(c.informeInvestigacion, false);
-    // Accidente grave: DIAT, informe, plan de medidas correctivas y constancia; solo la DIAT está.
     assert.deepEqual(c.requeridos.map((p) => [p.clave, p.cumplido]), [
         ['diat', true], ['informe_investigacion', false], ['plan_medidas', false], ['constancia_aviso_autoridad', false],
     ]);
@@ -168,7 +153,6 @@ test('resumen: no trae nombres, RUT, relato, papeles, nombres de archivo ni clav
 test('resumen: filtra por obra y deja fuera los casos de otra empresa', async () => {
     const enA = await crear();
     const enA2 = await crear({ obraId: obraA2 });
-    // Un caso de otra empresa que (por error o a propósito) apunta a la obra de A.
     await docClient.send(new PutCommand({ TableName: 'INCIDENTS_TABLE', Item: {
         incidentId: 'ajeno-1', tenantId: B, obraId: obraA, tipo: 'accidente', gravedad: 'fatal', fecha: '2026-11-01', estado: 'reportado',
     } }));
@@ -187,7 +171,6 @@ test('resumen: una obra de otra empresa responde 404, igual que si no existiera'
     const inexistente = await resumen(gest(), 'obra-que-no-existe');
     assert.equal(inexistente.statusCode, 404);
     assert.equal(ajeno.body, inexistente.body, 'no se distingue "ajena" de "inexistente"');
-    // Y desde B no se ve la obra de A.
     assert.equal((await resumen(como(ajena, GESTION, B), obraA)).statusCode, 404);
 });
 
@@ -196,7 +179,6 @@ test('resumen: exige incidentes.historial; reportar o ser quien reportó no alca
     assert.equal((await resumen(como(gestora, SOLO_REPORTAR), obraA)).statusCode, 403);
     assert.equal((await resumen(como(trabajadora, TRABAJADOR), obraA)).statusCode, 403);
     assert.equal((await resumen(como(gestora, SOLO_HISTORIAL), obraA)).statusCode, 200);
-    // Sin sesión.
     const sinSesion = await incidentes.incidentsHandler({
         rawPath: '/incidents/casos-resumen', rawQueryString: `obraId=${obraA}`, headers: { host: 'api.test' },
         queryStringParameters: { obraId: obraA }, requestContext: { http: { method: 'GET', path: '/incidents/casos-resumen' } },
@@ -209,7 +191,6 @@ test('resumen: obraId es obligatorio, y la ruta no se confunde con un id de inci
     assert.equal(sin.statusCode, 400);
     const vacio = await resumen(gest(), '');
     assert.equal(vacio.statusCode, 400);
-    // Con obra válida es la ruta del resumen (200, una lista), no el detalle de un incidente "casos-resumen" (404).
     const ok = await resumen(gest(), obraA);
     assert.equal(ok.statusCode, 200);
     assert.deepEqual(datos(ok), []);
@@ -229,8 +210,6 @@ test('resumenDelCaso: un hallazgo no lleva gravedad y un caso sin papeles requer
     assert.deepEqual(i.avance, { cumplidos: 0, total: 0, porcentaje: 100 });
     assert.deepEqual(i.requeridos, []);
 });
-
-// ─── Ítem 66: el motor ───────────────────────────────────────────────────────
 
 const AHORA = new Date('2026-09-10T12:00:00.000Z');
 const { ESTADO_REQUISITO: E } = C;
@@ -303,12 +282,9 @@ test('ítem 66 en el motor completo: Parcial con accidentes sin informe; el íte
     assert.equal(req(sin, 66).estado, E.PARCIAL);
     const con = evaluarObra(ctx66({ casos: [accidente66(true)] }));
     assert.equal(req(con, 66).estado, E.CUMPLIDO);
-    // El 60 solo cuenta como "sin respaldo" lo Pendiente o Vencido: un 66 Parcial no lo mueve.
     assert.equal(req(sin, 60).estado, req(con, 60).estado);
     assert.equal(req(sin, 60).detalle, req(con, 60).detalle);
 });
-
-// ─── Ítem 66: de punta a punta por el módulo de estructura ───────────────────
 
 const completitudDe = (quien, obraId) => estructura.estructuraHandler({
     rawPath: '/estructura/completitud', headers: { host: 'api.test' },
@@ -330,9 +306,9 @@ test('el panel del FUF cuenta los accidentes de la obra sin informe, solo de esa
     const prim = await crear();
     const seg = await crear();
     const tercero = await crear();
-    await crear({ obraId: obraA2 });                            // otra obra de A: no cuenta
-    await crear({ obraId: obraB }, como(ajena, GESTION, B));    // otra empresa: no cuenta
-    await crear({ tipo: 'incidente', gravedad: 'leve' });       // incidente: no cuenta
+    await crear({ obraId: obraA2 });
+    await crear({ obraId: obraB }, como(ajena, GESTION, B));
+    await crear({ tipo: 'incidente', gravedad: 'leve' });
     guardado(tercero).papeles = [papel('informe_investigacion')];
 
     let { res, r } = await item66(gest(), obraA);
@@ -350,8 +326,6 @@ test('el panel del FUF cuenta los accidentes de la obra sin informe, solo de esa
 test('el panel del FUF no da por cumplido el ítem 66 si no se pueden leer los casos', async () => {
     await ponerProcedimiento(A, obraA);
     await crear();
-    // Los casos se leen con el repositorio de incidentes, que tiene su PROPIO cliente de
-    // DynamoDB: el doble vive en el prototipo y es ahí donde se hace fallar la tabla.
     const delDoble = DynamoDBDocumentClient.prototype.send;
     DynamoDBDocumentClient.prototype.send = async function (cmd) {
         if (cmd.input?.TableName === 'INCIDENTS_TABLE') throw new Error('DynamoDB no responde');
@@ -369,7 +343,6 @@ test('el panel del FUF no da por cumplido el ítem 66 si no se pueden leer los c
 test('el panel del FUF cuenta los accidentes de TODAS las páginas de la consulta (la misma lectura que el listado de casos)', async () => {
     await ponerProcedimiento(A, obraA);
     for (let n = 0; n < 5; n++) await crear();
-    // La consulta por empresa devuelve de a dos elementos y avisa con `LastEvaluatedKey`.
     const delDoble = DynamoDBDocumentClient.prototype.send;
     let consultas = 0;
     DynamoDBDocumentClient.prototype.send = async function (cmd) {
@@ -390,8 +363,6 @@ test('el panel del FUF cuenta los accidentes de TODAS las páginas de la consult
         DynamoDBDocumentClient.prototype.send = delDoble;
     }
 });
-
-// ─── Arreglo 1: calificar-accidente actualiza el triaje ──────────────────────
 
 const triaje = (id, body, quien = prev()) => pedir(quien, 'PUT', `/incidents/${id}/triaje`, body);
 
@@ -414,7 +385,6 @@ test('calificar-accidente: si el caso ya estaba clasificado, la clasificación g
     assert.equal(g.triaje.anteriores.at(-1).tipo, 'incidente', 'la clasificación anterior queda en el historial');
     assert.equal(g.triaje.anteriores.at(-1).danoMayor, true);
     assert.ok(!res.body.includes('"papeles":'));
-    // Y lo que depende de tipo/triaje ya exige lo del accidente.
     const [c] = datos(await resumen(gest(), obraA));
     assert.equal(c.tipo, 'accidente');
     assert.deepEqual(c.requeridos.map((p) => p.clave).slice(0, 2), ['diat', 'informe_investigacion']);
@@ -441,8 +411,6 @@ test('calificar-accidente: sigue exigiendo el permiso y no toca un caso cerrado'
     assert.equal(guardado(id).tipo, 'incidente');
 });
 
-// ─── Arreglo 2: PUT /incidents/{id} no acepta evidencias ─────────────────────
-
 test('PUT /incidents/{id} rechaza `evidencias` y no toca la lista; lo demás se sigue editando', async () => {
     const id = await crear();
     const clave = `tenants/${A}/incidentes/${id}/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`;
@@ -463,22 +431,14 @@ test('PUT /incidents/{id} rechaza `evidencias` y no toca la lista; lo demás se 
     assert.deepEqual(guardado(id).evidencias, [clave]);
 });
 
-// ─── Arreglo 3: fechas en la hora de Chile ───────────────────────────────────
-//
-// Chile está en UTC-3 de septiembre a abril y en UTC-4 el resto del año. Para el
-// día de Chile hay un desfase con UTC entre las 21:00 y la medianoche (20:00 en
-// invierno).
-
-/** Fija el reloj (`Date.now`) en el instante dado. */
 const fijarReloj = (iso) => mock.method(Date, 'now', () => new Date(iso).getTime());
 test('las medidas vencidas de una obra se miden contra el día de Chile', async () => {
-    // El read-model de medidas (fases ACT y CHECK) usa el mismo criterio que el plazo.
     const { IncidentsRepository } = require('../handlers/incidents-module/incidents.repository');
     const id = await crear();
     guardado(id).medidasCorrectivas = [{ numero: 1, medida: 'x', estado: 'pendiente', fechaMaxEjecucion: '2026-11-22' }];
     const repo = new IncidentsRepository();
-    fijarReloj('2026-11-23T01:30:00.000Z'); // 22:30 del 22 en Chile: el plazo del 22 vence hoy, no ha vencido
+    fijarReloj('2026-11-23T01:30:00.000Z');
     assert.equal((await repo.getMedidasByObra(A, obraA)).resumen.vencidas, 0);
-    fijarReloj('2026-11-23T04:30:00.000Z'); // 01:30 del 23 en Chile
+    fijarReloj('2026-11-23T04:30:00.000Z');
     assert.equal((await repo.getMedidasByObra(A, obraA)).resumen.vencidas, 1);
 });

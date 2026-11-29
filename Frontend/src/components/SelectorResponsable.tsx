@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { incidentsApi, type Worker } from '../api/client';
 import { Select } from './ui';
 
-// Lo que trae `GET /personas`: además de `Worker`, campos que solo algunas fichas tienen.
 type PersonaListada = Worker & { puesto?: string };
 
 interface Props {
@@ -17,16 +16,6 @@ interface Props {
     mensajeVacio?: string;
 }
 
-/**
- * Elige a una persona ACTIVA de la empresa que pueda ver el historial de incidentes, para
- * dejarla a cargo de la corrección de un hallazgo. Reutiliza el listado de personas que ya usan
- * `Incidents.tsx` e `IncidentReportar.tsx`. Quien no terminó de enrolarse o ya no
- * está en la empresa no aparece: el servidor tampoco la acepta.
- *
- * Solo aparecen las de estado `activo`, exactamente como lo exige el servidor, que es quien
- * las filtra (`estado=activo`): antes la pantalla dejaba pasar las fichas sin estado y las
- * pendientes, y el servidor las rechazaba al guardar.
- */
 export default function SelectorResponsable({
     value, onChange, disabled, id, placeholder = 'Elige a una persona…', nombreActual,
     cargar = incidentsApi.personasACargo,

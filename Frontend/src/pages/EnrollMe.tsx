@@ -77,7 +77,6 @@ function Tarjeta({ children, fija = false }: { children: React.ReactNode; fija?:
     );
 }
 
-// Lo que la sesión trae de más sobre el PIN, y que `User` no declara.
 type UsuarioConPin = User & { pinConfigurado?: boolean; pinRestablecido?: string | null };
 
 type DatosEnrolamiento = { firma?: { fecha?: string; horario?: string; token?: string } };
@@ -147,8 +146,6 @@ export default function EnrollMe() {
     // se vacían solas para reintentar. Mientras tanto se ignora lo que se escriba.
     const reintentando = useRef(false);
 
-    // Cambio de PIN: el actual se comprueba en su propio paso, para avisar ahí
-    // mismo si está mal (antes se sabía recién tras elegir y repetir el nuevo).
     const [verificandoActual, setVerificandoActual] = useState(false);
     const verificarPinActual = async () => {
         if (pinActual.length !== LARGO_PIN || verificandoActual) return;

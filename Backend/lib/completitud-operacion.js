@@ -321,28 +321,6 @@ function evaluarItem53(ctx) {
         };
 }
 
-// ─── Ítem 66: investigación de accidentes ────────────────────────────────────
-
-/**
- * Art. 71. Además del procedimiento, mira los accidentes de la obra: cada uno
- * exige su investigación: el papel `informe_investigacion` del caso o una
- * investigación registrada con el flujo anterior (ver `resumenDelCaso` en
- * `lib/casos.js`). Cuenta la historia completa de la obra, sin filtrar por período. `ctx.casos` es el resumen de los casos de la obra
- * (`resumenDelCaso`), sin datos personales ni archivos.
- *
- *  - Sin procedimiento: Pendiente, como siempre; los accidentes no cambian eso.
- *  - Con accidentes sin informe: Parcial, con cuántos faltan. El procedimiento
- *    está, pero hay investigaciones que el Art. 71 exige y no constan.
- *  - Con todos los informes, o sin accidentes: Cumplido.
- *  - `ctx.casos === null`: los casos no se pudieron leer. No se afirma que no hay
- *    accidentes sin informe (un fallo de lectura no puede salir en verde): Parcial.
- *  - `ctx.casos` ausente: el contexto es de quien no conoce los casos (una prueba o
- *    un armado anterior); se evalúa como antes.
- *
- * Los documentos INVESTIGACION_ACCIDENTE del repositorio de la obra siguen
- * contando, como antes, en el detalle: no se vinculan a un caso concreto, así que no
- * descuentan un accidente sin informe.
- */
 function evaluarItem66(ctx) {
     const proc = vigenteDeTipo(ctx, 'PROCEDIMIENTO_INVESTIGACION');
     const documentos = docsDeTipo(ctx, 'INVESTIGACION_ACCIDENTE').filter(conArchivo);
@@ -356,8 +334,6 @@ function evaluarItem66(ctx) {
     if (ctx.casos === null) {
         return { estado: E.PARCIAL, detalle: `Procedimiento cargado${registradas}. No se pudieron revisar los accidentes de la obra: vuelve a intentarlo.` };
     }
-    // Solo los accidentes reales: un "hallazgo" cuyo tipo dice accidente no lo es.
-    // Se mira la historia completa de la obra, no un período.
     const accidentes = (ctx.casos || []).filter((c) => c?.tipo === 'accidente' && c.clasificacion !== 'hallazgo');
     const sinInforme = accidentes.filter((c) => !c.informeInvestigacion);
     if (sinInforme.length > 0) {

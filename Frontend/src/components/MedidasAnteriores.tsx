@@ -24,19 +24,11 @@ const VARIANTE_ESTADO: Record<EstadoMedida, 'neutral' | 'info' | 'success'> = {
     verificada: 'success',
 };
 
-/** AAAA-MM-DD sin zona: con `new Date('2026-11-15')` se leería como UTC y en Chile mostraría el día anterior. */
 const fechaCorta = (aaaammdd?: string | null) => {
     const [a, m, d] = String(aaaammdd || '').slice(0, 10).split('-').map(Number);
     return a && m && d ? new Date(a, m - 1, d).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Sin plazo';
 };
 
-/**
- * "Medidas registradas antes": las medidas correctivas que un caso guardó cuando todavía
- * eran datos de la plataforma (texto, responsable, plazo y estado). Hoy las medidas se
- * definen subiendo el plan de medidas correctivas, así que esto es solo lectura: no
- * se crean, no se editan y no se les cambia el estado desde acá. Sin medidas guardadas,
- * no se muestra nada.
- */
 export default function MedidasAnteriores({ incidente }: { incidente: Incident }) {
     const medidas = incidente.medidasCorrectivas ?? [];
     if (medidas.length === 0) return null;
@@ -51,8 +43,6 @@ export default function MedidasAnteriores({ incidente }: { incidente: Incident }
             </div>
             <ul className="inc-papeles-lista">
                 {medidas.map((m, indice) => {
-                    // El servidor numera las medidas antiguas que no traían número; el índice evita que
-                    // React repita `key` si aun así llegara una sin número o repetida.
                     const numero = String(m.numero);
                     return (
                         <li key={`${numero}-${indice}`} className="inc-papeles-fila">

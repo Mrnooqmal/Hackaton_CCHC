@@ -1,19 +1,6 @@
-// Fase 1 del rediseño de incidentes: reportar funciona de punta a punta.
-//
-// El formulario creaba el reporte y adjuntaba las fotos con `PUT /incidents/{id}`,
-// que exige `incidentes.reportar`. Un trabajador que reporta un hallazgo no lo
-// tiene: recibía 403 y las fotos quedaban fuera del reporte, con la pantalla
-// diciendo "reportado correctamente". Ahora las adjunta por
-// `POST /incidents/{id}/evidencias`, que solo agrega claves de ese incidente y de
-// esa empresa, y solo a quien lo reportó (o a quien gestiona incidentes).
-//
-// También: el campo "medidas inmediatas" se guarda y se devuelve, y quien
-// reporta sale de la sesión, no del cuerpo.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
-// Para firmar URLs de subida sin AWS (si no las puso ya tests/sin-aws.js).
 process.env.EVIDENCIA_BUCKET = process.env.EVIDENCIA_BUCKET || 'evidencia-de-prueba';
 process.env.AWS_REGION = process.env.AWS_REGION || 'us-east-1';
 process.env.AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID || 'PRUEBA_SIN_AWS';
@@ -36,8 +23,6 @@ let doble; let emitir; let consola; let s3;
 let A; let B; let trabajadora; let companero; let supervisora; let ajena;
 
 beforeEach(async () => {
-    // El repositorio de incidentes construye su propio cliente: el doble va en
-    // el prototipo, que comparten todos.
     doble = crearDobleTablas(DynamoDBDocumentClient.prototype, esquemas, { proyecciones: true });
     s3 = crearDobleS3();
     emitir = eventBus.emit;
@@ -59,7 +44,6 @@ afterEach(() => {
     Object.assign(console, consola);
 });
 
-// Sesión de un trabajador: sin `incidentes.reportar` ni `incidentes.historial`.
 const TRABAJADOR = 'actividades.ver';
 const GESTION = 'incidentes.reportar,incidentes.historial';
 
@@ -78,7 +62,6 @@ const UUID = '0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e';
 const UUID2 = '1c7a2d3f-4e5b-4c6d-9e0f-1a2b3c4d5e6f';
 const clave = (tenantId, incidentId, uuid = UUID, ext = 'jpg') => `tenants/${tenantId}/incidentes/${incidentId}/${uuid}.${ext}`;
 
-/** Crea un hallazgo como la trabajadora y devuelve su id. */
 const reportar = async (extra = {}) => {
     const res = await pedir(como(trabajadora, TRABAJADOR), 'POST', '/incidents', { ...HALLAZGO, ...extra });
     assert.equal(res.statusCode, 201, res.body);
@@ -181,7 +164,6 @@ test('sin claves, o con demasiadas, responde 400', async () => {
     const muchas = await pedir(como(trabajadora, TRABAJADOR), 'POST', `/incidents/${id}/evidencias`, { evidencias: once });
     assert.equal(muchas.statusCode, 400, muchas.body);
 
-    // Tope total: dos envíos de diez llenan el caso; el siguiente no entra.
     for (const desde of [0, 10]) {
         const lote = Array.from({ length: 10 }, (_, n) => clave(A, id, uuid(desde + n)));
         const r = await pedir(como(trabajadora, TRABAJADOR), 'POST', `/incidents/${id}/evidencias`, { evidencias: lote });
@@ -199,7 +181,6 @@ test('medidas inmediatas: se guardan en el incidente (no en la traza) y se devue
     const traza = doble.items('INCIDENTS_TABLE').find((i) => String(i.incidentId).endsWith('#traza'));
     assert.ok(!JSON.stringify(traza || {}).includes('acordonó'), 'el texto no va en la traza');
 
-    // Quien reportó, sin historial, lo lee en el detalle y en su listado.
     const detalle = await pedir(como(trabajadora, TRABAJADOR), 'GET', `/incidents/${id}`);
     assert.equal(detalle.statusCode, 200, detalle.body);
     assert.equal(JSON.parse(detalle.body).data.medidasInmediatas, 'Se acordonó la zona y se avisó al capataz.');
@@ -219,11 +200,6 @@ test('medidas inmediatas: se limitan a 1.000 caracteres, son opcionales y se edi
     assert.equal(guardado(sin).medidasInmediatas, 'Se retiró el andamio.');
 });
 
-// ─── POST /incidents/upload-evidence: la misma regla que adjuntar ────────────
-// Antes firmaba a cualquiera de la empresa una subida a la carpeta de cualquier
-// incidente. Ahora, con `incidentId`, exige lo mismo que
-// `POST /incidents/{id}/evidencias` (función compartida `rechazoParaEvidencia`).
-
 const HUELLA = Buffer.alloc(32, 7).toString('base64');
 const subir = (quien, incidentId) => pedir(quien, 'POST', '/incidents/upload-evidence', {
     fileName: 'foto.jpg', fileType: 'image/jpeg', checksumSha256: HUELLA, ...(incidentId === undefined ? {} : { incidentId }),
@@ -236,7 +212,6 @@ test('upload-evidence: quien reportó obtiene la URL firmada, con la clave en la
     const { s3Key, uploadUrl } = JSON.parse(res.body).data;
     assert.ok(s3Key.startsWith(`tenants/${A}/incidentes/${id}/`), s3Key);
     assert.ok(uploadUrl);
-    // Y esa clave es exactamente la que después se puede adjuntar.
     const adj = await pedir(como(trabajadora, TRABAJADOR), 'POST', `/incidents/${id}/evidencias`, { evidencias: [s3Key] });
     assert.equal(adj.statusCode, 200, adj.body);
 });
@@ -271,8 +246,6 @@ test('upload-evidence: un incidentId que no es texto responde 400', async () => 
 });
 
 test('upload-evidence sin incidentId responde 400: ya no se firma una subida a un prefijo sin dueño', async () => {
-    // Antes iba a `incidentes/sin-incidente/`, en el bucket que no deja borrar durante 5 años,
-    // y `agregarEvidencias` nunca aceptaba esa clave: un archivo guardado años sin incidente.
     for (const sinId of [undefined, null, '', 0]) {
         const res = await pedir(como(trabajadora, TRABAJADOR), 'POST', '/incidents/upload-evidence', {
             fileName: 'foto.jpg', fileType: 'image/jpeg', checksumSha256: HUELLA, ...(sinId === undefined ? {} : { incidentId: sinId }),
@@ -292,7 +265,6 @@ test('upload-evidence: solo imágenes (jpeg, png, webp, heic, heif); cualquier o
     for (const [tipo, ext] of Object.entries(extensiones)) {
         const res = await pedirTipo(tipo);
         assert.equal(res.statusCode, 200, `${tipo}: ${res.body}`);
-        // La extensión de la clave sale del tipo, no del nombre del archivo.
         assert.ok(JSON.parse(res.body).data.s3Key.endsWith(`.${ext}`), tipo);
     }
     for (const malo of ['application/pdf', 'text/html', 'image/svg+xml', 'image/gif', 'application/x-msdownload', 'image/jpg', 'IMAGE/JPEG', '', undefined, 5]) {
@@ -309,7 +281,6 @@ test('upload-evidence: la extensión del nombre del archivo no decide la clave (
     assert.equal(res.statusCode, 200, res.body);
     const { s3Key } = JSON.parse(res.body).data;
     assert.ok(s3Key.endsWith('.png') && !s3Key.includes('exe'), s3Key);
-    // Y una clave con otra extensión no se acepta al adjuntar.
     const mala = await pedir(como(trabajadora, TRABAJADOR), 'POST', `/incidents/${id}/evidencias`, { evidencias: [clave(A, id, UUID, 'exe')] });
     assert.equal(mala.statusCode, 400, mala.body);
 });

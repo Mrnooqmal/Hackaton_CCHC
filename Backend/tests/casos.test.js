@@ -1,11 +1,3 @@
-// Fase 2 del rediseño de incidentes: las reglas de los papeles de un caso.
-//
-// `lib/casos.js` es la fuente única de "qué papeles exige cada caso y cuánto
-// falta"; `Frontend/src/utils/casos.ts` es su espejo. Esta prueba fija las
-// reglas de cada tipo de caso y, con los mismos casos, exige que el espejo dé lo
-// mismo: si alguien cambia una regla en un lado y no en el otro, la pantalla y el
-// servidor discreparían sobre si un caso está completo.
-
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const C = require('../lib/casos');
@@ -14,7 +6,6 @@ const { cargarTs } = require('./cargar-ts');
 const claves = (inc) => C.papelesRequeridos(inc).map((p) => p.clave);
 const cumplido = (inc, clave) => C.papelesRequeridos(inc).find((p) => p.clave === clave)?.cumplido;
 
-// Un papel subido: solo importa su tipo para las reglas.
 const papel = (tipo) => ({ tipo, s3Key: `tenants/t/incidentes/i/papeles/${tipo}-x.pdf` });
 
 const CASOS = {
@@ -35,7 +26,6 @@ const CASOS = {
         clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve',
         papeles: [papel('diat'), papel('informe_investigacion'), papel('plan_medidas')],
     },
-    // Medidas guardadas antes de que se definieran con el plan: cuentan como el plan cumplido.
     accidenteConMedidasAntiguas: {
         clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve', medidasCorrectivas: [{ numero: 1, medida: 'Instalar baranda', estado: 'pendiente' }],
         papeles: [papel('diat'), papel('informe_investigacion')],
@@ -63,12 +53,9 @@ test('hallazgo: foto, responsable y plazo, comentario de cierre', () => {
     assert.deepEqual(claves(CASOS.hallazgoVacio), ['foto', 'responsable_plazo', 'comentario_cierre']);
     assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoVacio).map((p) => p.cumplido), [false, false, false]);
     assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoCompleto).map((p) => p.cumplido), [true, true, true]);
-    // Responsable sin plazo no cumple; un comentario en blanco tampoco.
     assert.deepEqual(C.papelesRequeridos(CASOS.hallazgoSoloResponsable).map((p) => p.cumplido), [true, false, false]);
     assert.deepEqual(claves(CASOS.hallazgoSinGobernanza), ['foto', 'responsable_plazo', 'comentario_cierre']);
-    // Sin `clasificacion` (anterior al campo) se deriva del tipo.
     assert.deepEqual(claves(CASOS.hallazgoSinClasificacion), ['foto', 'responsable_plazo', 'comentario_cierre']);
-    // Ninguno de los tres se cumple con un archivo: son datos del reporte.
     assert.ok(C.papelesRequeridos(CASOS.hallazgoVacio).every((p) => p.tipoDocumento === null));
     assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoCompleto), { cumplidos: 3, total: 3, porcentaje: 100 });
     assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoSoloResponsable), { cumplidos: 1, total: 3, porcentaje: 33 });
@@ -79,7 +66,6 @@ test('incidente: el informe de investigación solo si es de alto potencial; el c
     assert.deepEqual(claves(CASOS.incidenteAltoPotencial), ['informe_investigacion']);
     assert.equal(cumplido(CASOS.incidenteAltoPotencial, 'informe_investigacion'), false);
     assert.equal(cumplido(CASOS.incidenteAltoPotencialConInforme, 'informe_investigacion'), true);
-    // Solo `true` exacto lo exige.
     assert.deepEqual(claves(CASOS.incidenteAltoPotencialTexto), []);
     assert.deepEqual(claves({ tipo: 'incidente', altoPotencial: false }), []);
 });
@@ -90,15 +76,11 @@ test('accidente: DIAT, informe de investigación y plan de medidas correctivas',
     assert.deepEqual(C.papelesRequeridos(CASOS.accidenteLeveCompleto).map((p) => p.cumplido), [true, true, true]);
     assert.deepEqual(C.papelesRequeridos(CASOS.accidenteLeve).map((p) => p.tipoDocumento), ['diat', 'informe_investigacion', 'plan_medidas']);
     assert.equal(C.papelesRequeridos(CASOS.accidenteLeve)[2].etiqueta, 'Plan de medidas correctivas');
-    // Sin el plan, el accidente no está completo (ya no basta con "una medida" como dato del caso).
     assert.equal(cumplido(CASOS.accidenteLeve, 'plan_medidas'), false);
     assert.equal(cumplido(CASOS.accidenteLeveCompleto, 'plan_medidas'), true);
     assert.equal(cumplido(CASOS.accidenteConListaDeMedidasVacia, 'plan_medidas'), false);
-    // Otro papel (la DIAT, el informe, un respaldo libre) no cumple el plan.
     assert.equal(cumplido({ ...CASOS.accidenteLeve, papeles: [papel('diat'), papel('informe_investigacion'), papel('otro')] }, 'plan_medidas'), false);
-    // Un respaldo libre y la DIEP no cumplen la DIAT.
     assert.equal(cumplido(CASOS.accidenteConOtroNoCuenta, 'diat'), false);
-    // La DIEP no se exige en ningún caso.
     for (const inc of Object.values(CASOS)) assert.ok(!claves(inc).includes('diep'), JSON.stringify(inc));
 });
 
@@ -114,7 +96,6 @@ test('accidente grave o fatal: además la constancia del aviso a la Inspección 
     assert.equal(cumplido(CASOS.accidenteGrave, 'diat'), true);
     assert.equal(cumplido(CASOS.accidenteGrave, 'constancia_aviso_autoridad'), false);
     assert.deepEqual(C.avanceDelCaso(CASOS.accidenteFatalCompleto), { cumplidos: 4, total: 4, porcentaje: 100 });
-    // Un incidente grave (no accidente) no la exige.
     assert.deepEqual(claves({ tipo: 'incidente', gravedad: 'grave' }), []);
 });
 
@@ -122,7 +103,6 @@ test('accidente con medidas guardadas antes: cuenta como el plan cumplido, para 
     assert.equal(cumplido(CASOS.accidenteConMedidasAntiguas, 'plan_medidas'), true);
     assert.deepEqual(C.papelesRequeridos(CASOS.accidenteConMedidasAntiguas).map((p) => p.cumplido), [true, true, true]);
     assert.deepEqual(C.avanceDelCaso(CASOS.accidenteConMedidasAntiguas), { cumplidos: 3, total: 3, porcentaje: 100 });
-    // El estado de esas medidas no importa: ya no hay "medidas por terminar".
     assert.equal(cumplido({ ...CASOS.accidenteConMedidasAntiguas, medidasCorrectivas: [{ numero: 1, estado: 'en_proceso' }] }, 'plan_medidas'), true);
 });
 
@@ -133,10 +113,8 @@ test('el plan de medidas no se exige en incidentes ni en hallazgos: se puede sub
     for (const inc of [CASOS.incidente, CASOS.incidenteAltoPotencial, CASOS.hallazgoVacio, CASOS.hallazgoCompleto]) {
         assert.ok(!claves(inc).includes('plan_medidas'), JSON.stringify(inc));
     }
-    // Subirlo no cambia el avance de un caso que no lo exige.
     assert.deepEqual(C.avanceDelCaso(CASOS.incidenteConPlan), { cumplidos: 0, total: 0, porcentaje: 100 });
     assert.deepEqual(C.avanceDelCaso(CASOS.hallazgoConPlan), { cumplidos: 2, total: 3, porcentaje: 67 });
-    // El tipo existe en el catálogo, sin datos de salud, y se acepta como papel.
     assert.equal(C.esTipoPapel('plan_medidas'), true);
     assert.equal(C.tipoPapelConSalud('plan_medidas'), false);
     assert.equal(C.etiquetaTipoPapel('plan_medidas'), 'Plan de medidas correctivas');
@@ -181,25 +159,19 @@ test('el espejo del frontend (utils/casos.ts) da lo mismo que lib/casos.js, caso
     }
 });
 
-// ── Fase 3: siguiente paso y cierre ─────────────────────────────────
-
 const { PERMISSIONS } = require('../lib/permissions');
 
 const CLASIFICADO = { tipo: 'condicion_subestandar' };
 const paso = (inc) => C.siguientePaso(inc).paso;
 const med = (estado, numero = 1) => ({ numero, medida: 'Instalar baranda', estado });
 
-// Un caso por tipo y etapa. El nombre dice dónde está el caso.
 const ETAPAS = {
     sinClasificarHallazgo: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', evidencias: ['k'] },
     sinClasificarIncidente: { clasificacion: 'incidente', tipo: 'incidente' },
     sinClasificarAccidente: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'grave' },
-    // Hallazgo clasificado: falta responsable y plazo (no es un archivo, pero cerrar lo exige).
     hallazgoSinResponsable: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, evidencias: ['k'], gobernanza: { responsableId: null, plazoRespuestaISO: null, estadoCierre: 'en_proceso' } },
     hallazgoSinFoto: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, evidencias: [], gobernanza: { responsableId: 'p', plazoRespuestaISO: '2026-12-01', estadoCierre: 'en_proceso' } },
-    // El comentario de cierre solo se cumple al cerrar: no puede trabar el paso de cerrar.
     hallazgoListoParaCerrar: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, evidencias: ['k'], gobernanza: { responsableId: 'p', plazoRespuestaISO: '2026-12-01', estadoCierre: 'en_proceso', comentarioCierre: null } },
-    // Las medidas guardadas antes ya no tienen estado que cumplir: una "en proceso" no frena el cierre.
     hallazgoConMedidaAntigua: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, evidencias: ['k'], gobernanza: { responsableId: 'p', plazoRespuestaISO: '2026-12-01', estadoCierre: 'en_proceso' }, medidasCorrectivas: [med('completada'), med('en_proceso', 2)] },
     hallazgoCerrado: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, evidencias: ['k'], gobernanza: { estadoCierre: 'cerrado', comentarioCierre: 'Listo' } },
     incidenteListoParaCerrar: { clasificacion: 'incidente', tipo: 'incidente', triaje: { tipo: 'incidente' }, altoPotencial: false, estado: 'en_investigacion' },
@@ -212,7 +184,6 @@ const ETAPAS = {
     accidenteListoParaCerrar: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve', triaje: { tipo: 'accidente' }, estado: 'en_investigacion', papeles: [papel('diat'), papel('informe_investigacion'), papel('plan_medidas')] },
     graveSinConstancia: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'grave', triaje: { tipo: 'accidente' }, estado: 'en_investigacion', papeles: [papel('diat'), papel('informe_investigacion'), papel('plan_medidas')] },
     accidenteCerrado: { clasificacion: 'incidente', tipo: 'accidente', gravedad: 'leve', triaje: { tipo: 'accidente' }, estado: 'cerrado' },
-    // Un hallazgo con `estado` cerrado también cuenta como cerrado.
     hallazgoCerradoPorEstado: { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', triaje: CLASIFICADO, estado: 'cerrado' },
 };
 
@@ -226,7 +197,6 @@ test('siguientePaso: clasificar, papeles, cerrar y cerrado (sin paso de medidas)
         graveSinConstancia: 'papeles', accidenteCerrado: 'cerrado',
     };
     for (const [nombre, p] of Object.entries(esperado)) assert.equal(paso(ETAPAS[nombre]), p, nombre);
-    // Ningún tipo de caso pasa por un paso de medidas.
     for (const [nombre, inc] of Object.entries(ETAPAS)) assert.notEqual(paso(inc), 'medidas', nombre);
     assert.deepEqual(Object.keys(esperado).sort(), Object.keys(ETAPAS).sort(), 'cada etapa de la tabla tiene su caso');
 });
@@ -242,21 +212,17 @@ test('siguientePaso: devuelve paso, título, detalle y el permiso de quien lo ha
     assert.match(C.siguientePaso(ETAPAS.sinClasificarHallazgo).detalle, /hallazgo/i);
     assert.match(C.siguientePaso(ETAPAS.graveSinConstancia).detalle, /Constancia del aviso/);
     assert.match(C.siguientePaso(ETAPAS.hallazgoSinResponsable).detalle, /Responsable y plazo/);
-    // El plan de medidas de un accidente es un papel más: se pide en el paso de papeles.
     assert.match(C.siguientePaso(ETAPAS.accidenteSinPlan).detalle, /Plan de medidas correctivas/);
     assert.equal(C.siguientePaso(ETAPAS.accidenteSinPlan).paso, 'papeles');
     assert.match(C.siguientePaso(ETAPAS.accidenteListoParaCerrar).detalle, /plan de medidas correctivas/);
     assert.doesNotMatch(C.siguientePaso(ETAPAS.incidenteListoParaCerrar).detalle, /medidas/);
     assert.doesNotMatch(C.siguientePaso(ETAPAS.hallazgoListoParaCerrar).detalle, /medidas/);
-    // Una medida antigua sin terminar ya no se pide completar.
     assert.doesNotMatch(C.siguientePaso(ETAPAS.accidenteConMedidaAntiguaSinTerminar).detalle, /sin completar/);
-    // Sin datos: no se cae.
     assert.equal(paso(null), 'clasificar');
     assert.equal(paso({}), 'clasificar');
 });
 
 test('siguientePaso: el comentario de cierre de un hallazgo no bloquea el paso de cerrar', () => {
-    // Sin comentario es un papel requerido incumplido, pero solo se cumple al cerrar.
     assert.equal(cumplido(ETAPAS.hallazgoListoParaCerrar, 'comentario_cierre'), false);
     assert.equal(paso(ETAPAS.hallazgoListoParaCerrar), 'cerrar');
 });
@@ -264,21 +230,17 @@ test('siguientePaso: el comentario de cierre de un hallazgo no bloquea el paso d
 test('pendientesDeCierre: lista legible de lo que falta; el comentario de la petición cuenta en un hallazgo', () => {
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.accidenteListoParaCerrar, 'Cierre'), []);
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.hallazgoListoParaCerrar, 'Se reparó'), []);
-    // Sin comentario, el hallazgo lo echa de menos.
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.hallazgoListoParaCerrar, ''), ['Falta: Comentario de cierre.']);
     const faltas = C.pendientesDeCierre(ETAPAS.sinClasificarAccidente, 'x');
     assert.ok(faltas.includes('Clasificar el reporte (tipo y gravedad).'));
     assert.ok(faltas.includes('Falta: DIAT.'));
     assert.ok(faltas.includes('Falta: Plan de medidas correctivas.'));
     assert.ok(faltas.some((f) => /Constancia del aviso/.test(f)));
-    // Un accidente sin plan no cierra; con el plan, sí.
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.accidenteSinPlan, 'x'), ['Falta: Plan de medidas correctivas.']);
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.accidenteListoParaCerrar, 'x'), []);
-    // Las medidas guardadas antes cuentan como el plan, y su estado ya no frena el cierre.
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.accidenteConMedidaAntiguaSinTerminar, 'x'), []);
     assert.deepEqual(C.pendientesDeCierre({ ...ETAPAS.accidenteListoParaCerrar, medidasCorrectivas: [{ numero: 1, medida: 'Antigua' }] }, 'x'), []);
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.hallazgoConMedidaAntigua, 'Se reparó'), []);
-    // Incidente y hallazgo no exigen el plan, pero lo aceptan.
     assert.deepEqual(C.pendientesDeCierre(ETAPAS.incidenteListoParaCerrar, 'x'), []);
     assert.deepEqual(C.pendientesDeCierre({ ...ETAPAS.incidenteListoParaCerrar, papeles: [papel('plan_medidas')] }, 'x'), []);
     assert.deepEqual(C.pendientesDeCierre({ ...ETAPAS.hallazgoListoParaCerrar, papeles: [papel('plan_medidas')] }, 'Se reparó'), []);
@@ -290,7 +252,6 @@ test('estaCerrado: el hallazgo por su gobernanza (o su estado), el incidente por
     assert.equal(C.estaCerrado(ETAPAS.incidenteCerrado), true);
     assert.equal(C.estaCerrado(ETAPAS.hallazgoListoParaCerrar), false);
     assert.equal(C.estaCerrado(ETAPAS.incidenteListoParaCerrar), false);
-    // La gobernanza de un incidente no lo cierra.
     assert.equal(C.estaCerrado({ clasificacion: 'incidente', gobernanza: { estadoCierre: 'cerrado' } }), false);
     assert.equal(C.estaCerrado(null), false);
 });
@@ -298,7 +259,6 @@ test('estaCerrado: el hallazgo por su gobernanza (o su estado), el incidente por
 test('los permisos del siguiente paso son los de PERMISSIONS, y los estados de las medidas antiguas son los esperados', () => {
     assert.equal(C.PERMISO_CLASIFICAR, PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE);
     assert.equal(C.PERMISO_GESTIONAR, PERMISSIONS.INCIDENTES_REPORTAR);
-    // Las medidas ya no se crean: no hay catálogo de jerarquía ni topes de medidas.
     for (const sobrante of ['JERARQUIA_CONTROL', 'MAX_MEDIDAS_POR_CASO', 'MAX_TEXTO_MEDIDA']) assert.equal(C[sobrante], undefined, sobrante);
     assert.deepEqual(C.ESTADOS_MEDIDA, ['pendiente', 'en_proceso', 'completada', 'verificada']);
     assert.equal(C.medidaTerminada({ estado: 'completada' }), true);
@@ -324,8 +284,6 @@ test('el espejo del frontend da lo mismo en siguientePaso, pendientesDeCierre y 
     assert.deepEqual(E.ESTADOS_MEDIDA, C.ESTADOS_MEDIDA);
     for (const e of [...C.ESTADOS_MEDIDA, 'zzz', undefined]) assert.equal(E.medidaTerminada({ estado: e }), C.medidaTerminada({ estado: e }), String(e));
 });
-
-// ── Reglas compartidas: tipos, topes, fotos y papeles del contrato anterior ──
 
 test('tipos, gravedades y topes: una sola definición en lib/casos.js, y el espejo del frontend dice lo mismo', () => {
     const E = cargarTs('casos.ts');
@@ -373,12 +331,9 @@ test('ningún otro archivo del módulo redefine esas reglas: todos usan lib/caso
     for (const a of archivos) {
         const fuente = leer(...a);
         assert.doesNotMatch(fuente, redefinicion, `${a.join('/')} redefine una regla que vive en casos`);
-        // `esHallazgo` y el cierre se importan, no se reescriben.
         assert.doesNotMatch(fuente, /const\s+esHallazgo\s*=/, `${a.join('/')} reescribe esHallazgo`);
     }
-    // `incidenteCerrado` deriva de `estaCerrado`: una sola regla de cierre.
     assert.match(leer('Frontend', 'src', 'utils', 'incidentes.ts'), /incidenteCerrado[^\n]*estaCerrado\(/);
-    // El handler no repite la comprobación de gestionar/subir.
     assert.doesNotMatch(leer('Backend', 'handlers', 'incidents-module', 'handler.js'), /rechazoParaSubirPapel/);
 });
 
@@ -395,7 +350,6 @@ test('papelesDelCaso: los papeles del contrato anterior (documentos.diat / diep)
         claveDeOtroIncidente: { ...accidente, documentos: anterior('diat', 'tenants/T1/incidentes/I2/diat-x.pdf') },
         claveConPuntos: { ...accidente, documentos: anterior('diat', 'tenants/T1/incidentes/I1/../I2/diat-x.pdf') },
         claveNoTexto: { ...accidente, documentos: anterior('diat', 42) },
-        // El formato de diciembre de 2025 a septiembre de 2026: `{id}/documents/…`, sin empresa.
         claveAnteriorSinEmpresa: { ...accidente, documentos: anterior('diat', 'I1/documents/diat-0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.pdf') },
         claveAnteriorDeOtroIncidente: { ...accidente, documentos: anterior('diat', 'I2/documents/diat-0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.pdf') },
         claveAnteriorConPuntos: { ...accidente, documentos: anterior('diat', 'I1/documents/../I2/documents/diat-x.pdf') },
@@ -414,7 +368,6 @@ test('papelesDelCaso: los papeles del contrato anterior (documentos.diat / diep)
     for (const n of ['claveAjena', 'claveDeOtroIncidente', 'claveConPuntos', 'claveNoTexto', 'otroTipoNoCuenta', 'sinIdentidad', 'documentosVacios']) {
         assert.equal(cumplido(casos[n], 'diat'), false, n);
     }
-    // Cada archivo sale una vez, y el papel anterior sale con la forma de un papel nuevo.
     assert.deepEqual(C.papelesDelCaso(casos.nuevoYAnterior).map((p) => p.tipo), ['diat', 'informe_investigacion']);
     const [leg] = C.papelesDelCaso(casos.diatAnterior);
     assert.deepEqual(Object.keys(leg).sort(), ['fechaDocumento', 'huella', 'legado', 'nombreArchivo', 'papelId', 's3Key', 'subidoEn', 'subidoPor', 'tamano', 'tipo', 'tipoMime']);
@@ -423,12 +376,10 @@ test('papelesDelCaso: los papeles del contrato anterior (documentos.diat / diep)
     assert.equal(leg.nombreArchivo, 'diat.pdf');
     assert.deepEqual(C.papelesDelCaso(null), []);
     assert.deepEqual(C.papelesDelCaso({ papeles: 'no es lista' }), []);
-    // El espejo da lo mismo, caso por caso.
     for (const [nombre, inc] of Object.entries(casos)) {
         assert.deepEqual(E.papelesDelCaso(inc), C.papelesDelCaso(inc), nombre);
         assert.deepEqual(E.papelesRequeridos(inc), C.papelesRequeridos(inc), nombre);
         assert.deepEqual(E.avanceDelCaso(inc), C.avanceDelCaso(inc), nombre);
     }
-    // Y el resumen para el FUF también ve el informe anterior.
     assert.equal(require('../lib/casos-servidor').resumenDelCaso({ ...accidente, documentos: anterior('diat', CLAVE('diat')) }).requeridos[0].cumplido, true);
 });

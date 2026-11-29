@@ -1,9 +1,3 @@
-// La marca de "visto" de un incidente (`POST /incidents/:id/viewed`).
-//
-// `create` guarda `viewedBy` como lista y la marca usaba `ADD` con un conjunto de texto:
-// DynamoDB rechaza eso sobre una lista (ValidationException) y la marca nunca se guardaba.
-// La forma guardada es la lista; lo que quedó como conjunto o sin el campo se convierte.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';

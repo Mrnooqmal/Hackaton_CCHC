@@ -26,8 +26,9 @@ Origen: el artefacto "Gestión de Casos SST" (propuesta de diseño de octubre de
 1. **Reportar** el hallazgo o incidente. Cualquier persona, en terreno.
 2. **Clasificar.** El prevencionista confirma el tipo y, si es accidente, la gravedad.
 3. **Juntar los papeles** que ese tipo de caso exige.
-4. **Medidas** con responsable y plazo.
-5. **Cerrar** cuando los papeles y las medidas estén completos.
+4. **Cerrar** cuando el caso esté clasificado y sus papeles completos, con un comentario de cierre.
+
+El paso de medidas con responsable y plazo del diseño original ya no existe: se reemplazó por el papel "Plan de medidas correctivas" (ver la sección 10).
 
 ### Papeles por tipo de caso
 
@@ -37,9 +38,10 @@ Origen: el artefacto "Gestión de Casos SST" (propuesta de diseño de octubre de
 | Incidente | Informe de investigación, solo si es de alto potencial |
 | Accidente | DIAT, informe de investigación, plan de medidas correctivas (documento) |
 | Accidente grave o fatal | Lo anterior, más la constancia del aviso a la Inspección del Trabajo y a la SEREMI de Salud |
-| Enfermedad profesional | DIEP e informe de investigación |
 
-El avance del caso es: papeles y medidas completos, sobre los que aplican a su tipo.
+No existe el tipo "enfermedad profesional": la DIEP se puede subir, pero no se exige.
+
+El avance del caso son los requisitos cumplidos sobre los que aplican a su tipo (en un hallazgo, la foto, el responsable con plazo y el comentario de cierre).
 
 ## 4. Arquitectura
 
@@ -52,10 +54,10 @@ El avance del caso es: papeles y medidas completos, sobre los que aplican a su t
 
 ### Reusar lo que la plataforma ya tiene
 
-- **Persona afectada, responsables e investigadores:** se eligen desde Personas y se guarda el `personaId`, no nombres escritos a mano.
+- **Persona afectada y responsables:** se eligen desde Personas, no se escriben a mano. Del responsable se guarda el `personaId`; la persona afectada se vincula por el HMAC de su RUT. La plataforma no tiene un paso para elegir investigadores.
 - **RUT, sexo y días perdidos del afectado:** el incidente ya los guarda. No se piden de nuevo.
-- **Medidas correctivas:** se usa el campo `medidasCorrectivas` que ya existe y que la obra ya muestra.
-- **Papeles del caso:** deben verse en el repositorio de documentos de la obra.
+- **Medidas correctivas:** se definen en el papel "Plan de medidas correctivas". El campo `medidasCorrectivas` solo queda en los casos anteriores.
+- **Papeles del caso:** el repositorio de documentos de la obra muestra cada caso con su avance; los archivos se ven en la página del caso.
 
 ### Reglas de datos personales
 
@@ -83,7 +85,7 @@ Aparecieron al implementar la fase 1:
 7. **`POST /incidents/upload-evidence` firmaba una subida para la carpeta de cualquier incidente de la empresa.**
 8. **El listado no enlazaba al detalle nuevo.**
 
-Corregidos en la fase 1: los huecos 1, 2, 6, 7 y 8.
+Corregidos en la fase 1: los huecos 1, 2, 6, 7 y 8. Los huecos 3 y 4 se corrigieron en la fase 2. El hueco 5 dejó de aplicar: las medidas ya no se crean como datos.
 
 Decisión sobre el aviso a prevención: lleva solo el tipo, la obra, la fecha, la gravedad y el enlace al caso. No lleva el nombre ni el RUT del afectado, ni el relato. No se avisa a quien reportó.
 
@@ -97,7 +99,7 @@ Decididos el 15 de noviembre:
     - Un rol personalizado con ese permiso lo recibe. Uno con otro nombre (por ejemplo "prevencionista_senior") no cuenta como prevencionista: solo lo recibe si tiene el permiso.
     - El admin lo recibe siempre, aunque la empresa haya editado sus permisos.
     - Si no se pueden leer los roles de la empresa, se usan los permisos por defecto de cada rol.
-11. **El reporte rápido guarda el `personaId` de quien reporta en el campo del nombre del trabajador.** No se toca.
+11. **El reporte rápido guardaba el `personaId` de quien reporta en el campo del nombre del trabajador.** Dejó de aplicar: el reporte rápido se eliminó (ver "Casos borde").
 
 ## 7. Fases
 
@@ -109,13 +111,13 @@ Decididos el 15 de noviembre:
    - Detalle con la lista de papeles según el tipo, y cuáles faltan.
    - Subir DIAT, DIEP, informe de investigación y constancias, reutilizando las rutas que ya existen.
    - Descarga con enlace firmado y auditada.
-3. **Clasificación, medidas y cierre.**
+3. **Clasificación y cierre.**
    - Triaje simple: tipo, alto potencial y gravedad.
-   - Crear medidas con responsable y plazo.
    - Cierre que exige los papeles completos.
+   - La creación de medidas que se planeó acá se reemplazó por el plan de medidas como documento.
 4. **Enlace con el FUF y el repositorio.**
    - Los papeles del caso aparecen en el repositorio de la obra.
-   - Alimentan la completitud del registro (ítem 60) y de la investigación de accidentes, que hoy figura como ítem 66, "fuera del formulario".
+   - Alimentan la investigación de accidentes (ítem 66). El ítem 60 no cambió (ver "Pendientes que dejó la fase 4").
 
 Cada fase termina con sus pruebas pasando.
 
@@ -151,7 +153,7 @@ Riesgos conocidos de la fase 2, sin resolver:
 ### Decisiones de la fase 3 (22 de noviembre)
 
 - **Alto potencial:** se decide con las dos preguntas de la guía de Mutual: ¿pudo causar un daño mayor o la muerte? y ¿generó un gran susto en los testigos? Basta un sí.
-- **Plazos internos:** no se imponen. Cada medida lleva el plazo que define quien la crea.
+- **Plazos internos:** no se imponen. El hallazgo lleva el plazo que define quien lo asigna.
 - **Siguiente paso:** clasificar → papeles → cerrar (desde el 23 de noviembre ya no hay paso de medidas). Lo calcula `siguientePaso` en `lib/casos.js`. El detalle del reporte dice a quién le toca.
 - **Clasificar y cerrar** exigen `incidentes.calificar_accidente`. Las medidas ya no se crean como datos: ver "Medidas como documento" más abajo.
 - **Cerrar** exige el caso clasificado, los papeles completos (en accidentes, incluido el plan de medidas correctivas) y el comentario de cierre. Cerrar un hallazgo desde la gobernanza exige el mismo permiso (`incidentes.calificar_accidente`), pasa por la misma función de cierre y evalúa los mismos pendientes. Editar el responsable, el plazo o pasar a "en proceso" sigue con `incidentes.reportar`.
@@ -180,20 +182,20 @@ Un revisor independiente encontró 17 hallazgos en la rama, y se corrigieron tod
 
 - **Fotos:** el cierre de un hallazgo sigue exigiendo una foto, y ahora se pueden agregar desde el detalle del caso (quien reportó y quien gestiona), mientras no esté cerrado. Antes, un hallazgo sin foto no se podía cerrar nunca.
 - **Tipo y clasificación:** `PUT /incidents/{id}` ya no los cambia. Se cambian solo con la clasificación (`PUT /incidents/{id}/triaje`).
-- **Responsable de una medida:** tiene que ser una persona activa con `incidentes.historial`, para que pueda abrir el caso al que lo lleva su aviso. El selector solo ofrece a esas personas (`GET /personas?conPermiso=incidentes.historial`). Con `conPermiso` la respuesta es siempre el listado mínimo (identificador, nombre y cargo), aunque quien pide tenga `personas.ver` o vigilancia de salud. Quien tiene el tratamiento bloqueado no puede quedar como responsable.
+- **Responsable de un hallazgo:** tiene que ser una persona activa con `incidentes.historial`, para que pueda abrir el caso. El selector solo ofrece a esas personas (`GET /personas?conPermiso=incidentes.historial`). Con `conPermiso` la respuesta es siempre el listado mínimo (identificador, nombre y cargo), aunque quien pide tenga `personas.ver` o vigilancia de salud. Quien tiene el tratamiento bloqueado no puede quedar como responsable.
 - **Responsable y plazo** se validan igual en todas las rutas: persona activa de la empresa, nombre leído de su ficha y plazo con fecha real.
-- **Al crear un reporte** se ignoran las medidas correctivas, y la gobernanza solo se acepta en hallazgos.
+- **Al crear un reporte** se ignoran las fotos, las medidas correctivas y la gobernanza que mande el cliente. En un hallazgo la gobernanza la arma el servidor con el responsable y el plazo ya validados.
 - **Reabrir un hallazgo** borra su comentario de cierre; el anterior queda en el historial de reaperturas.
-- **Subida de fotos:** exige el caso y solo acepta imágenes (jpeg, png, webp, heic).
+- **Subida de fotos:** exige el caso y solo acepta imágenes (jpeg, png, webp, heic, heif).
 - **Papeles del contrato anterior** (`documentos.diat` y `documentos.diep`) se leen como papeles válidos, sin migrar datos.
 - **Anonimización:** alcanza todos los campos nuevos del caso. Una prueba compara lo que se escribe con el inventario.
 - **Concurrencia y lecturas:** todas las escrituras del caso usan bloqueo optimista, la lectura de casos pagina en un solo lugar y las rutas de gestión ya no descifran la traza.
 
-Encontrado y sin corregir:
+Encontrado en esa revisión:
 
-- `PUT /incidents/{id}/flash-completar` nunca funciona: lee `reporteFlash` del elemento listado, pero se guarda en la traza. Viene de antes del rediseño.
+- `PUT /incidents/{id}/flash-completar` no funcionaba. Se corrigió después (ver "Casos borde").
 - El reporte rápido por QR no exigía permiso para crear un accidente. Se eliminó (ver más abajo).
-- El responsable de un hallazgo no recibe aviso.
+- Sin corregir: el responsable de un hallazgo no recibe aviso.
 - `afectadoRutHmac` se conserva al anonimizar, porque es el vínculo que usa la retención.
 
 ### Casos borde (22 de noviembre)
@@ -205,10 +207,10 @@ Una segunda revisión independiente buscó casos borde y encontró 14; se corrig
 - **Al crear un reporte,** la fecha y la hora se guardan en hora de Chile.
 - **Completar un reporte flash** ahora funciona: lee la traza, valida la gravedad y no la cambia si el caso ya está clasificado (para eso está la clasificación).
 - **`PUT /incidents/{id}` ya no cambia el estado.** El estado cambia solo al clasificar, cerrar o reabrir.
-- **Las rutas antiguas** (editar, calificar accidente, gobernanza, flash, estado de medida, investigación, marcar visto) exigen poder leer el caso, igual que las nuevas, y escriben con bloqueo optimista.
+- **Las rutas antiguas** (editar, calificar accidente, gobernanza, flash, estado de medida, investigación, marcar visto) exigen poder leer el caso, igual que las nuevas. Escriben con bloqueo optimista, salvo marcar visto, que no toca `updatedAt`.
 - **Papeles de 2026 con el formato de clave anterior** (`{incidentId}/documents/…`) se leen como papeles válidos, se descargan del bucket de evidencia y entran en la retención.
 - **Ítem 66:** un accidente cuenta como investigado si tiene el informe de investigación o una investigación registrada con el flujo anterior. Solo cuentan los accidentes reales, y se mira la historia completa de la obra. El cierre de un accidente sigue exigiendo el informe como papel.
-- **Medidas antiguas sin número** se numeran al leerlas, y las de plazo en formato completo se pueden editar.
+- **Medidas antiguas sin número** se numeran al leerlas. Su texto y su plazo ya no se editan; solo cambia su estado.
 - **Si confirmar un papel da conflicto,** se reintenta con el mismo archivo, sin volver a subirlo.
 
 Sin verificar: si las DIAT de 2025 y 2026 siguen en el bucket de evidencia actual o quedaron en el bucket del stack anterior.
@@ -233,7 +235,51 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 - **Fotos:** al adjuntar se comprueba en S3 que existan, que sean imagen y que pesen hasta 15 MB. El bucket de evidencia no da `ListBucket`, así que un 403 se trata como archivo ausente.
 - **Afectado:** `PUT /incidents/{id}/triaje` acepta `afectadoPersonaId` en accidentes, porque el formulario no ofrece «accidente» y no había dónde registrarlo. Se escribe donde lo hace la creación y queda en la auditoría. El selector pide `GET /personas?minimo=1` (identificador, nombre y cargo; sin bloqueadas). Sin `incidentes.historial`, el listado y el detalle no entregan al afectado, porque quien reportó un hallazgo reclasificado no tiene por qué saber quién es.
 - **Claves de otra empresa:** crear o versionar un documento rechaza una clave `tenants/` ajena, y una `general/` que ningún documento propio referencie. Las rutas de descarga tampoco entregan una clave ajena ya guardada. Las plantillas con clave ajena se ignoran. La clave del logo la escribe solo el servidor (el cliente solo puede borrarla).
+- **Confirmar una subida:** `POST /uploads/confirm` entregaba un enlace de descarga de cualquier clave de la propia empresa, incluidos los archivos de salud ajenos. Ahora aplica el mismo control que la descarga (permiso, huella y auditoría). Lo recién subido, todavía sin documento, se confirma igual.
 - **Pendiente:** «Descargar» y el visor de la obra piden el PDF con anexo de firmas, que falla con el informe Art. 71 porque es HTML. Viene de antes.
+
+### Decisiones de implementación
+
+El código va sin comentarios, así que las razones que no se ven en él quedan acá.
+
+**Escrituras y datos antiguos**
+
+- El bloqueo optimista compara `updatedAt`; un elemento sin ese campo usa `attribute_not_exists`.
+- Completar un reporte flash escribe primero el elemento (que lleva el bloqueo) y después la traza: quien pierde la carrera no toca la traza.
+- Cada ruta lee el elemento sin descifrar la traza; la traza y los enlaces de fotos solo se piden al entregar la ficha.
+- `viewedBy` puede venir como lista, como conjunto o faltar; siempre sale como lista.
+- La numeración de medidas antiguas parte del mayor número existente y sigue el orden de la lista, para que dé siempre lo mismo.
+- Los textos se cortan por caracteres completos, para no partir un emoji.
+- Las fechas "de hoy" son las de Chile (Lambda corre en UTC). Un plazo ya vencido se acepta: un hallazgo se puede registrar tarde.
+- Un responsable que ya estaba asignado no se vuelve a validar al guardar.
+
+**Evidencia y archivos**
+
+- Subir una foto exige el incidente y solo acepta imágenes: lo que se firma va a un bucket que no deja borrar durante 5 años.
+- Una clave de foto solo se adjunta si es de la empresa y del incidente: la ficha firma todo lo que esté en la lista.
+- Si el registro de un papel o de fotos falla después de subir, se reintenta con la misma clave, para no dejar archivos huérfanos.
+- El papel se descarga con un nombre neutro porque el original suele traer el de una persona y la URL queda en historiales y registros.
+- El enlace de un papel se pide al hacer clic: pedirlo es lo que queda auditado.
+- Cerrar desde la obra evalúa las reglas antes de firmar, porque el informe firmado no se puede deshacer. Sin comentario del cliente, usa uno fijo.
+
+**Aviso, FUF y gobernanza de datos**
+
+- El aviso nunca hace fallar la creación; escribe en la bandeja con paralelismo acotado y el asunto de SNS es ASCII.
+- Si no se pueden leer los casos, el FUF recibe `null` y no una lista vacía.
+- La lectura de casos está fuera del repositorio para que el panel del FUF no tenga que construirlo.
+- `reportadoPor` guardaba un nombre antes del 15 de septiembre de 2026: la retención lo cuenta como persona solo si tiene forma de id o el caso es posterior.
+- Las DIAT y DIEP del contrato anterior entran en la retención solo si la clave es de ese incidente.
+- La exportación para el titular usa las mismas personas que la retención; los días perdidos salen solo si el titular es el afectado.
+
+**Pantallas**
+
+- Las fechas `AAAA-MM-DD` se arman como fecha local: leídas como UTC, en Chile muestran el día anterior.
+- El plazo no lleva `min`: impedía reclasificar un hallazgo con el plazo vencido.
+- Un tipo o una gravedad que ya no están entre las opciones parten vacíos, para obligar a elegir.
+- Un 409 llega con el código `CONFLICTO`, para reintentar sin leer el texto del error.
+- El visor de fotos escucha Escape en captura y va por encima del modal, para no cerrar los dos.
+- El PIN usa `autocomplete="one-time-code"`: Chrome ignora `off` y rellenaba la contraseña guardada.
+- El PIN actual se comprueba en su propio paso al cambiarlo, y ese intento cuenta para el límite.
 
 ## 10. Pendientes de decisión
 
@@ -243,20 +289,22 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
     - Las medidas guardadas antes se ven de solo lectura en el caso ("Medidas registradas antes"), y un accidente que las tiene cuenta como cumplido.
     - **Por coordinar con Adrean:** la fase ACTUAR de la obra (`GET /obras/{id}/medidas-correctivas` y el cambio de estado de una medida) y los indicadores de `RegistroService` (medidas implementadas, verificadas y vencidas) siguen leyendo `medidasCorrectivas`, así que solo muestran las medidas antiguas y los casos nuevos no suman. Hay que decidir si pasan a basarse en el plan de medidas o se dejan así.
 
-- Plazos internos para clasificar e investigar: no son normativos.
+- Plazos internos para clasificar e investigar y criterio de alto potencial: decididos en la fase 3 (no se imponen plazos; dos preguntas de la guía de Mutual).
 - Indicadores por sexo: tocan `RegistroService`, compartido con los ítems 46 y 47. Acordarlo antes de cambiarlo.
-- Qué criterios marcan un incidente como de alto potencial: el artefacto propone las dos preguntas de la guía de Mutual.
 
-## 11. Para retomar (estado al 26 de noviembre)
+## 11. Para retomar (estado al 29 de noviembre)
 
-**Dónde va.** El pull request #10 está abierto hacia `pruebas`, con las correcciones de D-43 y sin aprobación. Sobre `4cee3f2` pasaban: backend 1782, frontend 110, build y Playwright 73. Las correcciones que salieron de la última revisión independiente se probaron solo con pruebas automáticas, no contra dev.
+**Dónde va.** El pull request #10 hacia `pruebas` lleva las correcciones de D-43 y las de privacidad y acceso. Pruebas del 29 de noviembre sobre el árbol de trabajo: backend 1827, con 1818 aprobadas y 9 que fallan por el entorno Windows (barras de las rutas, Python y el script de despliegue), corridas en una copia con finales de línea LF; frontend 110 de 110; `npm run build` sin errores. Playwright no se corrió ese día. Las correcciones de la última revisión y la de `/uploads/confirm` se probaron solo con pruebas automáticas, no contra dev.
 
 **Pendiente.**
 - Aprobación de otra persona.
-- Descripción del pull request: falta mencionar D-43 y adjuntar capturas.
+- Descripción del pull request: revisar que mencione D-43 y adjuntar capturas.
 - Integrar lo que `pruebas` haya avanzado antes de mezclar.
+- Correr Playwright.
 - Base de conocimiento (`okf/`, rama `docs/okf`): agregar D-43 y la anulación de papeles cuando esa rama tenga estos documentos.
 - Coordinar con Adrean la fase ACTUAR y los indicadores de `RegistroService`.
+- La ayuda del formulario de gobernanza todavía pide "las medidas completas", y el de reporte de incidentes dice que se avisa "al jefe directo": ninguna de las dos cosas es así.
+- Si falla la consulta de documentos en `/uploads`, o si la empresa tiene más documentos que una página de la consulta, un archivo de salud que no quede en el resultado se entrega como uno sin documento. Es anterior al rediseño.
 - Sin verificar: las DIAT de 2025 y 2026 con la clave antigua (en dev no hay ninguna), el modo sin señal y el tema oscuro.
 
 **Por decidir.**

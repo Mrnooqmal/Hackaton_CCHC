@@ -313,7 +313,7 @@ module.exports.getDownloadUrl = conAuditoriaSalud(async (event) => {
  * 
  * Returns: Metadata del archivo confirmado
  */
-module.exports.confirmUpload = async (event) => {
+module.exports.confirmUpload = conAuditoriaSalud(async (event) => {
     try {
         const ses = conSesion(event);
         if (!ses.ok) return ses.respuesta;
@@ -334,6 +334,10 @@ module.exports.confirmUpload = async (event) => {
             || almacenamiento.esInformeDeInvestigacion(fileKey)) {
             return error('Archivo no encontrado', 404);
         }
+        const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!puedeLeerClave(fileKey, sesion, mapaDocs)) {
+            return error('Archivo no encontrado', 404);
+        }
 
         // Que el archivo exista, y su huella (H-7). `HeadObject`, no `GetObject`:
         // lo de antes decía "solo verificar que existe, no descargar" pero abría
@@ -350,6 +354,9 @@ module.exports.confirmUpload = async (event) => {
                 return error('El archivo no fue encontrado en el servidor', 404);
             }
             throw s3Error;
+        }
+        if (await integridadParaEntregar(fileKey, mapaDocs) === 'alterada') {
+            return error('El archivo guardado no coincide con su huella de integridad registrada. No se entrega.', 409);
         }
 
         // Generar URL de descarga
@@ -377,7 +384,7 @@ module.exports.confirmUpload = async (event) => {
         console.error('Error confirming upload:', err);
         return error(err.message, 500);
     }
-};
+});
 
 /**
  * DELETE /uploads/{fileKey} - Eliminar archivo de S3

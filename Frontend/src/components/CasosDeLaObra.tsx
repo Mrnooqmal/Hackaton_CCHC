@@ -12,14 +12,12 @@ const ETIQUETA_TIPO: Record<string, string> = {
     accion_subestandar: 'Hallazgo · acción subestándar',
 };
 
-/** AAAA-MM-DD sin zona: con `new Date('2026-11-15')` se leería como UTC y en Chile mostraría el día anterior. */
 const fechaCorta = (valor: string | null) => {
     if (!valor) return 'Sin fecha';
     const [a, m, d] = valor.slice(0, 10).split('-').map(Number);
     return a && m && d ? new Date(a, m - 1, d).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : valor;
 };
 
-/** "3 de 4 papeles"; un caso que no exige papeles no dice "0 de 0". */
 const textoAvance = (c: CasoResumen) =>
     c.avance.total === 0 ? 'No exige papeles' : `${c.avance.cumplidos} de ${plural(c.avance.total, 'papel', 'papeles')}`;
 
@@ -27,20 +25,7 @@ interface Props {
     obraId: string;
 }
 
-/**
- * "Casos de incidentes y accidentes" del repositorio de la obra (fase 4 del
- * rediseño): qué casos tiene la obra y cuántos papeles lleva cada uno, para que la
- * empresa vea de un vistazo qué le falta ante una fiscalización.
- *
- * Es una lista, no una carpeta de archivos. Los archivos y su descarga auditada
- * siguen viviendo en el detalle del caso (`/incidents/{id}`): acá no se muestran ni
- * se repiten, y el resumen que llega del servidor no trae nombres, RUT, relato ni
- * claves de archivo. Solo se monta para quien tiene `incidentes.historial` (el
- * padre decide, y el servidor también lo exige).
- */
 export default function CasosDeLaObra({ obraId }: Props) {
-    // Lo cargado queda junto a la obra para la que se pidió: al cambiar de obra no se
-    // muestra, ni por un instante, la lista de la anterior.
     const [cargado, setCargado] = useState<{ obraId: string; casos: CasoResumen[]; error: string } | null>(null);
 
     useEffect(() => {

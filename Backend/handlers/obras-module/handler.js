@@ -309,9 +309,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
         }
 
         // POST /obras/{id}/investigaciones/{incidentId}/cerrar — Genera y firma el
-        // Informe Art. 71 (arbol de causas) y cierra el caso. Cerrar un caso es de quien
-        // lo clasifica (incidentes.calificar_accidente) y exige lo mismo que
-        // PUT /incidents/{id}/cerrar: pasa por las mismas reglas y la misma escritura.
+        // Informe Art. 71 (arbol de causas) y cierra la investigacion del incidente.
         if (method === 'POST' && obraId && action === 'investigaciones' && subAction && subSubAction === 'cerrar') {
             if (!sesion) return sesionRes.respuesta;
             if (!puede(PERMISO_CLASIFICAR)) return error('Solo quien clasifica incidentes puede cerrar el caso', 403);
@@ -333,10 +331,6 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
             }
             if ((incident.obraId || null) !== obraId) return error('El incidente no pertenece a esta obra', 400);
 
-            // Las reglas del cierre se comprueban ANTES de firmar: el informe firmado no se
-            // puede deshacer. El comentario es el del cuerpo o, si no viene, uno fijo que
-            // deja constancia de cómo se cerró; el informe de esta misma ruta cuenta como
-            // el informe de investigación del caso.
             const comentarioCierre = typeof body.comentarioCierre === 'string' && body.comentarioCierre.trim()
                 ? body.comentarioCierre
                 : 'Cierre de la investigación con el informe del Art. 71 firmado.';
@@ -361,7 +355,6 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 return respuestaErrorDeFirma(firmaErr);
             }
 
-            // Cierra con la escritura de siempre (deja `cierre`, con bloqueo optimista) y enlaza el informe.
             const rechazo = await cerrarYEnlazarInforme({
                 incident,
                 comentarioCierre,

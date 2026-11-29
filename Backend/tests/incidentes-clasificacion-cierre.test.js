@@ -1,13 +1,3 @@
-// Fase 3 del rediseño de incidentes: clasificar y cerrar.
-//
-//   Reportar → Clasificar (triaje) → Papeles (incluido el plan de medidas correctivas) → Cerrar
-//
-// El prevencionista (`incidentes.calificar_accidente`) clasifica y cierra; quien
-// gestiona (`incidentes.reportar`) reúne los papeles. Un caso cerrado no acepta
-// cambios (ni por las rutas de siempre: `PUT /incidents/{id}`, la gobernanza, las
-// investigaciones) salvo reabrirlo con un motivo. Las reglas de qué falta para
-// cerrar son las de `lib/casos.js`.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -35,7 +25,6 @@ let A; let B; let obraA;
 let gestora; let prevencionista; let responsable; let pendiente; let inactiva; let trabajadora; let ajena;
 
 const activar = (personaId, estado = 'activo') => {
-    // `crear` deja a la persona `pendiente`; quien terminó de enrolarse queda `activo`.
     doble.items('PERSONAS_TABLE').find((x) => x.personaId === personaId).estado = estado;
 };
 
@@ -110,15 +99,12 @@ const hoyMas = (dias) => new Date(Date.now() + dias * 24 * 60 * 60 * 1000).toISO
 const cerrar = (id, body = { comentarioCierre: 'Se corrigió y se verificó en terreno' }, quien = prev()) => pedir(quien, 'PUT', `/incidents/${id}/cerrar`, body);
 const papel = (tipo) => ({ papelId: `p-${tipo}`, tipo, nombreArchivo: `${tipo}.pdf`, s3Key: `tenants/${A}/incidentes/x/papeles/${tipo}-x.pdf` });
 
-/** Deja un accidente leve listo para cerrar: clasificado, con DIAT, informe y plan de medidas correctivas. */
 const accidenteListo = async () => {
     const id = await crear({ gravedad: 'leve' });
     assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' })).statusCode, 200);
     guardado(id).papeles = [papel('diat'), papel('informe_investigacion'), papel('plan_medidas')];
     return id;
 };
-
-// ─── Triaje ──────────────────────────────────────────────────────────────────
 
 test('triaje: guarda tipo, gravedad, quién clasificó y cuándo; el reporte pasa a investigación', async () => {
     const id = await crear({ tipo: 'incidente', gravedad: 'leve' });
@@ -136,7 +122,6 @@ test('triaje: guarda tipo, gravedad, quién clasificó y cuándo; el reporte pas
     assert.equal(g.triaje.clasificadoPor, prevencionista, 'quién clasifica sale de la sesión');
     assert.ok(!Number.isNaN(Date.parse(g.triaje.clasificadoEn)));
     assert.equal(datos(res).siguientePaso.paso, 'papeles');
-    // Lo que se devuelve no incluye los papeles.
     assert.ok(!res.body.includes('"papeles":'));
 });
 
@@ -232,7 +217,6 @@ test('triaje: reclasificar guarda la anterior; lo primero que queda es lo que de
     assert.equal(g.triaje.anteriores[1].danoMayor, true);
     assert.equal(g.triaje.anteriores[1].clasificadoPor, prevencionista);
     assert.equal(g.triaje.anteriores[1].anteriores, undefined, 'el historial no se anida');
-    // Solo se guardan las últimas 20.
     for (let i = 0; i < 25; i++) await triaje(id, { tipo: 'accidente', gravedad: i % 2 ? 'leve' : 'grave' });
     assert.equal(guardado(id).triaje.anteriores.length, 20);
 });
@@ -251,13 +235,9 @@ test('triaje: se puede reclasificar entre hallazgo e incidente; la clasificació
 
 test('triaje: exige incidentes.calificar_accidente (403), no se ve desde otra empresa (404) ni sin poder leer el caso (404)', async () => {
     const id = await crear();
-    // Gestiona pero no clasifica.
     assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' }, gest())).statusCode, 403);
-    // Otra empresa: el caso no existe para ella.
     assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' }, como(ajena, PREVENCION, B))).statusCode, 404);
-    // Puede clasificar pero no lee el caso (sin historial y no lo reportó): 404, no 403.
     assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' }, como(prevencionista, SOLO_CALIFICAR))).statusCode, 404);
-    // Un trabajador sin permisos.
     assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' }, como(trabajadora, TRABAJADOR))).statusCode, 404);
     assert.equal(guardado(id).triaje, undefined);
 });
@@ -281,12 +261,6 @@ test('el detalle trae el siguiente paso y el avance; el trabajador que reportó 
     assert.equal(d.papeles, undefined);
 });
 
-// ─── Medidas ─────────────────────────────────────────────────────────────────
-//
-// Las medidas correctivas ya no son datos del caso: se definen subiendo el "Plan de medidas
-// correctivas" como un papel más (ver tests/incidentes-papeles.test.js). Los casos que ya
-// tienen medidas guardadas las conservan, de solo lectura, y la obra sigue cambiando su estado.
-
 test('las rutas para crear y editar medidas ya no existen: 404, y no escriben nada', async () => {
     const id = await crear();
     const antes = JSON.stringify(guardado(id));
@@ -295,7 +269,6 @@ test('las rutas para crear y editar medidas ya no existen: 404, y no escriben na
         assert.equal((await pedir(quien, 'POST', `/incidents/${id}/medidas`, cuerpoMedida)).statusCode, 404, 'crear');
         assert.equal((await pedir(quien, 'PUT', `/incidents/${id}/medidas/1/datos`, { medida: 'Otra' })).statusCode, 404, 'editar');
     }
-    // También con una medida antigua que existiera.
     guardado(id).medidasCorrectivas = [{ numero: 1, medida: 'Antigua', estado: 'pendiente', responsableId: responsable }];
     const conAntigua = JSON.stringify(guardado(id));
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${id}/medidas/1/datos`, { medida: 'Otra' })).statusCode, 404);
@@ -326,8 +299,6 @@ test('medidas antiguas: la ruta de siempre para cambiar el estado sigue funciona
     assert.equal((await pedir(como(prevencionista, 'incidentes.historial'), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'completada' })).statusCode, 403);
     assert.equal((await pedir(como(ajena, GESTION, B), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'completada' })).statusCode, 404);
 });
-
-// ─── Cierre ──────────────────────────────────────────────────────────────────
 
 test('cierre: se rechaza con la lista de lo que falta, en frases legibles, y no se cierra nada', async () => {
     const id = await crear();
@@ -400,7 +371,6 @@ test('cierre: con todo completo se cierra; queda quién, cuándo y el comentario
     assert.equal(datos(res).siguientePaso.paso, 'cerrado');
     assert.ok(!res.body.includes('"papeles":'));
     assert.equal(datos(await pedir(gest(), 'GET', `/incidents/${id}`)).siguientePaso.paso, 'cerrado');
-    // Cerrar de nuevo no es posible.
     assert.equal((await cerrar(id)).statusCode, 409);
 });
 
@@ -425,11 +395,9 @@ test('cierre: un incidente de alto potencial exige el informe de investigación'
 test('cierre de un hallazgo: el comentario viaja en la misma petición, y queda en la gobernanza con quién verificó y cuándo', async () => {
     const id = await crearHallazgo(como(trabajadora, TRABAJADOR), { responsableId: responsable, plazoRespuestaISO: hoyMas(5) });
     guardado(id).evidencias = [`tenants/${A}/incidentes/${id}/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`];
-    // Sin clasificar no cierra.
     assert.equal((await cerrar(id)).statusCode, 409);
     await triaje(id, { tipo: 'condicion_subestandar' });
     assert.equal(datos(await pedir(gest(), 'GET', `/incidents/${id}`)).siguientePaso.paso, 'cerrar', 'el comentario de cierre no bloquea el paso');
-    // Sin comentario, 400.
     assert.equal((await cerrar(id, {})).statusCode, 400);
     assert.equal((await cerrar(id, { comentarioCierre: '   ' })).statusCode, 400);
     assert.equal((await cerrar(id, { comentarioCierre: 'x'.repeat(1001) })).statusCode, 400);
@@ -465,7 +433,6 @@ test('cierre y reapertura: solo con incidentes.calificar_accidente (403); 404 de
     assert.equal(guardado(id).estado, 'cerrado');
 });
 
-// Los papeles sí se pueden subir en un caso cerrado (ver tests/incidentes-revision.test.js).
 test('un caso cerrado no acepta triaje, fotos, investigaciones ni gobernanza', async () => {
     const id = await accidenteListo();
     assert.equal((await cerrar(id)).statusCode, 200);
@@ -484,10 +451,8 @@ test('un caso cerrado no acepta triaje, fotos, investigaciones ni gobernanza', a
     for (const [nombre, res] of Object.entries(respuestas)) assert.equal(res.statusCode, 409, `${nombre}: ${res.body}`);
     assert.equal(JSON.stringify(guardado(id)), antes, 'el caso no cambió');
 
-    // Sí se puede seguir verificando una medida antigua completada (la obra lo hace).
     const verificar = await pedir(gest(), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'verificada' });
     assert.equal(verificar.statusCode, 200, verificar.body);
-    // Pero no devolverla a pendiente.
     const volver = await pedir(gest(), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'pendiente' });
     assert.equal(volver.statusCode, 409);
 });
@@ -507,40 +472,32 @@ test('PUT /incidents/{id} no cierra el caso: el cierre tiene sus reglas', async 
     const res = await pedir(gest(), 'PUT', `/incidents/${id}`, { estado: 'cerrado' });
     assert.equal(res.statusCode, 400, res.body);
     assert.equal(guardado(id).estado, 'reportado');
-    // Otros cambios siguen igual.
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${id}`, { diasPerdidos: 3 })).statusCode, 200);
 });
 
 test('la gobernanza no cierra un hallazgo sin cumplir lo mismo que el cierre del caso', async () => {
     const id = await crearHallazgo(como(trabajadora, TRABAJADOR), { responsableId: responsable, plazoRespuestaISO: hoyMas(5) });
-    // Quien cierra tiene el permiso de cierre (incidentes.calificar_accidente): sin él, ni se mira lo que falta.
     const cerrarPorGobernanza = (extra = {}) => pedir(prev(), 'PUT', `/incidents/${id}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'Reparado', ...extra });
 
-    // Sin clasificar y sin foto: 409 con la lista.
     const r1 = await cerrarPorGobernanza();
     assert.equal(r1.statusCode, 409, r1.body);
     assert.deepEqual(cuerpo(r1).pendientes, ['Clasificar el reporte (tipo y gravedad).', 'Falta: Al menos una foto del hallazgo.']);
     assert.equal(guardado(id).gobernanza.estadoCierre, 'abierto');
 
-    // Con foto y clasificado, solo falta el comentario (ni en el guardado ni en la petición).
     guardado(id).evidencias = ['k'];
     await triaje(id, { tipo: 'condicion_subestandar' });
     const r3 = await pedir(prev(), 'PUT', `/incidents/${id}/gobernanza`, { estadoCierre: 'cerrado' });
     assert.equal(r3.statusCode, 409);
     assert.deepEqual(cuerpo(r3).pendientes, ['Falta: Comentario de cierre.']);
 
-    // Con todo, cierra y registra a quien verifica.
     const ok = await cerrarPorGobernanza();
     assert.equal(ok.statusCode, 200, ok.body);
     assert.equal(guardado(id).gobernanza.estadoCierre, 'cerrado');
     assert.equal(guardado(id).gobernanza.verificadoPor, prevencionista);
     assert.equal(guardado(id).cierre.cerradoPor, prevencionista, 'el cierre por gobernanza también deja `cierre`');
-    // Cambiar el estado sin cerrar sigue sin exigir nada.
     const otro = await crearHallazgo();
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${otro}/gobernanza`, { estadoCierre: 'en_proceso' })).statusCode, 200);
 });
-
-// ─── Reapertura ──────────────────────────────────────────────────────────────
 
 test('reabrir: exige motivo, deja el cierre anterior registrado y el caso vuelve a admitir cambios', async () => {
     const id = await accidenteListo();
@@ -582,8 +539,6 @@ test('reabrir un hallazgo: la gobernanza vuelve a en_proceso y se limpia la veri
     assert.equal(guardado(id).reaperturas[0].cierreAnterior.cerradoPor, prevencionista);
 });
 
-// ─── Arreglo de la fase 1: `create` no guarda las evidencias del cliente ──────
-
 test('create ignora las evidencias que manda el cliente (también en el reporte flash)', async () => {
     const ajenas = [`tenants/${B}/incidentes/otro/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`, '../../etc/passwd'];
     const hallazgo = await crearHallazgo(como(trabajadora, TRABAJADOR), { evidencias: ajenas });
@@ -598,7 +553,6 @@ test('create ignora las evidencias que manda el cliente (también en el reporte 
     assert.ok(!flash.body.includes('passwd'));
     assert.ok(!JSON.stringify(doble.items('INCIDENTS_TABLE')).includes('passwd'), 'tampoco en la parte sensible');
 
-    // Las fotos siguen entrando por la ruta que las valida.
     const clave = `tenants/${A}/incidentes/${hallazgo}/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`;
     const adj = await pedir(como(trabajadora, TRABAJADOR), 'POST', `/incidents/${hallazgo}/evidencias`, { evidencias: [clave] });
     assert.equal(adj.statusCode, 200, adj.body);

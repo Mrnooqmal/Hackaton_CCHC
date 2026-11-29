@@ -199,10 +199,6 @@
   text-align: center;
 }
 
-/* Detalle de un reporte (pages/IncidentDetalle.tsx). Mismo lenguaje que el
-   detalle en modal de Incidents.tsx —etiquetas pequeñas en gris, texto a 1.75,
-   fotos en grilla— pero en una página propia, adonde llega quien reporta. */
-
 .inc-ficha {
   display: flex;
   flex-direction: column;
@@ -320,9 +316,6 @@
   display: block;
 }
 
-/* Papeles del caso (components/PapelesDelCaso.tsx): lista de lo que el caso exige,
-   archivos subidos y formulario de subida. Reusa las tarjetas y etiquetas de la ficha. */
-
 .inc-papeles-titulo {
   margin: 0 0 var(--space-1);
   font-size: var(--text-base);
@@ -407,7 +400,6 @@
   gap: var(--space-3);
 }
 
-/* Archivo elegido para subir como papel: nombre, tamaño y botón para quitarlo. */
 .inc-archivo-elegido {
   display: flex;
   align-items: center;
@@ -429,7 +421,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Formulario de respaldos plegado (hallazgos): el resumen hace de botón de apertura. */
 .inc-papeles-opcional {
   padding-top: var(--space-4);
   border-top: 1px solid var(--surface-border);
@@ -456,9 +447,6 @@
   .inc-ficha-datos { gap: var(--space-4); }
 }
 
-/* Clasificación y cierre del caso (components/ClasificacionDelCaso.tsx y
-   CierreDelCaso.tsx). Reusan la lista y el formulario de los papeles. */
-
 .inc-medidas-acciones {
   display: flex;
   flex-wrap: wrap;
@@ -475,14 +463,11 @@
   padding-top: 0;
 }
 
-/* Lo que le toca a quien está viendo el caso, bajo el "Qué sigue" en palabras de terreno. */
 .inc-ficha-sigue .inc-ficha-sigue-turno {
   margin-top: var(--space-2);
   font-weight: 600;
 }
 
-/* Fotos de un caso: zona de carga y miniaturas, compartidas por el formulario de reporte
-   y el detalle del caso (components/FotosEvidencia.tsx). */
 .inc-file-input {
   position: absolute;
   width: 1px;

@@ -649,8 +649,6 @@ export default function Inbox() {
             case 'document': return linkedEntity.id
                 ? `/my-signatures?doc=${encodeURIComponent(linkedEntity.id)}`
                 : '/my-signatures';
-            // Al reporte puntual (IncidentDetalle): el aviso a prevención ya no
-            // trae el relato, así que el detalle es donde se lee.
             case 'incident': return linkedEntity.id ? `/incidents/${linkedEntity.id}` : '/incidents';
             case 'signature-request': return '/my-signatures';
             default: return null;

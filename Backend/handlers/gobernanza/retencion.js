@@ -106,8 +106,6 @@ async function extenderBloqueos({ bucket, tenantId, conservarHasta, aSuprimir = 
         token = r.IsTruncated ? r.NextContinuationToken : undefined;
     } while (token);
 
-    // Los papeles de incidentes del formato anterior no cuelgan de `tenants/{empresa}/`: no
-    // salen del listado. Se toman del plan (que los reunió desde los incidentes de la empresa).
     for (const key of Object.keys(conservarHasta)) {
         if (esClaveAnteriorDeIncidente(key) && !candidatos.includes(key)) candidatos.push(key);
     }
@@ -116,7 +114,6 @@ async function extenderBloqueos({ bucket, tenantId, conservarHasta, aSuprimir = 
     for (const key of candidatos) {
         const ret = await s3Client.send(new GetObjectRetentionCommand({ Bucket: bucket, Key: key })).catch((err) => {
             if (err.name === 'NoSuchObjectLockConfiguration') return { Retention: null };
-            // Una clave del formato anterior que ya no está en el bucket no detiene a las demás.
             if (esClaveAnteriorDeIncidente(key) && (err.name === 'NoSuchKey' || err.name === 'NotFound')) return null;
             throw err;
         });

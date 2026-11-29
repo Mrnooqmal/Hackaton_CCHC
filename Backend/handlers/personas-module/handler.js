@@ -2246,9 +2246,6 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             }
         }
 
-        // POST /personas/{id}/verificar-pin — Comprobar el PIN actual antes de
-        // elegir uno nuevo. Solo la propia persona; cuenta para el límite de
-        // intentos (ver `PersonaService.verificarPinActual`).
         if (method === 'POST' && personaId && action === 'verificar-pin') {
             if (!sesion) return sesionRes.respuesta;
             const body = JSON.parse(event.body || '{}');

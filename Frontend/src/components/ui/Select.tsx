@@ -85,8 +85,6 @@ export default function Select({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, visible.length]);
 
-    // El panel puede ser más ancho que el disparador (ver `minWidth` abajo): si así
-    // se saldría de la pantalla, se corre a la izquierda lo justo. Se mide ya montado.
     useLayoutEffect(() => {
         const el = panelRef.current;
         if (!el || !rect) return;
@@ -178,8 +176,6 @@ export default function Select({
                 position: 'fixed',
                 top: rect.top,
                 left: rect.left,
-                // Al menos tan ancho como el disparador, y más si las opciones lo piden
-                // (un filtro angosto no debe cortar "Instalaciones sanitarias").
                 minWidth: rect.width,
                 width: 'max-content',
                 maxWidth: Math.max(rect.width, Math.min(360, window.innerWidth - 16)),

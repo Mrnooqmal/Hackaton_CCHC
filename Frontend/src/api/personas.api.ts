@@ -198,8 +198,6 @@ export const personasApi = {
             body: JSON.stringify({ pin, pinActual }),
         }),
 
-    // Comprueba el PIN actual (solo el propio) antes de elegir uno nuevo.
-    // Cuenta para el límite de intentos igual que set-pin.
     verificarPin: (tenantId: string, id: string, pinActual: string) =>
         apiRequest<{ valido: boolean }>(`/personas/${id}/verificar-pin?tenantId=${tenantId}`, {
             method: 'POST',

@@ -18,7 +18,6 @@ import { paginaDeArchivo, pendienteNormativa, redireccionPublicada, resolverEnla
 import { destinoDe } from '../src/manual/redirecciones.ts';
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
-// Los ids que Vite le entrega al plugin siempre llevan "/", también en Windows.
 const BASE = join(RAIZ, 'src', 'manual', 'content').split(sep).join('/');
 const archivos = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? archivos(join(d, e.name)) : [join(d, e.name)]));
 const PAGINAS = archivos(BASE).filter((f) => f.endsWith('.md')).map((f) => ({

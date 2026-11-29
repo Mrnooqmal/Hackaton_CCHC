@@ -1,15 +1,3 @@
-// Al reportar un hallazgo o un incidente, prevención de riesgos recibe el aviso.
-//
-// `sendIncidentNotification` y el mensaje SNS de `create` leían
-// `incident.trabajador.nombre`, pero el incidente guardado solo tiene
-// `trabajadorNombre` (el resto vive en la traza): lanzaba TypeError, el `catch`
-// se lo tragaba y ningún prevencionista recibía nada, mientras el formulario
-// decía "Se notifica al equipo de prevención de la obra".
-//
-// El aviso nuevo lleva lo justo para abrir el caso —tipo, obra, fecha, gravedad
-// si es incidente y el enlace— y nunca el nombre ni el RUT del afectado ni el
-// relato: la bandeja y SNS no están detrás del permiso de historial.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -34,7 +22,6 @@ let doble; let emitir; let consola; let snsSend; let publicados; let errores;
 let A; let B; let obraA; let trabajadora; let prevA; let prevInactiva; let prevB; let supervisora;
 
 const activar = (personaId) => {
-    // Quien terminó su enrolamiento queda `activo`; `crear` la deja `pendiente`.
     const p = doble.items('PERSONAS_TABLE').find((x) => x.personaId === personaId);
     p.estado = 'activo';
 };
@@ -122,7 +109,6 @@ test('el aviso de un incidente no lleva el nombre ni el RUT del afectado ni el r
     assert.match(aviso.content, /grave/i);
     assert.equal(aviso.priority, 'high');
 
-    // SNS: lo mismo, con identificadores y sin datos personales.
     assert.equal(publicados.length, 1);
     const sns = JSON.stringify(publicados[0]);
     for (const prohibido of ['Juan', 'Pérez', '13.333.333', '13333333', 'Baranda', 'Jornal']) {
@@ -139,9 +125,6 @@ test('destinatariosDelAviso: solo los activos de la empresa pedida, nunca de otr
     assert.deepEqual((await repo.destinatariosDelAviso(B)).map((p) => p.personaId), [prevB]);
 });
 
-// ─── Destinatarios por PERMISO (incidentes.calificar_accidente), no por rol ──
-
-/** RUT válido a partir del número, para crear personas sin repetir. */
 const rutCon = (n) => {
     let suma = 0; let mult = 2;
     for (const d of String(n).split('').reverse()) { suma += Number(d) * mult; mult = mult === 7 ? 2 : mult + 1; }
@@ -164,7 +147,6 @@ test('roles por defecto: reciben el aviso prevencionista, jefe de obra y admin; 
     assert.deepEqual(ids, [prevA, jefe, admin].sort());
     assert.ok(!ids.includes(supervisora) && !ids.includes(trabajadorActivo));
 
-    // Y de punta a punta: un reporte de la trabajadora les llega a los tres.
     const res = await pedir(trabajadora, 'actividades.ver', 'POST', '/incidents', {
         clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: RELATO, obraId: obraA,
     });
@@ -191,17 +173,12 @@ const quitarPermisoAlPrevencionista = (tenantId) => new TenantService().updateCo
 ] });
 
 test('una empresa que le quitó el permiso a su rol "prevencionista": ese prevencionista SÍ recibe el aviso', async () => {
-    // Decisión del usuario del 22 de noviembre de 2026: el prevencionista es el
-    // responsable de prevención y siempre recibe el aviso, aunque la empresa le
-    // quite el permiso a su rol. Antes esta prueba afirmaba lo contrario.
     await quitarPermisoAlPrevencionista(A);
     assert.deepEqual(await destinatarios(A), [prevA]);
-    // La otra empresa no se toca: su prevencionista lo recibe como siempre.
     assert.deepEqual(await destinatarios(B), [prevB]);
 });
 
 test('el prevencionista sin el permiso recibe un solo aviso; y con el permiso, también uno solo', async () => {
-    // Sin el permiso: le llega por ser prevencionista, una vez.
     await quitarPermisoAlPrevencionista(A);
     const reportar = () => pedir(trabajadora, 'actividades.ver', 'POST', '/incidents', {
         clasificacion: 'hallazgo', tipo: 'condicion_subestandar', descripcion: RELATO, obraId: obraA,
@@ -210,8 +187,6 @@ test('el prevencionista sin el permiso recibe un solo aviso; y con el permiso, t
     assert.equal(bandejaDe(prevA).length, 1);
     assert.equal((await destinatarios(A)).filter((id) => id === prevA).length, 1);
 
-    // Con el permiso (roles por defecto): cumple las dos condiciones y sigue
-    // siendo un aviso por reporte, no dos.
     await new TenantService().updateConfig(A, { roles: [
         { id: 'prevencionista', tipo: 'prevencionista', nombre: 'Prevencionista', permisos: DEFAULT_ROLE_PRESETS.prevencionista },
     ] });
@@ -222,7 +197,6 @@ test('el prevencionista sin el permiso recibe un solo aviso; y con el permiso, t
 
 test('el rol prevencionista escrito "Prevencionista" o con espacios también cuenta', async () => {
     await quitarPermisoAlPrevencionista(A);
-    // Se escribe a mano en la tabla: así quedan los datos antiguos o importados.
     const conMayuscula = await crearActiva(A, 'prevencionista', 'Paula');
     doble.items('PERSONAS_TABLE').find((x) => x.personaId === conMayuscula).rol = '  Prevencionista ';
     assert.ok((await destinatarios(A)).includes(conMayuscula));
@@ -270,7 +244,6 @@ test('si la definición de roles no se puede leer, se avisa con los roles por de
     } finally {
         DynamoDBDocumentClient.prototype.send = original;
     }
-    // Con los presets, el prevencionista vuelve a tener el permiso.
     assert.deepEqual(ids, [prevA]);
     assert.ok(errores.some((e) => e.includes('FALLO_DEPENDENCIA') && e.includes('incidente.aviso.roles')), errores.join(' | '));
 });

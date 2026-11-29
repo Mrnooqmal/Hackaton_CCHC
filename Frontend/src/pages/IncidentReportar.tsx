@@ -32,12 +32,8 @@ const INITIAL_FORM: CreateIncidentData = {
     medidasInmediatas: '',
 };
 
-// El backend acepta hasta `MAX_EVIDENCIAS_POR_ENVIO` archivos por envío (POST /incidents/{id}/evidencias):
-// más que eso fallaría entero al adjuntar, así que se corta al elegir.
 const MAX_FOTOS = MAX_EVIDENCIAS_POR_ENVIO;
 
-// Lo que trae `GET /personas` para el buscador: además de `Worker`, el
-// identificador anterior y campos que solo algunas fichas tienen.
 type PersonaListada = Worker & { workerId?: string; genero?: string; puesto?: string };
 
 // Antes era el mismo modal de Incidents.tsx, que cambiaba de campos según
@@ -258,7 +254,6 @@ export default function IncidentReportar() {
     }, []);
 
     const handleFileSelect = (elegidas: File[], descartados: number) => {
-        // Solo fotos: el servidor no firma la subida de otro tipo de archivo.
         if (descartados > 0) setFormError('Solo se aceptan fotos (JPG, PNG, WebP o HEIC) de hasta 15 MB.');
         setUploadedFiles((prev) => {
             if (prev.length + elegidas.length > MAX_FOTOS) setFormError(`Puedes adjuntar hasta ${MAX_FOTOS} fotos por reporte.`);
@@ -302,10 +297,6 @@ export default function IncidentReportar() {
             const response = await incidentsApi.create(payload);
             if (response.success && response.data) {
                 const incidentId = response.data.incidentId;
-                // El reporte ya existe aunque las fotos fallen: no se vuelve a
-                // enviar (quedaría duplicado), se avisa cuántas no quedaron.
-                // La subida y el conteo de lo que falló son los mismos del detalle del caso
-                // (`utils/subirFotos`).
                 let fotosSinAdjuntar = 0;
                 if (uploadedFiles.length > 0) {
                     fotosSinAdjuntar = (await subirYAdjuntarFotos(incidentId, uploadedFiles)).sinAdjuntar;
@@ -316,7 +307,6 @@ export default function IncidentReportar() {
                 } else {
                     toast.success(`${tipoTexto} reportado correctamente`);
                 }
-                // Al detalle, para que quien reporta vea su caso y qué sigue.
                 navigate(`/incidents/${incidentId}`, { state: { recienReportado: true, fotosSinAdjuntar } });
             } else {
                 setFormError(response.error || 'Error al reportar.');

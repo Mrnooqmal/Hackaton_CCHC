@@ -23,7 +23,7 @@ const { huellaClave } = require('../lib/gobernanza/auditoriaSalud');
 const incidentes = require('../handlers/incidents-module/handler');
 
 let doble; let emitir; let consola; let enviarS3;
-let objetos; // clave → lo que respondería HeadObject
+let objetos;
 let A; let B; let gestora; let soloHistorial; let trabajadora; let companero; let ajena;
 
 beforeEach(async () => {
@@ -33,8 +33,6 @@ beforeEach(async () => {
     consola = { log: console.log, error: console.error, warn: console.warn };
     console.log = () => {}; console.error = () => {}; console.warn = () => {};
 
-    // S3: solo HeadObject, con lo que la prueba haya "subido". Lo demás sigue al
-    // cliente real, que `tests/sin-aws.js` bloquea.
     objetos = new Map();
     enviarS3 = s3Client.send;
     s3Client.send = async function simulado(cmd) {
@@ -77,7 +75,6 @@ const pedir = (quien, metodo, ruta, body) => incidentes.incidentsHandler({
 const como = (personaId, permisos, tenantId = A) => ({ personaId, permisos, tenantId });
 const datos = (res) => JSON.parse(res.body).data;
 
-/** Un accidente grave, creado por quien gestiona. Devuelve su id. */
 const accidente = async (extra = {}) => {
     const res = await pedir(como(gestora, GESTION), 'POST', '/incidents', {
         tipo: 'accidente', gravedad: 'grave', descripcion: 'Caída desde el andamio', obraId: 'o-1',
@@ -88,20 +85,16 @@ const accidente = async (extra = {}) => {
 };
 const guardado = (id) => doble.items('INCIDENTS_TABLE').find((i) => i.incidentId === id);
 
-/** Paso 1: pide la URL de subida. */
 const pedirSubida = (quien, id, extra = {}) => pedir(quien, 'POST', `/incidents/${id}/documents`, {
     tipo: 'diat', fileType: 'application/pdf', checksumSha256: HUELLA, tamano: 2048, ...extra,
 });
-/** Deja el archivo "subido" en S3, como lo vería HeadObject. */
 const subirAS3 = (s3Key, extra = {}) => objetos.set(s3Key, {
     ContentType: 'application/pdf', ContentLength: 2048, ChecksumSHA256: HUELLA, VersionId: 'v1', ...extra,
 });
-/** Paso 2: confirma. */
 const confirmar = (quien, id, s3Key, extra = {}) => pedir(quien, 'POST', `/incidents/${id}/documents/confirmar`, {
     s3Key, fileName: 'DIAT.pdf', ...extra,
 });
 
-/** Los dos pasos completos; devuelve la respuesta de la confirmación y la clave. */
 const subirPapel = async (quien, id, { tipo = 'diat', fileType = 'application/pdf', fileName = 'DIAT.pdf', fecha, head } = {}) => {
     const paso1 = await pedirSubida(quien, id, { tipo, fileType });
     assert.equal(paso1.statusCode, 200, paso1.body);

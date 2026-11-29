@@ -9,24 +9,9 @@ import { MiniaturasFotos, ZonaCargaFotos } from './FotosEvidencia';
 
 interface Props {
     incidente: Incident;
-    /** Se llama después de adjuntar: lo que sigue en el caso (la foto es un papel de los hallazgos) puede haber cambiado. */
     onCambio?: () => void;
 }
 
-/**
- * Agregar fotos a un caso ya creado.
- *
- * La foto es opcional al reportar, pero un hallazgo no se puede cerrar sin al menos una:
- * sin esta pantalla, ese caso quedaba
- * sin salida. Usa las mismas rutas del formulario de reporte (`POST /incidents/upload-evidence`
- * y `POST /incidents/{id}/evidencias`), con sus reglas: lo puede hacer quien reportó el caso
- * o quien gestiona incidentes, y el servidor lo rechaza en un caso cerrado (el padre ni
- * monta esta sección en ese caso).
- *
- * La zona de carga y las miniaturas son las mismas del formulario de reporte
- * (`FotosEvidencia`), para que las dos pantallas no vuelvan a diferir. La cámara es solo
- * del formulario.
- */
 export default function AgregarFotosAlCaso({ incidente, onCambio }: Props) {
     const { toast } = useToast();
     const [elegidas, setElegidas] = useState<File[]>([]);
@@ -41,7 +26,6 @@ export default function AgregarFotosAlCaso({ incidente, onCambio }: Props) {
         return <p className="inc-ficha-texto inc-ficha-vacio">El caso ya tiene el máximo de {MAX_EVIDENCIAS_TOTAL} fotos.</p>;
     }
 
-    // Suma a lo ya elegido (se puede seguir agregando) hasta el tope por envío.
     const elegir = (fotos: File[], descartados: number) => {
         let aviso = '';
         if (descartados > 0) aviso = 'Solo se aceptan fotos (JPG, PNG, WebP o HEIC) de hasta 15 MB.';

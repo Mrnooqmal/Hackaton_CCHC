@@ -1,15 +1,3 @@
-// Correcciones de la revisión independiente del rediseño de incidentes.
-//
-// Cada prueba fija un hallazgo de la revisión:
-//   - un hallazgo creado sin foto se puede cerrar después de agregarle una foto;
-//   - cerrar un hallazgo por la gobernanza exige el permiso de cierre y escribe `cierre`;
-//   - `PUT /incidents/{id}` ya no cambia el tipo ni la clasificación;
-//   - `create` no acepta medidas correctivas ni gobernanza del cliente;
-//   - cambiar el estado de una medida antigua y la gobernanza escriben con bloqueo optimista;
-//   - `casos-resumen` lee todas las páginas de la consulta;
-//   - papeles en un caso cerrado, y papeles guardados con el contrato anterior;
-//   - reabrir un hallazgo limpia el comentario de cierre.
-
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
 process.env.CAMPO_CIFRADO_LOCAL_KEY = require('crypto').randomBytes(32).toString('base64');
 process.env.CREDENCIAL_PEPPER = 'pimienta-de-prueba';
@@ -117,13 +105,11 @@ const crearHallazgo = async (quien = dePersona(), extra = {}) => {
 };
 const triaje = (id, body, quien = prev()) => pedir(quien, 'PUT', `/incidents/${id}/triaje`, body);
 const cerrar = (id, body = { comentarioCierre: 'Se corrigió y se verificó en terreno' }, quien = prev()) => pedir(quien, 'PUT', `/incidents/${id}/cerrar`, body);
-/** Las medidas ya no se crean: un caso antiguo las trae guardadas. */
 const conMedidaAntigua = (id) => {
     guardado(id).medidasCorrectivas = [{ numero: 1, medida: 'Instalar baranda perimetral', responsableId: responsable, fechaMaxEjecucion: hoyMas(10), estado: 'pendiente' }];
     return id;
 };
 
-/** Simula otra escritura sobre el incidente entre la lectura del handler y su escritura. */
 const conCarrera = async (id, fn) => {
     const original = DynamoDBDocumentClient.prototype.send;
     DynamoDBDocumentClient.prototype.send = async function enviar(cmd) {
@@ -136,13 +122,10 @@ const conCarrera = async (id, fn) => {
     try { return await fn(); } finally { DynamoDBDocumentClient.prototype.send = original; }
 };
 
-// ─── Hallazgo 1: un hallazgo sin foto se cierra después de agregarle una ──────
-
 test('un hallazgo creado sin foto: no cierra, y cierra después de agregarle una foto desde el detalle', async () => {
     const id = await crearHallazgo();
     assert.deepEqual(guardado(id).evidencias, [], 'sin foto al reportar');
 
-    // El prevencionista lo clasifica y deja responsable y plazo.
     const t = await triaje(id, { tipo: 'condicion_subestandar', responsableId: responsable, plazoRespuestaISO: hoyMas(5) });
     assert.equal(t.statusCode, 200, t.body);
 
@@ -150,7 +133,6 @@ test('un hallazgo creado sin foto: no cierra, y cierra después de agregarle una
     assert.equal(sinFoto.statusCode, 409, sinFoto.body);
     assert.deepEqual(cuerpo(sinFoto).pendientes, ['Falta: Al menos una foto del hallazgo.']);
 
-    // Quien reportó sube la foto con las rutas de siempre: pide la URL y adjunta la clave.
     const subida = await pedir(dePersona(), 'POST', '/incidents/upload-evidence', { incidentId: id, fileName: 'IMG_1.jpg', fileType: 'image/jpeg', checksumSha256: HUELLA });
     assert.equal(subida.statusCode, 200, subida.body);
     objetos.set(datos(subida).s3Key, { ContentType: 'image/jpeg', ContentLength: 2048 });
@@ -173,9 +155,6 @@ test('quien gestiona incidentes (incidentes.reportar) también puede subir la fo
     assert.equal(guardado(id).evidencias.length, 1);
 });
 
-// ─── Hallazgo 2: cerrar por gobernanza ───────────────────────────────────────
-
-/** Un hallazgo listo para cerrar: clasificado, con foto, responsable y plazo. */
 const hallazgoListo = async () => {
     const id = await crearHallazgo(dePersona(), { responsableId: responsable, plazoRespuestaISO: hoyMas(5) });
     guardado(id).evidencias = [`tenants/${A}/incidentes/${id}/${UUID}.jpg`];
@@ -189,7 +168,6 @@ test('cerrar un hallazgo por la gobernanza sin incidentes.calificar_accidente re
     const res = await pedir(gest(), 'PUT', `/incidents/${id}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'Reparado' });
     assert.equal(res.statusCode, 403, res.body);
     assert.equal(JSON.stringify(guardado(id)), antes);
-    // Ni siquiera con el caso incompleto: el permiso se mira primero.
     const otro = await crearHallazgo();
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${otro}/gobernanza`, { estadoCierre: 'cerrado', comentarioCierre: 'x' })).statusCode, 403);
 });
@@ -205,7 +183,6 @@ test('cerrar por la gobernanza con el permiso escribe `cierre` igual que el cier
     assert.deepEqual(Object.keys(g.cierre).sort(), ['cerradoEn', 'cerradoPor', 'comentario']);
     assert.equal(g.cierre.cerradoPor, prevencionista);
     assert.equal(g.cierre.comentario, 'Reparado y verificado');
-    // La respuesta mantiene su forma: `incident` y `gobernanza`.
     assert.equal(datos(res).gobernanza.estadoCierre, 'cerrado');
     assert.equal(datos(res).incident.incidentId, id);
 
@@ -237,8 +214,6 @@ test('reabrir un hallazgo limpia el comentario de cierre: el papel "Comentario d
     assert.deepEqual(avanceDelCaso(g), { cumplidos: 2, total: 3, porcentaje: 67 });
 });
 
-// ─── Hallazgo 3: PUT /incidents/{id} no cambia el tipo ni la clasificación ────
-
 test('PUT /incidents/{id} rechaza tipo y clasificacion con 400 y manda a la clasificación; no cambia nada', async () => {
     const id = await crearAccidente();
     const antes = JSON.stringify(guardado(id));
@@ -248,9 +223,7 @@ test('PUT /incidents/{id} rechaza tipo y clasificacion con 400 y manda a la clas
         assert.match(cuerpo(res).error, /triaje/);
     }
     assert.equal(JSON.stringify(guardado(id)), antes);
-    // El accidente grave sigue exigiendo sus papeles.
     assert.deepEqual(papelesRequeridos(guardado(id)).map((p) => p.clave), ['diat', 'informe_investigacion', 'plan_medidas', 'constancia_aviso_autoridad']);
-    // Lo demás se edita como siempre.
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${id}`, { diasPerdidos: 4 })).statusCode, 200);
     assert.equal(guardado(id).diasPerdidos, 4);
 });
@@ -261,8 +234,6 @@ test('calificar-accidente sigue funcionando por su ruta', async () => {
     assert.equal(res.statusCode, 200, res.body);
     assert.equal(guardado(id).tipo, 'accidente');
 });
-
-// ─── Hallazgo 5: create no acepta medidas ni gobernanza del cliente ──────────
 
 test('create no guarda medidasCorrectivas ni acepta la gobernanza del cliente, en incidentes ni en hallazgos', async () => {
     const falsa = { responsableId: 'p-falso', responsableNombre: 'Nombre falso', plazoRespuestaISO: 'nunca', estadoCierre: 'cerrado', comentarioCierre: 'ya está', verificadoPor: 'p-falso' };
@@ -288,8 +259,6 @@ test('create no guarda medidasCorrectivas ni acepta la gobernanza del cliente, e
     assert.equal(guardado(datos(flash).incidentId).gobernanza, null);
 });
 
-// ─── Hallazgo 10: la misma validación de responsable y plazo en las tres rutas ─
-
 test('responsable y plazo de un hallazgo se validan igual al crear, al clasificar y por la gobernanza', async () => {
     const existente = await crearHallazgo();
     const rutas = {
@@ -308,17 +277,12 @@ test('responsable y plazo de un hallazgo se validan igual al crear, al clasifica
         const ok = await ruta({ responsableId: responsable, responsableNombre: 'Nombre inventado', plazoRespuestaISO: hoyMas(7) });
         assert.ok([200, 201].includes(ok.statusCode), `${nombre}: ${ok.body}`);
     }
-    // El nombre sale de la ficha, nunca del cliente: en las tres.
     for (const it of doble.items('INCIDENTS_TABLE').filter((i) => i.clasificacion === 'hallazgo' && i.gobernanza?.responsableId)) {
         assert.equal(it.gobernanza.responsableNombre, 'Ana Rojas');
         assert.equal(it.gobernanza.plazoRespuestaISO, hoyMas(7));
     }
-    // Nada se guardó con los rechazados.
     assert.equal(doble.items('INCIDENTS_TABLE').filter((i) => i.clasificacion === 'hallazgo' && !String(i.incidentId).endsWith('#traza')).length, 2);
 });
-
-// ─── Hallazgo 7: bloqueo optimista en el estado de una medida y en la gobernanza ─
-// (las medidas ya no se crean; el cambio de estado sigue sirviendo a las que un caso antiguo guarda)
 
 test('cambiar el estado de una medida antigua mantiene su respuesta ({ incident, medidas }) y 404 si no existe', async () => {
     const id = conMedidaAntigua(await crearAccidente());
@@ -337,7 +301,6 @@ test('cambiar el estado de una medida antigua con una escritura concurrente resp
     const res = await conCarrera(id, () => pedir(gest(), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'completada' }));
     assert.equal(res.statusCode, 409, res.body);
     assert.equal(guardado(id).medidasCorrectivas[0].estado, 'pendiente', 'no se escribió el estado');
-    // Sin carrera, el mismo cambio entra.
     guardado(id).updatedAt = new Date().toISOString();
     assert.equal((await pedir(gest(), 'PUT', `/incidents/${id}/medidas/1`, { estado: 'completada' })).statusCode, 200);
 });
@@ -355,9 +318,6 @@ test('la gobernanza con una escritura concurrente responde 409, sea para editar 
     assert.equal(guardado(id).cierre, undefined);
 });
 
-// ─── Hallazgo 8: el resumen de casos lee todas las páginas ───────────────────
-
-/** Hace que la consulta por empresa devuelva de a `tamano` elementos, con `LastEvaluatedKey`. */
 const conPaginas = async (tamano, fn) => {
     const original = DynamoDBDocumentClient.prototype.send;
     const consultas = [];
@@ -391,15 +351,12 @@ test('el listado, las estadísticas y las medidas de la obra también leen todas
     await conPaginas(2, async () => {
         const lista = await pedir(gest(), 'GET', '/incidents');
         assert.equal(datos(lista).length, 5);
-        // Las medidas antiguas de las cinco páginas llegan a la fase ACTUAR de la obra.
         const { IncidentsRepository } = require('../handlers/incidents-module/incidents.repository');
         assert.equal((await new IncidentsRepository().getMedidasByObra(A, obraA)).resumen.total, 5);
         const stats = await pedir(gest(), 'GET', '/incidents/stats', undefined, { mes: '2026-11' });
         assert.equal(datos(stats).numeroAccidentes, 5);
     });
 });
-
-// ─── Hallazgo 9: lecturas de más ─────────────────────────────────────────────
 
 test('las rutas de gestión no leen ni descifran la traza solo para comprobar pertenencia y estado; la ficha la lee una vez', async () => {
     const id = await crearAccidente();
@@ -410,11 +367,9 @@ test('las rutas de gestión no leen ni descifran la traza solo para comprobar pe
         return original.call(this, cmd);
     };
     try {
-        // Una ruta de gestión: ninguna lectura de la traza.
         assert.equal((await triaje(id, { tipo: 'accidente', gravedad: 'leve' })).statusCode, 200);
         assert.deepEqual(lecturas.filter((k) => k.endsWith('#traza')), []);
         assert.equal(lecturas.filter((k) => k === id).length, 1, 'el incidente se lee una vez');
-        // El detalle: el incidente una vez y su traza una vez.
         lecturas.length = 0;
         const det = await pedir(gest(), 'GET', `/incidents/${id}`);
         assert.equal(det.statusCode, 200, det.body);
@@ -425,8 +380,6 @@ test('las rutas de gestión no leen ni descifran la traza solo para comprobar pe
     }
 });
 
-// ─── Hallazgo 14: papeles en un caso cerrado ─────────────────────────────────
-
 const subirPapel = async (quien, id, { tipo = 'informe_investigacion', fileType = 'application/pdf', fileName = 'informe.pdf' } = {}) => {
     const paso1 = await pedir(quien, 'POST', `/incidents/${id}/documents`, { tipo, fileType, checksumSha256: HUELLA, tamano: 2048 });
     if (paso1.statusCode !== 200) return { paso1 };
@@ -436,7 +389,6 @@ const subirPapel = async (quien, id, { tipo = 'informe_investigacion', fileType 
     return { paso1, paso2, s3Key };
 };
 
-/** Un accidente antiguo ya cerrado, sin informe. */
 const accidenteCerrado = async () => {
     const id = await crearAccidente({ gravedad: 'leve' });
     const g = guardado(id);
@@ -469,8 +421,6 @@ test('en un caso cerrado, subir papeles sigue pidiendo incidentes.reportar (403)
     assert.equal(guardado(id).papeles.length, 0);
 });
 
-// ─── Hallazgo 15: papeles guardados con el contrato anterior ─────────────────
-
 test('la DIAT guardada como documentos.diat cuenta, se ve en la lista de papeles con descarga firmada y no sale por otras respuestas', async () => {
     const id = await crearAccidente({ gravedad: 'leve' });
     const claveAnterior = `tenants/${A}/incidentes/${id}/diat-${UUID}.pdf`;
@@ -493,7 +443,6 @@ test('la DIAT guardada como documentos.diat cuenta, se ve en la lista de papeles
     assert.equal(archivos[0].huella, undefined);
     assert.ok(!lista.body.includes('"documentos"'));
 
-    // Ninguna otra respuesta la entrega.
     const detalle = await pedir(gest(), 'GET', `/incidents/${id}`);
     assert.ok(!detalle.body.includes('DIAT-Juan-Perez') && !detalle.body.includes(claveAnterior) && !detalle.body.includes('"documentos"'));
     const resumen = await pedir(gest(), 'GET', '/incidents/casos-resumen', undefined, { obraId: obraA });
@@ -520,8 +469,6 @@ test('un papel anterior no se duplica con el nuevo del mismo tipo: cada archivo 
     const { archivos } = datos(await pedir(gest(), 'GET', `/incidents/${id}/documents`));
     assert.deepEqual(archivos.map((a) => a.nombreArchivo).sort(), ['nueva.pdf', 'vieja.pdf']);
 });
-
-// ─── Hallazgo 6 (pantalla): el selector ofrece solo a quien el servidor acepta ─
 
 const personasHandler = require('../handlers/personas-module/handler').personasHandler;
 const listarPersonas = (quien, query) => personasHandler({

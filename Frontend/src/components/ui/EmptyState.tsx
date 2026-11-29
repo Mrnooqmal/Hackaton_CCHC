@@ -16,13 +16,11 @@ export interface EmptyStateProps {
         onClick: () => void;
         icon?: ReactNode;
     };
-    /** Segunda accion, junto a la principal (por ejemplo, otra forma de empezar) */
     secondaryAction?: {
         label: string;
         onClick: () => void;
         icon?: ReactNode;
     };
-    /** Botones mas grandes, para pantallas donde la accion es lo unico que hay que hacer */
     large?: boolean;
 }
 

@@ -2,29 +2,14 @@ import { useState } from 'react';
 import { FiLock, FiUnlock } from 'react-icons/fi';
 import { incidentsApi, type Incident } from '../api/client';
 import { useToast } from '../context/ToastContext';
-// Los topes son los que aplica el servidor: viven en `utils/casos`, espejo de lib/casos.js.
 import { MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA } from '../utils/casos';
 
 interface Props {
     incidente: Incident;
     cerrado: boolean;
-    /** Se llama cuando el servidor cerró o reabrió el caso, para que la pantalla recargue. */
     onCambio: () => void;
 }
 
-/**
- * Cierre del caso (fase 3): el comentario de cierre y el botón "Cerrar caso".
- * Se monta solo para quien tiene `incidentes.calificar_accidente` (el padre
- * decide; el servidor lo exige igual).
- *
- * El servidor cierra solo si el caso está clasificado, con sus papeles completos
- * (en un accidente, el plan de medidas correctivas). Si falta algo responde con la lista, en frases ya escritas para
- * quien la lee, y esta pantalla la muestra tal cual: el criterio de "completo"
- * vive en un solo lugar (`lib/casos.js`) y no se repite acá.
- *
- * Un caso cerrado no admite cambios. Si hay que corregirlo, se reabre con un
- * motivo, que queda registrado junto con el cierre que se deshizo.
- */
 export default function CierreDelCaso({ incidente, cerrado, onCambio }: Props) {
     const { toast } = useToast();
     const [texto, setTexto] = useState('');
@@ -162,7 +147,6 @@ export default function CierreDelCaso({ incidente, cerrado, onCambio }: Props) {
     );
 }
 
-/** Fecha del cierre en texto, si el caso la trae (los cerrados antes de la fase 3 no). */
 function fechaDelCierre(incidente: Incident): string {
     const iso = incidente.cierre?.cerradoEn || incidente.gobernanza?.fechaVerificacion;
     return iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' }) : '';

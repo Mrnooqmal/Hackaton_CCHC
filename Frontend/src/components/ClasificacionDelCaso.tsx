@@ -9,7 +9,6 @@ import { esHallazgo, GRAVEDADES, TIPOS_HALLAZGO, TIPOS_INCIDENTE } from '../util
 type Tipo = Incident['tipo'];
 type Gravedad = 'leve' | 'grave' | 'fatal';
 
-// Los valores salen de `utils/casos` (las listas que valida el servidor); acá solo se les pone el texto.
 const ETIQUETA_TIPO: Record<string, string> = {
     condicion_subestandar: 'Hallazgo: condición subestándar',
     accion_subestandar: 'Hallazgo: acción subestándar',
@@ -27,33 +26,18 @@ const SI_NO = [{ value: 'si', label: 'Sí' }, { value: 'no', label: 'No' }];
 
 interface Props {
     incidente: Incident;
-    /** Se llama cuando el servidor guardó la clasificación, para que la pantalla recargue el caso. */
     onCambio: () => void;
 }
 
-/**
- * Clasificación del caso (fase 3): el prevencionista confirma qué es lo que se
- * reportó. Se monta solo para quien tiene `incidentes.calificar_accidente` y
- * mientras el caso esté abierto (el padre decide); el servidor lo exige igual.
- *
- * Un incidente responde las dos preguntas de la guía de Mutual: si alguna es "sí",
- * es de alto potencial y exige informe de investigación. En un hallazgo se puede
- * dejar además quién lo corrige y en qué plazo. Se puede volver a clasificar
- * mientras el caso siga abierto; el servidor guarda la clasificación anterior.
- */
 export default function ClasificacionDelCaso({ incidente, onCambio }: Props) {
     const { toast } = useToast();
     const previo = incidente.triaje;
     const yaClasificado = Boolean(previo);
 
-    // Un caso antiguo puede traer un tipo o una gravedad que ya no está entre las opciones
-    // (el servidor responde 400 si se envían). Si el valor no está en la lista, se parte
-    // vacío, y hay que elegir: antes el selector no mostraba nada y enviaba el valor viejo.
     const tipoGuardado = previo?.tipo ?? incidente.tipo;
     const gravedadGuardada = previo?.gravedad ?? incidente.gravedad;
     const [tipo, setTipo] = useState<Tipo | ''>(OPCIONES_TIPO.some((t) => t.value === tipoGuardado) ? tipoGuardado : '');
     const [gravedad, setGravedad] = useState<Gravedad | ''>(OPCIONES_GRAVEDAD.some((g) => g.value === gravedadGuardada) ? (gravedadGuardada as Gravedad) : '');
-    // Sin respuesta previa, vacío: las dos preguntas hay que contestarlas a conciencia.
     const [danoMayor, setDanoMayor] = useState<string>(previo?.danoMayor == null ? '' : previo.danoMayor ? 'si' : 'no');
     const [granSusto, setGranSusto] = useState<string>(previo?.granSusto == null ? '' : previo.granSusto ? 'si' : 'no');
     const [responsableId, setResponsableId] = useState(incidente.gobernanza?.responsableId ?? '');
@@ -181,8 +165,6 @@ export default function ClasificacionDelCaso({ incidente, onCambio }: Props) {
                         </div>
                         <div className="form-group">
                             <label className="form-label" htmlFor="clasificar-plazo">Plazo para corregirlo (opcional)</label>
-                            {/* Sin `min`: el servidor acepta un plazo ya vencido (un hallazgo se puede registrar tarde), y con
-                                `min` el navegador impedía reclasificar un hallazgo cuyo plazo precargado ya pasó. */}
                             <input
                                 id="clasificar-plazo"
                                 className="form-input"
