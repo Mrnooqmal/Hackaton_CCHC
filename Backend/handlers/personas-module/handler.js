@@ -15,7 +15,8 @@ const { EppService } = require('../../lib/services/EppService');
 const { TenantService } = require('../../lib/services/TenantService');
 const { success, error, created, cors, headers } = require('../../lib/utils/response');
 const { normalizeRol, validateRut } = require('../../lib/utils/validation');
-const { PERMISSIONS, resolvePersonaPermisos } = require('../../lib/permissions');
+const { PERMISSIONS, resolvePersonaPermisos, personaPuede } = require('../../lib/permissions');
+const { tenantParaPermisosEstricto } = require('../../lib/auth/permisos-empresa');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const auditoria = require('../../lib/gobernanza/auditoria');
 const credenciales = require('../../lib/credenciales');
@@ -29,6 +30,7 @@ const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/ses
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
 const { llaveDe: llaveDeArreglos, construirAsignacion } = require('../../lib/arregloSensible');
 const { camposDeArchivo } = require('../../lib/huellaArchivo');
+const { archivoNoAdmitido } = require('../../lib/claves-propias');
 const { superandoFirmas } = require('../../lib/services/superarFirmas');
 const { conAuditoriaSalud, anotarAccesoSalud, tieneDatosDeSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 
@@ -75,6 +77,10 @@ const tenantSafe = async (tenantId) => {
     if (!tenantId) return null;
     const tenant = await tenantService.getById(tenantId).catch(() => null);
     return tenant ? tenant.toSafeFormat() : null;
+};
+
+const FILTROS_POR_PERMISO = {
+    [PERMISSIONS.INCIDENTES_HISTORIAL]: [PERMISSIONS.INCIDENTES_REPORTAR, PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE],
 };
 
 // Resuelve el rol de la empresa (def. del tenant) que corresponde a persona.rol,
@@ -258,6 +264,11 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
     // Evidencia persona-level reutilizada (examen altura/vigilancia vigente): el
     // ítem nace COMPLETO porque la evidencia ya es válida y vigente en la persona.
     const reuse = docConfig.evidenciaReuse || null;
+    const descartada = Boolean(docConfig.plantilla) && await archivoNoAdmitido([docConfig.plantilla.fileKey], tenantId);
+    if (descartada) {
+        console.warn(`Plantilla descartada por clave de archivo no admitida (empresa ${tenantId}, documento ${documentId}, tipo ${docConfig.tipo}): el documento queda sin archivo.`);
+    }
+    const plantilla = descartada ? null : docConfig.plantilla || null;
     if (reuse) {
         asignacion.estado = 'firmado';
         asignacion.fechaFirma = now;
@@ -281,11 +292,11 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
         relatorId: null,
         // Plantilla pegada (si el kit la trae): el ítem nace con archivo →
         // queda listo para firma (pendiente_firma). Sin plantilla: pendiente_asignar.
-        s3Key: docConfig.plantilla?.fileKey || null,
+        s3Key: plantilla?.fileKey || null,
         // H-7: la huella del archivo de la plantilla, leída de S3.
-        ...(await camposDeArchivo(docConfig.plantilla?.fileKey || null)),
+        ...(await camposDeArchivo(plantilla?.fileKey || null)),
         archivoUrl: null,
-        archivoNombre: docConfig.plantilla?.nombre || null,
+        archivoNombre: plantilla?.nombre || null,
         fechaCaducidad: null,
         createdBy: solicitante?.personaId || 'system',
         creatorName: solicitante ? `${solicitante.nombre} ${solicitante.apellido || ''}`.trim() : 'Sistema DS44',
@@ -815,6 +826,15 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
 
         // Si ya tiene exactamente esa plantilla, no hay nada que hacer.
         if (doc.s3Key === ch.plantilla.fileKey) continue;
+        try {
+            if (await archivoNoAdmitido([ch.plantilla.fileKey], tenantId)) {
+                console.warn(`Plantilla descartada por clave de archivo no admitida (empresa ${tenantId}, documento ${doc.documentId}, tipo ${doc.tipo}): el documento no cambia.`);
+                continue;
+            }
+        } catch (e) {
+            console.error(`No se pudo comprobar la plantilla del documento ${doc.documentId}:`, e.name);
+            continue;
+        }
 
         // RENOVACIÓN: el documento ya tenía un archivo (versión previa) que cambió.
         // Hay que reabrir la firma para TODOS (incluidos los que ya firmaron la
@@ -1689,7 +1709,10 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
         // GET /personas — Listar personas del tenant
         if (method === 'GET' && !personaId) {
             if (!sesion) return sesionRes.respuesta;
-            const { rol, estado, obraId, incluirBloqueadas, sinSalud } = event.queryStringParameters || {};
+            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo } = event.queryStringParameters || {};
+            if (conPermiso !== undefined && !(Object.prototype.hasOwnProperty.call(FILTROS_POR_PERMISO, conPermiso) && FILTROS_POR_PERMISO[conPermiso].some(puede))) {
+                return error('Filtro por permiso no disponible', 400);
+            }
             // Quien gestiona los derechos de los titulares o las supresiones
             // necesita ver también a las personas con el tratamiento bloqueado
             // (para registrar, responder o aprobar lo que les concierne). Para el resto siguen fuera: es tratamiento nuevo.
@@ -1699,7 +1722,16 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // fuera por un bloqueo, sin decir quiénes: antes la persona
             // desaparecía del equipo sin aviso y la pantalla decía que "todos ya
             // están" (H-13). El número no identifica a nadie.
-            const todas = await personaService.listByTenant(tenantId, { rol, estado, obraId, incluirBloqueadas: true });
+            let todas = await personaService.listByTenant(tenantId, { rol, estado, obraId, incluirBloqueadas: true });
+            if (conPermiso) {
+                let def;
+                try {
+                    def = await tenantParaPermisosEstricto(tenantId);
+                } catch (err) {
+                    return error(err.message, err.statusCode || 500);
+                }
+                todas = todas.filter((p) => personaPuede(p, def, conPermiso));
+            }
             const estaBloqueada = (p) => Array.isArray(p.solicitudesBloqueo) && p.solicitudesBloqueo.length > 0;
             const personas = verBloqueadas ? todas : todas.filter((p) => !estaBloqueada(p));
             const bloqueadas = verBloqueadas ? 0 : todas.length - personas.length;
@@ -1710,11 +1742,13 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // recibía la ficha de todo el personal, con RUT, correo y fecha de
             // nacimiento (H-16). Se revisaron las pantallas que lo usan: ninguna
             // de las que alcanza un rol de terreno lee otro campo.
-            if (!puede(PERMISSIONS.PERSONAS_VER)) {
+            if (!puede(PERMISSIONS.PERSONAS_VER) || conPermiso !== undefined || minimo === '1') {
                 // Quien se opuso al directorio de compañeros (oposición acogida,
                 // lib/gobernanza/derechos.js) no aparece en esta lista. Cada uno
                 // se sigue viendo a sí mismo.
-                const directorio = personas.filter((p) => p.personaId === sesion.personaId || !seOpone(p, 'directorio_companeros'));
+                const directorio = puede(PERMISSIONS.PERSONAS_VER)
+                    ? personas
+                    : personas.filter((p) => p.personaId === sesion.personaId || !seOpone(p, 'directorio_companeros'));
                 // Los titulares NO van uno por uno: el alcance es "el personal de
                 // esta empresa", que el informe de brecha resuelve desde el
                 // `tenantId` y la fecha. Guardar cientos de identificadores por
@@ -2215,6 +2249,23 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                     // Complemento del historial: el `personaId` ya identifica a quien actuó.
                     nombre: await nombreDeSesion(),
                     puedeEnrolar: puede(PERMISSIONS.PERSONAS_CREAR),
+                });
+                return success(result);
+            } catch (err) {
+                const estado = ESTADO_POR_ERROR_DE_PIN[err.codigo];
+                if (estado) return error(err.message, estado);
+                throw err;
+            }
+        }
+
+        if (method === 'POST' && personaId && action === 'verificar-pin') {
+            if (!sesion) return sesionRes.respuesta;
+            const body = JSON.parse(event.body || '{}');
+            if (!await personaDelTenant(personaId)) return error('Persona no encontrada', 404);
+
+            try {
+                const result = await personaService.verificarPinActual(personaId, body.pinActual, {
+                    personaId: sesion.personaId,
                 });
                 return success(result);
             } catch (err) {

@@ -139,6 +139,17 @@ describe('al confirmar la subida', () => {
         assert.equal(datos(res).documento.huella.valor, s3.huellaDe('bytes reales'));
     });
 
+    test('confirmar un archivo cambiado por debajo del documento no entrega URL', async () => {
+        s3.subir(CLAVE, 'original');
+        store.docs.set('d-1', doc({ archivoHuella: (await camposDeArchivo(CLAVE)).archivoHuella }));
+        s3.subir(CLAVE, 'reemplazado', 'v2');
+        const res = await uploads().confirmUpload(ev({ body: JSON.stringify({
+            fileKey: CLAVE, fileName: 'acta.pdf', fileType: 'application/pdf', fileSize: 10,
+        }) }));
+        assert.equal(res.statusCode, 409);
+        assert.ok(!res.body.includes('downloadUrl'));
+    });
+
     test('un archivo que no está responde 404, con HeadObject y sin descargarlo', async () => {
         s3.borrar(CLAVE);
         const res = await uploads().confirmUpload(ev({ body: JSON.stringify({

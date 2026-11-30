@@ -20,6 +20,7 @@ import SurveyDetalle from './pages/SurveyDetalle';
 import SurveyResponder from './pages/SurveyResponder';
 import Incidents from './pages/Incidents';
 import IncidentReportar from './pages/IncidentReportar';
+import IncidentDetalle from './pages/IncidentDetalle';
 import Inbox from './pages/Inbox';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
@@ -231,6 +232,7 @@ function AppContent() {
           puede reportar un hallazgo, y el segmentado "Incidente" queda
           deshabilitado dentro de la página si falta INCIDENTES_REPORTAR. */}
       <Route path="/incidents/reportar" element={<ProtectedRoute><IncidentReportar /></ProtectedRoute>} />
+      <Route path="/incidents/:id" element={<ProtectedRoute><IncidentDetalle /></ProtectedRoute>} />
       <Route path="/activities" element={<ProtectedRoute requiredPermission={PERMISSIONS.ACTIVIDADES_VER}><Activities /></ProtectedRoute>} />
       {/* Antes eran modales de la lista; ahora son pantallas completas, como
           Personas → Nueva persona. */}

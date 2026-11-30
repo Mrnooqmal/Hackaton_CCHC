@@ -11,7 +11,53 @@ const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro } = require('../../lib/degradacion');
+const { evaluarCierre } = require('../../lib/casos-servidor');
+const { PERMISO_CLASIFICAR, esHallazgo } = require('../../lib/casos');
 const { conAuditoriaSalud, anotarAccesoSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
+
+const respuestaErrorDeFirma = (firmaErr) => {
+    if (firmaErr.codigo === 'PIN_BLOQUEADO') return error(firmaErr.message, 423);
+    if (firmaErr.message === 'Validación de PIN fallida') return error('PIN incorrecto', 400);
+    if (firmaErr.codigo === 'PERSONA_DESVINCULADA') return error(firmaErr.message, 403);
+    if (firmaErr.codigo === 'TRATAMIENTO_BLOQUEADO' || firmaErr.message.startsWith('Persona no está habilitada')) return error(firmaErr.message, 409);
+    throw firmaErr;
+};
+
+const MAX_INTENTOS_CIERRE = 3;
+
+const respuestaDeCierreRechazado = (estado, mensaje, pendientes) => ({
+    ...error(mensaje, estado),
+    body: JSON.stringify({ success: false, error: mensaje, ...(pendientes ? { pendientes } : {}) }),
+});
+
+const cerrarYEnlazarInforme = async ({ incident, comentarioCierre, comentario, personaId, camposInforme }) => {
+    const sinVincular = 'El informe firmado quedó en el repositorio de documentos, sin vincular al caso.';
+    let actual = incident;
+    let vigente = comentario;
+    for (let intento = 1; intento <= MAX_INTENTOS_CIERRE; intento++) {
+        try {
+            await incidentsRepo.cerrar(actual, vigente, personaId, {}, camposInforme);
+            return null;
+        } catch (err) {
+            if (err.statusCode !== 409) throw err;
+        }
+        if (intento === MAX_INTENTOS_CIERRE) break;
+        actual = await incidentsRepo.getItem(incident.incidentId);
+        if (!actual || actual.tenantId !== incident.tenantId || actual.obraId !== incident.obraId) {
+            return respuestaDeCierreRechazado(409, `El caso cambió mientras se firmaba el informe y no se cerró. ${sinVincular}`);
+        }
+        const veredicto = evaluarCierre(actual, comentarioCierre, { conInforme: true });
+        if (veredicto.error) {
+            return respuestaDeCierreRechazado(
+                veredicto.estado,
+                `El caso cambió mientras se firmaba el informe y no se cerró. ${veredicto.error} ${sinVincular}`,
+                veredicto.pendientes,
+            );
+        }
+        vigente = veredicto.comentario;
+    }
+    return respuestaDeCierreRechazado(409, `El caso se está editando y no se pudo cerrar. ${sinVincular}`);
+};
 
 const obraService = new ObraService();
 const registroService = new RegistroService();
@@ -187,10 +233,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                     contexto
                 });
             } catch (firmaErr) {
-                // El límite de intentos (H-2) responde 423, no el 500 genérico
-                // del catch de más abajo.
-                if (firmaErr.codigo === 'PIN_BLOQUEADO') return error(firmaErr.message, 423);
-                throw firmaErr;
+                return respuestaErrorDeFirma(firmaErr);
             }
             return created({
                 message: 'Registro AT/EP generado y firmado',
@@ -269,6 +312,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
         // Informe Art. 71 (arbol de causas) y cierra la investigacion del incidente.
         if (method === 'POST' && obraId && action === 'investigaciones' && subAction && subSubAction === 'cerrar') {
             if (!sesion) return sesionRes.respuesta;
+            if (!puede(PERMISO_CLASIFICAR)) return error('Solo quien clasifica incidentes puede cerrar el caso', 403);
             if (!await obraDelTenant(obraId)) return error('Obra no encontrada', 404);
             const body = JSON.parse(event.body || '{}');
 
@@ -286,6 +330,15 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 return error('Incidente no encontrado', 404);
             }
             if ((incident.obraId || null) !== obraId) return error('El incidente no pertenece a esta obra', 400);
+            if (esHallazgo(incident)) {
+                return error('Un hallazgo no lleva informe de investigación de accidente. Ciérralo desde el detalle del caso.', 400);
+            }
+
+            const comentarioCierre = typeof body.comentarioCierre === 'string' && body.comentarioCierre.trim()
+                ? body.comentarioCierre
+                : 'Cierre de la investigación con el informe del Art. 71 firmado.';
+            const cierre = evaluarCierre(incident, comentarioCierre, { conInforme: true });
+            if (cierre.error) return respuestaDeCierreRechazado(cierre.estado, cierre.error, cierre.pendientes);
 
             const contexto = {
                 ipAddress: event.requestContext?.http?.sourceIp || 'unknown',
@@ -302,16 +355,20 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                     contexto
                 });
             } catch (firmaErr) {
-                if (firmaErr.codigo === 'PIN_BLOQUEADO') return error(firmaErr.message, 423);
-                throw firmaErr;
+                return respuestaErrorDeFirma(firmaErr);
+            }
+            if (!resultado.s3Key) {
+                return error('No se pudo guardar el archivo del informe, así que el caso no se cerró. Vuelve a firmarlo en unos minutos.', 502);
             }
 
-            // Cerrar la investigacion y enlazar el informe generado.
-            await incidentsRepo.update(subAction, {
-                estado: 'cerrado',
-                fechaCierre: new Date().toISOString(),
-                informeDocumentId: resultado.documentId
+            const rechazo = await cerrarYEnlazarInforme({
+                incident,
+                comentarioCierre,
+                comentario: cierre.comentario,
+                personaId: sesion.personaId,
+                camposInforme: { fechaCierre: new Date().toISOString(), informeDocumentId: resultado.documentId },
             });
+            if (rechazo) return rechazo;
 
             return created({
                 message: 'Investigación cerrada y informe Art. 71 firmado',

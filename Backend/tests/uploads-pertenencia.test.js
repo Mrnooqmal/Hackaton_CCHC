@@ -258,3 +258,62 @@ test('no se confirma una subida fuera del espacio propio', async () => {
 
     assert.equal(res.statusCode, 404);
 });
+
+test('los papeles de un caso no se entregan ni se confirman por las rutas genéricas', async () => {
+    const claves = [
+        `tenants/${EMPRESA_A}/incidentes/inc-1/papeles/diat-1.pdf`,
+        'inc-1/documents/diat-1.pdf',
+    ];
+    store.documentos = claves.map((s3Key, i) => ({ documentId: `d-${i}`, tenantId: EMPRESA_A, tipo: 'OTRO', s3Key }));
+    const todos = { permisos: 'incidentes.historial,repositorio.subir' };
+
+    for (const fileKey of claves) {
+        assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey }, todos))).statusCode, 404, fileKey);
+        assert.equal((await uploads.getLectura(ev(EMPRESA_A, { fileKey }, todos))).statusCode, 404, fileKey);
+        const confirmado = await uploads.confirmUpload(ev(EMPRESA_A, { fileKey, fileName: 'x.pdf', fileType: 'application/pdf', fileSize: 10 }, todos));
+        assert.equal(confirmado.statusCode, 404, fileKey);
+    }
+    const lote = datos(await uploads.getBatchDownloadUrls(ev(EMPRESA_A, { fileKeys: claves }, todos)));
+    assert.deepEqual(lote.urls.map((u) => u.downloadUrl), [null, null]);
+
+    const suelto = `tenants/${EMPRESA_A}/incidentes/123-adjunto.pdf`;
+    assert.equal((await uploads.getDownloadUrl(ev(EMPRESA_A, { fileKey: suelto }))).statusCode, 200);
+});
+
+test('confirmar no entrega lo que la descarga niega: el archivo de salud de otra persona', async () => {
+    const clave = `tenants/${EMPRESA_A}/documentos/examen.pdf`;
+    store.documentos = [{
+        documentId: 'd-salud', tenantId: EMPRESA_A, tipo: 'EXAMEN_OCUPACIONAL',
+        s3Key: clave, asignaciones: [{ personaId: 'otra-persona' }],
+    }];
+    const confirmar = (extra) => uploads.confirmUpload(ev(EMPRESA_A,
+        { fileKey: clave, fileName: 'x.pdf', fileType: 'application/pdf', fileSize: 10 }, extra));
+
+    const ajeno = await confirmar({ rol: 'supervisor', permisos: 'repositorio.ver,repositorio.subir' });
+    assert.equal(ajeno.statusCode, 404, ajeno.body);
+    assert.ok(!ajeno.body.includes('downloadUrl'));
+
+    const titular = await confirmar({ personaId: 'otra-persona', rol: 'colaborador', permisos: '' });
+    assert.equal(titular.statusCode, 200, titular.body);
+});
+
+test('lo recién subido, todavía sin documento, se confirma', async () => {
+    const res = await uploads.confirmUpload(ev(EMPRESA_A, {
+        fileKey: `tenants/${EMPRESA_A}/documentos/nuevo.pdf`,
+        fileName: 'nuevo.pdf', fileType: 'application/pdf', fileSize: 10,
+    }, { rol: 'colaborador', permisos: '' }));
+
+    assert.equal(res.statusCode, 200, res.body);
+    assert.ok(datos(res).downloadUrl);
+});
+
+test('la descarga firmada de documentos no entrega un papel de un caso referenciado por un documento', async () => {
+    const documentos = require('../handlers/documents/handler');
+    const documento = {
+        documentId: 'd-papel', tenantId: EMPRESA_A, tipo: 'OTRO', titulo: 'x', firmas: [],
+        s3Key: `tenants/${EMPRESA_A}/incidentes/inc-1/papeles/diat-1.pdf`,
+    };
+    docClient.send = async (cmd) => (cmd.constructor.name === 'GetCommand' ? { Item: documento } : {});
+    const res = await documentos.downloadFirmado({ ...sesionDe(EMPRESA_A), pathParameters: { id: 'd-papel' } });
+    assert.equal(res.statusCode, 404, res.body);
+});

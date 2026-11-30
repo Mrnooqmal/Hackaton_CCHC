@@ -176,11 +176,11 @@ test('no se publica una versión nueva sobre un documento de otra empresa', asyn
 });
 
 test('quien publica la versión queda registrado desde la sesión, no desde el cuerpo', async () => {
-    store.item = { documentId: 'd-a', tenantId: EMPRESA_A, tipo: 'MIPER', s3Key: 'v1.pdf', version: 1 };
+    store.item = { documentId: 'd-a', tenantId: EMPRESA_A, tipo: 'MIPER', s3Key: `tenants/${EMPRESA_A}/documentos/v1.pdf`, version: 1 };
 
     await documentos.nuevaVersion(cuerpo(
         { ...sesionDe(EMPRESA_A), pathParameters: { id: 'd-a' } },
-        { s3Key: 'v2.pdf', motivo: 'Revisión anual', publicadaPor: 'el-gerente' },
+        { s3Key: `tenants/${EMPRESA_A}/documentos/v2.pdf`, motivo: 'Revisión anual', publicadaPor: 'el-gerente' },
     ));
 
     const update = store.escrituras.find((e) => e.UpdateExpression);

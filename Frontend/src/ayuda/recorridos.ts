@@ -366,7 +366,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
         pantalla: 'repositorio',
         visibleSi: { todos: ['repositorio.ver'] },
         ambito: 'obra',
-        version: 1,
+        version: 2,
         reiniciarAlPublicar: false,
         estado: 'publicado',
         titulo: t('Encontrar un documento'),
@@ -385,7 +385,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
             {
                 ancla: 'repositorio.carpetas',
                 titulo: t('Las carpetas'),
-                descripcion: t('Empresa, obra, registros y actividades, documentos de personas y otros. Solo aparecen las que tienen algo. Dentro de cada una, el ojo abre el documento y la flecha lo descarga.'),
+                descripcion: t('Empresa, obra, registros y actividades, documentos de personas y otros. Aparecen las que tienen algo; dentro, el ojo abre el documento y la flecha lo descarga. Si ves el historial de incidentes, en Incidentes y hallazgos están los papeles y fotos de cada caso.'),
             },
             {
                 ancla: 'repositorio.ds44',
@@ -401,7 +401,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
         pantalla: 'incidentes',
         visibleSi: { todos: ['incidentes.historial'] },
         ambito: 'obra',
-        version: 1,
+        version: 2,
         reiniciarAlPublicar: false,
         estado: 'publicado',
         titulo: t('Seguir los incidentes de la obra'),
@@ -426,7 +426,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
             {
                 ancla: 'incidentes.lista',
                 titulo: t('Investigaciones'),
-                descripcion: t('Los graves y fatales se investigan. La investigación y sus medidas se registran en Detalle de obra, en las fases Verificar y Actuar.'),
+                descripcion: t('El informe de investigación y el plan de medidas se suben en el detalle de cada caso. En Detalle de obra, fase Verificar, aparecen las investigaciones pendientes de graves y fatales.'),
             },
         ],
     },

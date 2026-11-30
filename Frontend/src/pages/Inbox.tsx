@@ -649,7 +649,7 @@ export default function Inbox() {
             case 'document': return linkedEntity.id
                 ? `/my-signatures?doc=${encodeURIComponent(linkedEntity.id)}`
                 : '/my-signatures';
-            case 'incident': return '/incidents';
+            case 'incident': return linkedEntity.id ? `/incidents/${linkedEntity.id}` : '/incidents';
             case 'signature-request': return '/my-signatures';
             default: return null;
         }

@@ -321,6 +321,41 @@ function evaluarItem53(ctx) {
         };
 }
 
+function evaluarItem66(ctx) {
+    const proc = vigenteDeTipo(ctx, 'PROCEDIMIENTO_INVESTIGACION');
+    const documentos = docsDeTipo(ctx, 'INVESTIGACION_ACCIDENTE').filter(conArchivo);
+    if (!proc) {
+        return { estado: E.PENDIENTE, detalle: 'Sin procedimiento de investigación de accidentes (Art. 71).' };
+    }
+    const registradas = documentos.length === 0
+        ? ''
+        : ` y ${plural(documentos.length, 'investigación registrada', 'investigaciones registradas')}`;
+
+    if (ctx.casos === null) {
+        return { estado: E.PARCIAL, detalle: `Procedimiento cargado${registradas}. No se pudieron revisar los accidentes de la obra: vuelve a intentarlo.` };
+    }
+    const accidentes = (ctx.casos || []).filter((c) => c?.tipo === 'accidente' && c.clasificacion !== 'hallazgo');
+    const sinInforme = accidentes.filter((c) => !c.informeInvestigacion);
+    if (sinInforme.length > 0) {
+        return {
+            estado: E.PARCIAL,
+            detalle: `Procedimiento cargado${registradas}. ${plural(sinInforme.length, 'accidente sin informe de investigación', 'accidentes sin informe de investigación')}.`,
+        };
+    }
+    if (accidentes.length > 0) {
+        return {
+            estado: E.CUMPLIDO,
+            detalle: `Procedimiento cargado y ${plural(accidentes.length, 'accidente con su informe de investigación', 'accidentes con su informe de investigación')}.`,
+        };
+    }
+    return {
+        estado: E.CUMPLIDO,
+        detalle: documentos.length === 0
+            ? 'Procedimiento cargado. Sin accidentes registrados en la obra.'
+            : `Procedimiento cargado y ${plural(documentos.length, 'investigación registrada', 'investigaciones registradas')}.`,
+    };
+}
+
 // ─── Definiciones ────────────────────────────────────────────────────────────
 
 const DEFINICIONES_OPERACION = [
@@ -540,19 +575,7 @@ const DEFINICIONES_OPERACION = [
         tipos: ['PROCEDIMIENTO_INVESTIGACION', 'INVESTIGACION_ACCIDENTE'],
         // El procedimiento es exigible siempre; las investigaciones dependen de
         // que haya ocurrido algo, y no tenerlas no es un incumplimiento.
-        evaluar: (ctx) => {
-            const proc = vigenteDeTipo(ctx, 'PROCEDIMIENTO_INVESTIGACION');
-            const casos = docsDeTipo(ctx, 'INVESTIGACION_ACCIDENTE').filter(conArchivo);
-            if (!proc) {
-                return { estado: E.PENDIENTE, detalle: 'Sin procedimiento de investigación de accidentes (Art. 71).' };
-            }
-            return {
-                estado: E.CUMPLIDO,
-                detalle: casos.length === 0
-                    ? 'Procedimiento cargado. Sin accidentes investigados en el período.'
-                    : `Procedimiento cargado y ${plural(casos.length, 'investigación registrada', 'investigaciones registradas')}.`,
-            };
-        },
+        evaluar: evaluarItem66,
     },
 
     // ── Fuera del alcance de la plataforma ──
@@ -589,6 +612,6 @@ const definicionesOperacionPara = (ambito) =>
 
 module.exports = {
     DEFINICIONES_OPERACION, definicionesOperacionPara,
-    evaluarItem6, evaluarItem18, evaluarItem19, evaluarItem23, evaluarItem29, evaluarItem53,
+    evaluarItem6, evaluarItem18, evaluarItem19, evaluarItem23, evaluarItem29, evaluarItem53, evaluarItem66,
     porDocumento, porPeriodicidad, porEvento,
 };

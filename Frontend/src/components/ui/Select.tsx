@@ -85,6 +85,13 @@ export default function Select({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, visible.length]);
 
+    useLayoutEffect(() => {
+        const el = panelRef.current;
+        if (!el || !rect) return;
+        const sobra = rect.left + el.offsetWidth - (window.innerWidth - 8);
+        el.style.left = `${sobra > 0 ? Math.max(8, rect.left - sobra) : rect.left}px`;
+    }, [rect, visible.length]);
+
     useEffect(() => {
         if (!open) return;
         const onScroll = () => reposition();
@@ -169,7 +176,9 @@ export default function Select({
                 position: 'fixed',
                 top: rect.top,
                 left: rect.left,
-                width: rect.width,
+                minWidth: rect.width,
+                width: 'max-content',
+                maxWidth: Math.max(rect.width, Math.min(360, window.innerWidth - 16)),
                 transform: rect.above ? 'translateY(-100%)' : undefined,
             }}
             role="listbox"

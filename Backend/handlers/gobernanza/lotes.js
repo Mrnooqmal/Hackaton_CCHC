@@ -25,7 +25,7 @@ const { s3Client } = require('../../lib/clients/s3');
 const { success, error, created, cors } = require('../../lib/utils/response');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { PERMISSIONS } = require('../../lib/permissions');
-const { bucketDeClave, esDeLaEmpresa } = require('../../lib/almacenamiento');
+const { bucketDeClave, esDeLaEmpresa, esClaveAnteriorDeIncidente } = require('../../lib/almacenamiento');
 const { fuente } = require('../../lib/gobernanza/inventario');
 const L = require('../../lib/gobernanza/lotes');
 const auditoria = require('../../lib/gobernanza/auditoria');
@@ -43,12 +43,16 @@ const ESTADO_POR_CODIGO = {
 };
 const error409 = (m, c) => Object.assign(new Error(m), { codigo: c });
 
+const incidentesDe = (operaciones) => new Set(operaciones.filter((o) => o.tabla === 'INCIDENTS_TABLE').map((o) => o.clave.incidentId));
+const claveValida = (key, tenantId, incidentes) => esDeLaEmpresa(key, tenantId)
+    || (esClaveAnteriorDeIncidente(key) && incidentes.has(key.split('/')[0]));
+
 // ─── Contenido actual (se recalcula al proponer, aprobar y ejecutar) ─────────
 
-async function versionesDe(tenantId, keys) {
+async function versionesDe(tenantId, keys, incidentes) {
     const res = {};
     for (const key of keys) {
-        if (!esDeLaEmpresa(key, tenantId)) throw error409('Un archivo del plan no es de esta empresa.', 'ESTADO_INVALIDO');
+        if (!claveValida(key, tenantId, incidentes)) throw error409('Un archivo del plan no es de esta empresa.', 'ESTADO_INVALIDO');
         const versiones = [];
         let marcador; let marcadorVersion;
         do {
@@ -85,7 +89,7 @@ async function todo(params) {
 async function contenidoActual(tenantId, ambito, { hoy = new Date() } = {}) {
     if (ambito.origen === L.ORIGENES.RETENCION) {
         const plan = await calcularPlan(await empresa(tenantId), { hoy });
-        return L.contenidoDesdePlan(plan, await versionesDe(tenantId, plan.archivos.suprimir));
+        return L.contenidoDesdePlan(plan, await versionesDe(tenantId, plan.archivos.suprimir, incidentesDe(plan.acciones)));
     }
     if (ambito.origen === L.ORIGENES.SOLICITUD) {
         const s = (await docClient.send(new GetCommand({ TableName: T('GOBERNANZA_TABLE'), Key: { tenantId, sk: `SOLICITUD#${ambito.solicitudId}` }, ConsistentRead: true }))).Item;
@@ -123,13 +127,19 @@ async function ejecutarOperacion(op) {
         await docClient.send(new DeleteCommand({ TableName: tabla, Key: op.clave }));
     } else if (op.accion === 'anonimizar' || op.accion === 'quitar_campos') {
         const nombres = Object.fromEntries(op.campos.map((c, i) => [`#c${i}`, c]));
+        const marcadores = Object.entries(op.marcadores || {});
+        const sets = ['#anon = :en', ...marcadores.map((_, i) => `#m${i} = :m${i}`)];
         await docClient.send(new UpdateCommand({
             TableName: tabla, Key: op.clave,
-            UpdateExpression: `REMOVE ${Object.keys(nombres).join(', ')} SET #anon = :en`,
+            UpdateExpression: `REMOVE ${Object.keys(nombres).join(', ')} SET ${sets.join(', ')}`,
             // Si el ítem ya no está (suprimido antes), no se recrea vacío.
             ConditionExpression: `attribute_exists(${f.claves[0]})`,
-            ExpressionAttributeNames: { ...nombres, '#anon': op.accion === 'anonimizar' ? 'anonimizadoEl' : 'camposSuprimidosEl' },
-            ExpressionAttributeValues: { ':en': new Date().toISOString() },
+            ExpressionAttributeNames: {
+                ...nombres,
+                ...Object.fromEntries(marcadores.map(([campo], i) => [`#m${i}`, campo])),
+                '#anon': op.accion === 'anonimizar' ? 'anonimizadoEl' : 'camposSuprimidosEl',
+            },
+            ExpressionAttributeValues: { ':en': new Date().toISOString(), ...Object.fromEntries(marcadores.map(([, valor], i) => [`:m${i}`, valor])) },
         })).catch((err) => { if (err.name !== 'ConditionalCheckFailedException') throw err; });
     } else if (op.accion === 'quitar_respuestas') {
         // Las respuestas de UNA persona dentro de un ítem compartido: se lee, se
@@ -163,8 +173,9 @@ async function ejecutarContenido(tenantId, contenido) {
             resultado.errores.push({ tabla: op.tabla, clave: op.clave, error: err.name || 'Error' });
         }
     }
+    const incidentes = incidentesDe(contenido.operaciones);
     for (const a of contenido.archivos) {
-        if (!esDeLaEmpresa(a.key, tenantId)) { resultado.errores.push({ key: a.key, error: 'OtraEmpresa' }); continue; }
+        if (!claveValida(a.key, tenantId, incidentes)) { resultado.errores.push({ key: a.key, error: 'OtraEmpresa' }); continue; }
         for (const versionId of a.versiones) {
             try {
                 await s3Client.send(new DeleteObjectCommand({ Bucket: bucketDeClave(a.key), Key: a.key, VersionId: versionId, BypassGovernanceRetention: true }));

@@ -58,7 +58,11 @@ export default function PinCasillas({
                 type={visible ? 'text' : 'password'}
                 inputMode="numeric"
                 pattern="[0-9]*"
-                autoComplete="off"
+                autoComplete="one-time-code"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
                 maxLength={LARGO}
                 value={value}
                 onChange={cambiar}

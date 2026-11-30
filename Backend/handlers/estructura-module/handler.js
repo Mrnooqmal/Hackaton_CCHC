@@ -22,6 +22,8 @@ const { ObraService } = require('../../lib/services/ObraService');
 const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
 const EP = require('../../lib/estructura-preventiva');
+const { resumenDelCaso } = require('../../lib/casos-servidor');
+const { casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { construirExport, renderHtml } = require('../../lib/completitud-export');
 
 const { QueryCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
@@ -56,6 +58,16 @@ const listarActividadesTenant = async (tenantId) => {
         // Degradar hacia "pendiente" es seguro; lo que no puede es pasar callado.
         registrarFallo('estructura.actividades', err);
         return [];
+    }
+};
+
+const listarCasosTenant = async (tenantId) => {
+    try {
+        const items = await casosDeLaEmpresa(docClient, process.env.INCIDENTS_TABLE, tenantId);
+        return items.map((i) => ({ obraId: i.obraId || null, ...resumenDelCaso(i) }));
+    } catch (err) {
+        registrarFallo('estructura.casos', err);
+        return null;
     }
 };
 
@@ -105,11 +117,12 @@ const contextoDelTenant = async (tenantId) => {
     ]);
     // Documentos y actividades sí se degradan, y hacia el lado correcto: sin
     // ellos los requisitos quedan PENDIENTES, nunca cumplidos (ver sus lectores).
-    const [documentos, actividades] = await Promise.all([
+    const [documentos, actividades, casos] = await Promise.all([
         listarDocumentosTenant(tenantId),
         listarActividadesTenant(tenantId),
+        listarCasosTenant(tenantId),
     ]);
-    return { personas, documentos, actividades, tenantSafe: tenant ? tenant.toSafeFormat() : null };
+    return { personas, documentos, actividades, casos, tenantSafe: tenant ? tenant.toSafeFormat() : null };
 };
 
 const armarCompletitud = async (tenantId, ambito, obraId) => {
@@ -119,10 +132,10 @@ const armarCompletitud = async (tenantId, ambito, obraId) => {
         contextoDelTenant(tenantId),
         obraId ? obraService.getById(obraId) : Promise.resolve(null),
     ]);
-    const { personas, documentos, actividades, tenantSafe } = base;
+    const { personas, documentos, actividades, casos, tenantSafe } = base;
 
     const completitud = await estructuraService.completitudAmbito({
-        tenantId, ambito, obraId, personas, documentos,
+        tenantId, ambito, obraId, personas, documentos, casos,
         dotacionDeclarada: ambito === EP.AMBITO.OBRA
             ? (obra?.dotacionDeclarada ?? null)
             : (tenantSafe?.cantidadTrabajadores || null),
@@ -274,6 +287,7 @@ module.exports.estructuraHandler = async (event) => {
                 personas: base.personas,
                 documentos: base.documentos,
                 actividades: base.actividades,
+                casos: base.casos,
                 dotacionDeclarada: obra
                     ? (obra.dotacionDeclarada ?? null)
                     : (base.tenantSafe?.cantidadTrabajadores || null),

@@ -17,20 +17,14 @@ const isOffline = process.env.IS_OFFLINE === 'true';
 
 // Configuración del cliente S3
 const { s3Client, HUELLA_SHA256, urlDeSubida } = require("../../lib/clients/s3");
-const { leerHuellaArchivo, verificarArchivo } = require('../../lib/huellaArchivo');
+const { leerHuellaArchivo, verificarEntrega } = require('../../lib/huellaArchivo');
 
 /**
  * Antes de entregar un archivo, ¿sigue siendo el que se registró? (H-7)
  * Si fue alterado, no se entrega y queda medido: es la señal de que algo
  * cambió un archivo de evidencia por debajo de su documento.
  */
-const integridadParaEntregar = async (fileKey, mapaDocs) => {
-    const integridad = await verificarArchivo(mapaDocs.get(fileKey), fileKey);
-    if (integridad === 'alterada') {
-        registrarFallo('integridad.archivo', new Error('El archivo no coincide con su huella registrada'), { clave: fileKey });
-    }
-    return integridad;
-};
+const integridadParaEntregar = (fileKey, mapaDocs) => verificarEntrega(mapaDocs.get(fileKey), fileKey);
 
 // Tipos MIME permitidos
 const ALLOWED_MIME_TYPES = [
@@ -76,13 +70,7 @@ const MAX_CLAVES_POR_LOTE = 100;
 
 const prefijoDe = (tenantId) => almacenamiento.prefijoDeEmpresa(tenantId);
 
-/** Todas las claves de S3 que un documento referencia. */
-const clavesDeDocumento = (doc) => [
-    doc.s3Key,
-    doc.archivoUrl,
-    doc.documentoFirmadoS3Key,
-    ...(Array.isArray(doc.versiones) ? doc.versiones.map((v) => v.s3Key) : []),
-].filter(Boolean);
+const { clavesDeDocumento } = almacenamiento;
 
 /**
  * Mapa clave de S3 → documento de la empresa que la referencia.
@@ -93,25 +81,30 @@ const clavesDeDocumento = (doc) => [
 const documentosPorClave = async (tenantId) => {
     const mapa = new Map();
     try {
-        const res = await docClient.send(new QueryCommand({
-            TableName: DOCUMENTS_TABLE,
-            IndexName: 'tenantId-index',
-            KeyConditionExpression: 'tenantId = :t',
-            ExpressionAttributeValues: { ':t': tenantId },
-        }));
-        for (const doc of (res.Items || [])) {
-            for (const clave of clavesDeDocumento(doc)) {
-                if (!mapa.has(clave)) mapa.set(clave, doc);
+        let desde;
+        do {
+            const res = await docClient.send(new QueryCommand({
+                TableName: DOCUMENTS_TABLE,
+                IndexName: 'tenantId-index',
+                KeyConditionExpression: 'tenantId = :t',
+                ExpressionAttributeValues: { ':t': tenantId },
+                ...(desde ? { ExclusiveStartKey: desde } : {}),
+            }));
+            for (const doc of (res.Items || [])) {
+                for (const clave of clavesDeDocumento(doc)) {
+                    if (!mapa.has(clave)) mapa.set(clave, doc);
+                }
             }
-        }
+            desde = res.LastEvaluatedKey;
+        } while (desde);
     } catch (err) {
-        // Si la consulta falla se deniega lo heredado, no se abre: los archivos
-        // bajo el prefijo de la empresa siguen sirviéndose igual. Desde afuera eso
-        // se ve como "ese archivo no existe", así que el fallo queda medible.
         registrarFallo('uploads.documentos-referencia', err);
+        return null;
     }
     return mapa;
 };
+
+const sinVerificar = () => error('No se pudo verificar el archivo. Intenta de nuevo en unos minutos.', 503);
 
 /**
  * ¿Puede esta sesión leer esta clave?
@@ -123,6 +116,9 @@ const documentosPorClave = async (tenantId) => {
  */
 const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (!clave || typeof clave !== 'string') return false;
+    if (almacenamiento.esArchivoDeIncidente(clave)) return false;
+    if (almacenamiento.esDeOtraEmpresa(clave, sesion.tenantId)) return false;
+    if (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL)) return false;
 
     const doc = mapaDocs.get(clave) || null;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));
@@ -280,6 +276,7 @@ module.exports.getDownloadUrl = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (!puedeLeerClave(body.fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }
@@ -322,7 +319,7 @@ module.exports.getDownloadUrl = conAuditoriaSalud(async (event) => {
  * 
  * Returns: Metadata del archivo confirmado
  */
-module.exports.confirmUpload = async (event) => {
+module.exports.confirmUpload = conAuditoriaSalud(async (event) => {
     try {
         const ses = conSesion(event);
         if (!ses.ok) return ses.respuesta;
@@ -338,7 +335,14 @@ module.exports.confirmUpload = async (event) => {
         const { fileKey, fileName, fileType, fileSize } = body;
 
         // Solo se confirma lo que se acaba de subir al espacio de la propia empresa.
-        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId))) {
+        if (!String(fileKey).startsWith(prefijoDe(sesion.tenantId))
+            || almacenamiento.esArchivoDeIncidente(fileKey)
+            || almacenamiento.esInformeDeInvestigacion(fileKey)) {
+            return error('Archivo no encontrado', 404);
+        }
+        const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
+        if (!puedeLeerClave(fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }
 
@@ -357,6 +361,9 @@ module.exports.confirmUpload = async (event) => {
                 return error('El archivo no fue encontrado en el servidor', 404);
             }
             throw s3Error;
+        }
+        if (await integridadParaEntregar(fileKey, mapaDocs) === 'alterada') {
+            return error('El archivo guardado no coincide con su huella de integridad registrada. No se entrega.', 409);
         }
 
         // Generar URL de descarga
@@ -384,7 +391,7 @@ module.exports.confirmUpload = async (event) => {
         console.error('Error confirming upload:', err);
         return error(err.message, 500);
     }
-};
+});
 
 /**
  * DELETE /uploads/{fileKey} - Eliminar archivo de S3
@@ -418,6 +425,7 @@ module.exports.deleteFile = async (event) => {
         // sobre ese archivo. Para eso está el borrado del documento, que sí
         // comprueba firmas (y las conserva archivando versiones).
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (mapaDocs.has(fileKey)) {
             return error('Este archivo respalda un documento del sistema. Elimina el documento si corresponde.', 409);
         }
@@ -475,6 +483,7 @@ module.exports.getBatchDownloadUrls = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         const expiresIn = 900;
 
         const urls = await Promise.all(
@@ -545,6 +554,7 @@ module.exports.getLectura = conAuditoriaSalud(async (event) => {
         }
 
         const mapaDocs = await documentosPorClave(sesion.tenantId);
+        if (!mapaDocs) return sinVerificar();
         if (!puedeLeerClave(body.fileKey, sesion, mapaDocs)) {
             return error('Archivo no encontrado', 404);
         }

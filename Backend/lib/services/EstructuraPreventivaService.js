@@ -596,6 +596,7 @@ class EstructuraPreventivaService {
     async completitudAmbito({
         tenantId, ambito, obraId = null, personas = [], documentos = [],
         dotacionDeclarada = null, reglas = {}, actividades = [], obra = null, ahora = new Date(),
+        casos,
     }) {
         const resumen = await this.resumenAmbito({
             tenantId, ambito, obraId, personas, dotacionDeclarada, ahora,
@@ -665,6 +666,7 @@ class EstructuraPreventivaService {
             } : {},
             sinOrganizacionesSindicales: reglas.sinOrganizacionesSindicales || null,
             limiteRegistroDT,
+            casos: Array.isArray(casos) && obraId ? casos.filter((c) => c.obraId === obraId) : casos,
         };
 
         // Tres fuentes de definiciones, un solo motor: estructura preventiva

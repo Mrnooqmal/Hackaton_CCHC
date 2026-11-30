@@ -92,6 +92,32 @@ const categoria = (nombre) => CATEGORIAS[String(nombre || '').trim()] || null;
 /** Prefijo de una empresa dentro de un bucket. Todo cuelga de acá. */
 const prefijoDeEmpresa = (tenantId) => `tenants/${tenantId}/`;
 
+const esClaveAnteriorDeIncidente = (clave) => {
+    const c = String(clave || '');
+    return !c.startsWith('tenants/') && /^[^/]+\/documents\/[^/]+$/.test(c) && !c.includes('..');
+};
+
+const ARCHIVO_DE_INCIDENTE = /^tenants\/[^/]+\/incidentes\/[^/]+\//;
+
+const esArchivoDeIncidente = (clave) =>
+    ARCHIVO_DE_INCIDENTE.test(String(clave || '')) || esClaveAnteriorDeIncidente(clave);
+
+const INFORME_DE_INVESTIGACION = /^tenants\/[^/]+\/registros\/[^/]+\/investigaciones\//;
+
+const esInformeDeInvestigacion = (clave) => INFORME_DE_INVESTIGACION.test(String(clave || ''));
+
+const esDeOtraEmpresa = (clave, tenantId) => {
+    const texto = String(clave || '');
+    return texto.startsWith('tenants/') && !texto.startsWith(prefijoDeEmpresa(tenantId));
+};
+
+const clavesDeDocumento = (doc) => [
+    doc?.s3Key,
+    doc?.archivoUrl,
+    doc?.documentoFirmadoS3Key,
+    ...(Array.isArray(doc?.versiones) ? doc.versiones.map((v) => v.s3Key) : []),
+].filter(Boolean);
+
 /**
  * Bucket donde vive una clave ya existente.
  *
@@ -100,6 +126,7 @@ const prefijoDeEmpresa = (tenantId) => `tenants/${tenantId}/`;
  * migrar la base entera el día que un bucket cambie de nombre.
  */
 const claseDeClave = (clave) => {
+    if (esClaveAnteriorDeIncidente(clave)) return EVIDENCIA;
     const partes = String(clave || '').split('/');
     const carpeta = partes.length > 2 ? partes[2] : null;
     return CARPETAS_EVIDENCIA.has(carpeta) ? EVIDENCIA : TRABAJO;
@@ -177,6 +204,11 @@ module.exports = {
     bucketDeClave,
     prefijoDeEmpresa,
     esDeLaEmpresa,
+    esClaveAnteriorDeIncidente,
+    esArchivoDeIncidente,
+    esInformeDeInvestigacion,
+    esDeOtraEmpresa,
+    clavesDeDocumento,
     claveEstampado,
     claveLectura,
     nombreBucketEvidencia: () => EVIDENCIA_BUCKET,

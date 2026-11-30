@@ -1,5 +1,7 @@
 import { apiRequest } from './client';
 import { huellaSha256, headersDeSubida } from '../utils/huellaArchivo';
+import type { Worker } from './workers.api';
+import type { AvanceDelCaso, EstadoMedida, PapelRequerido, SiguientePaso, TipoPapel } from '../utils/casos';
 
 export interface IncidentLocation {
     lat: number;
@@ -39,6 +41,28 @@ export interface ReporteFlash {
     editadoEn: string | null;
 }
 
+export interface MedidaCorrectiva {
+    numero: number | string;
+    causaRaiz: string;
+    medida: string;
+    responsableId: string | null;
+    responsableNombre: string;
+    fechaMaxEjecucion: string | null;
+    estado: EstadoMedida;
+    jerarquia?: string | null;
+}
+
+export interface TriajeDelCaso {
+    tipo: Incident['tipo'];
+    clasificacion: 'hallazgo' | 'incidente';
+    gravedad: 'leve' | 'grave' | 'fatal' | null;
+    danoMayor: boolean | null;
+    granSusto: boolean | null;
+    clasificadoPor: string;
+    clasificadoEn: string;
+    anteriores: Array<Partial<TriajeDelCaso> & { origen?: 'reporte' }>;
+}
+
 export interface Incident {
     incidentId: string;
     obraId?: string;
@@ -62,16 +86,24 @@ export interface Incident {
         cargo: string;
     };
     realizadoPor?: {
-        personaId: string | null;
+        personaId?: string | null;
         nombre: string;
         cargo: string;
     };
     fecha: string;
     hora: string;
     descripcion: string;
+    medidasInmediatas?: string;
     gravedad: 'leve' | 'grave' | 'fatal';
     diasPerdidos?: number;
     evidencias: string[];
+    medidasCorrectivas?: MedidaCorrectiva[];
+    altoPotencial?: boolean;
+    triaje?: TriajeDelCaso | null;
+    anonimizadoEl?: string | null;
+    cierre?: { comentario: string; cerradoPor: string; cerradoEn: string } | null;
+    siguientePaso?: SiguientePaso;
+    avance?: AvanceDelCaso;
     investigaciones: {
         prevencionista?: Investigation;
         jefeDirecto?: Investigation;
@@ -120,6 +152,7 @@ export interface CreateIncidentData {
     fecha?: string;
     hora?: string;
     descripcion: string;
+    medidasInmediatas?: string;
     gravedad?: 'leve' | 'grave' | 'fatal';
     diasPerdidos?: number;
     evidencias?: string[];
@@ -133,18 +166,15 @@ export interface CreateIncidentData {
 }
 
 export interface UpdateIncidentData {
-    estado?: 'reportado' | 'en_investigacion' | 'cerrado';
     investigacionPrevencionista?: Omit<Investigation, 'fecha'>;
     investigacionJefeDirecto?: Omit<Investigation, 'fecha'>;
     investigacionComiteParitario?: Omit<Investigation, 'fecha'>;
     diasPerdidos?: number;
-    documentos?: {
-        diat?: string;
-        diep?: string;
-    };
-    evidencias?: string[];
+    medidasInmediatas?: string;
     ubicacion?: IncidentLocation;
 }
+
+export { MAX_MEDIDAS_INMEDIATAS } from '../utils/casos';
 
 export interface AddInvestigationData {
     tipo: 'prevencionista' | 'jefe_directo' | 'comite_paritario';
@@ -153,45 +183,60 @@ export interface AddInvestigationData {
     medidas: string[];
 }
 
-export interface UploadDocumentData {
-    /** De él sale la huella SHA-256 que exige el bucket de evidencia. */
-    archivo: Blob;
-    fileName: string;
-    fileType: string;
-    documentType: 'diat' | 'diep';
+export interface PapelDelCaso {
+    papelId: string;
+    tipo: TipoPapel;
+    nombreArchivo: string;
+    tipoMime: string;
+    subidoPor: string | null;
+    subidoEn: string | null;
+    fechaDocumento: string | null;
+    tamano: number | null;
+    legado?: boolean;
+    anulado?: { anuladoEn: string; anuladoPor: string; motivo: string };
+    firmado?: boolean;
+    contieneSalud: boolean;
 }
 
-export interface DocumentReference {
-    documentType: 'diat' | 'diep';
-    s3Key: string;
-    fileName: string;
-    uploadedBy: string;
-    uploadedAt: string;
-    url?: string;
+export interface PapelesDelCaso {
+    archivos: PapelDelCaso[];
+    informeNoDisponible?: boolean;
+    fotos?: { url: string | null }[];
+    requeridos: PapelRequerido[];
+    avance: AvanceDelCaso;
 }
 
-export interface QuickReportData {
-    qrToken: string;
-    tipo: 'accidente' | 'incidente' | 'condicion_subestandar';
+export interface CasoResumen {
+    incidentId: string;
+    tipo: Incident['tipo'] | null;
     clasificacion: 'hallazgo' | 'incidente';
-    tipoHallazgo: 'accion' | 'condicion';
-    etapaConstructiva: string;
-    centroTrabajo: string;
-    descripcion: string;
-    reportadoPor: string;
-    evidencias?: File[];
-    firmaConfirmacion: {
-        nombre: string;
-        timestamp: string;
-    };
-    ubicacion?: IncidentLocation;
+    gravedad: 'leve' | 'grave' | 'fatal' | null;
+    fecha: string | null;
+    hora: string | null;
+    createdAt: string | null;
+    anonimizadoEl: string | null;
+    estado: 'abierto' | 'cerrado';
+    clasificado: boolean;
+    avance: AvanceDelCaso;
+    requeridos: Pick<PapelRequerido, 'clave' | 'etiqueta' | 'cumplido'>[];
+    informeInvestigacion: boolean;
 }
 
-export interface QRReportResponse {
-    success: boolean;
-    incidentId?: string;
-    message?: string;
-    error?: string;
+export interface SubirPapelData {
+    /** De él sale la huella SHA-256 que exige el bucket de evidencia. */
+    archivo: File;
+    tipo: TipoPapel;
+    fechaDocumento?: string;
+}
+
+export interface ClasificarData {
+    tipo: Incident['tipo'];
+    gravedad?: 'leve' | 'grave' | 'fatal';
+    danoMayor?: boolean;
+    granSusto?: boolean;
+    responsableId?: string;
+    plazoRespuestaISO?: string;
+    afectadoPersonaId?: string;
 }
 
 export interface AnalyticsData {
@@ -293,6 +338,12 @@ export const incidentsApi = {
             body: JSON.stringify(data),
         }),
 
+    agregarEvidencias: (id: string, evidencias: string[]) =>
+        apiRequest<{ evidencias: string[] }>(`/incidents/${id}/evidencias`, {
+            method: 'POST',
+            body: JSON.stringify({ evidencias }),
+        }),
+
     uploadEvidence: async ({ archivo, ...data }: UploadEvidenceData) => {
         const checksumSha256 = await huellaSha256(archivo);
         const res = await apiRequest<Omit<UploadEvidenceResponse, 'uploadHeaders'>>('/incidents/upload-evidence', {
@@ -304,7 +355,7 @@ export const incidentsApi = {
     },
 
     getStats: (params?: IncidentStatsParams) => {
-        const query = params ? new URLSearchParams(params as any).toString() : '';
+        const query = params ? new URLSearchParams(params as unknown as Record<string, string>).toString() : '';
         return apiRequest<IncidentStats>(`/incidents/stats${query ? `?${query}` : ''}`);
     },
 
@@ -314,18 +365,36 @@ export const incidentsApi = {
             body: JSON.stringify(data),
         }),
 
-    uploadDocument: async (incidentId: string, { archivo, ...data }: UploadDocumentData) => {
+    pedirSubidaPapel: async (incidentId: string, { archivo, tipo }: Pick<SubirPapelData, 'archivo' | 'tipo'>) => {
         const checksumSha256 = await huellaSha256(archivo);
-        const res = await apiRequest<{ uploadUrl: string; s3Key: string }>(`/incidents/${incidentId}/documents`, {
+        const res = await apiRequest<{ uploadUrl: string; s3Key: string; papelId: string }>(`/incidents/${incidentId}/documents`, {
             method: 'POST',
-            body: JSON.stringify({ ...data, checksumSha256 }),
+            body: JSON.stringify({ tipo, fileType: archivo.type, tamano: archivo.size, checksumSha256 }),
         });
-        if (!res.success || !res.data) return res as { success: boolean; data?: { uploadUrl: string; s3Key: string; uploadHeaders: Record<string, string> }; error?: string };
-        return { ...res, data: { ...res.data, uploadHeaders: headersDeSubida(data.fileType, checksumSha256) } };
+        if (!res.success || !res.data) return res as { success: boolean; data?: undefined; error?: string };
+        return { ...res, data: { ...res.data, uploadHeaders: headersDeSubida(archivo.type, checksumSha256) } };
     },
 
+    confirmarPapel: (incidentId: string, data: { s3Key: string; fileName: string; fechaDocumento?: string }) =>
+        apiRequest<{ papel: Omit<PapelDelCaso, 'contieneSalud'> }>(`/incidents/${incidentId}/documents/confirmar`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
     getDocuments: (incidentId: string) =>
-        apiRequest<{ documents: DocumentReference[] }>(`/incidents/${incidentId}/documents`),
+        apiRequest<PapelesDelCaso>(`/incidents/${incidentId}/documents`),
+
+    getEnlacePapel: (incidentId: string, papelId: string) =>
+        apiRequest<{ url: string }>(`/incidents/${incidentId}/documents/${encodeURIComponent(papelId)}/enlace`),
+
+    anularPapel: (incidentId: string, papelId: string, motivo: string) =>
+        apiRequest<{ papel: Omit<PapelDelCaso, 'contieneSalud'> }>(`/incidents/${incidentId}/documents/${encodeURIComponent(papelId)}/anular`, {
+            method: 'PUT',
+            body: JSON.stringify({ motivo }),
+        }),
+
+    getCasosResumen: (obraId: string) =>
+        apiRequest<CasoResumen[]>(`/incidents/casos-resumen?obraId=${encodeURIComponent(obraId)}`),
 
     getAnalytics: (params?: { tenantId?: string; obraId?: string; fechaInicio?: string; fechaFin?: string }) => {
         const query = new URLSearchParams(params as Record<string, string>).toString();
@@ -349,16 +418,40 @@ export const incidentsApi = {
     // Seguimiento del estado de una medida correctiva (Art. 71): pendiente ->
     // en_proceso -> completada -> verificada. Insumo de la Fase ACT.
     updateMedidaEstado: (incidentId: string, numero: string | number, estado: 'pendiente' | 'en_proceso' | 'completada' | 'verificada') =>
-        apiRequest<{ incident: Incident; medidas: any[] }>(`/incidents/${incidentId}/medidas/${encodeURIComponent(String(numero))}`, {
+        apiRequest<{ incident: Incident; medidas: unknown[] }>(`/incidents/${incidentId}/medidas/${encodeURIComponent(String(numero))}`, {
             method: 'PUT',
             body: JSON.stringify({ estado }),
         }),
 
-    quickReport: (data: QuickReportData) =>
-        apiRequest<QRReportResponse>('/incidents/quick-report', {
-            method: 'POST',
+    clasificar: (id: string, data: ClasificarData) =>
+        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/triaje`, {
+            method: 'PUT',
             body: JSON.stringify(data),
         }),
+
+    cerrarCaso: (id: string, comentarioCierre: string) =>
+        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/cerrar`, {
+            method: 'PUT',
+            body: JSON.stringify({ comentarioCierre }),
+        }),
+
+    reabrirCaso: (id: string, motivo: string) =>
+        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/reabrir`, {
+            method: 'PUT',
+            body: JSON.stringify({ motivo }),
+        }),
+
+    personasACargo: async () => {
+        const res = await apiRequest<{ total: number; personas: Worker[] }>('/personas?estado=activo&conPermiso=incidentes.historial');
+        if (res.success && res.data) return { success: true as const, data: res.data.personas };
+        return { success: false as const, data: undefined, error: res.error };
+    },
+
+    personasParaAfectado: async () => {
+        const res = await apiRequest<{ total: number; personas: Worker[] }>('/personas?minimo=1');
+        if (res.success && res.data) return { success: true as const, data: res.data.personas };
+        return { success: false as const, data: undefined, error: res.error };
+    },
 
     markAsViewed: (id: string, userId: string) =>
         apiRequest<{ success: true }>(`/incidents/${id}/viewed`, {

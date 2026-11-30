@@ -14,17 +14,23 @@ import {
     FiShield,
     FiCalendar,
     FiArchive,
-    FiUser
+    FiUser,
+    FiAlertTriangle
 } from 'react-icons/fi';
 import { documentsApi, uploadsApi, tenantsApi, type Document } from '../api/client';
 import { abrirDocumentoFirmable } from '../utils/documentoFirmado';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import RepositorioDs44 from '../components/obra/RepositorioDs44';
+import CarpetaIncidentes from '../components/repositorio/CarpetaIncidentes';
+import ListaDeCasos from '../components/repositorio/ListaDeCasos';
+import { useCasosDeLaObra } from '../hooks/useCasosDeLaObra';
+import { buscarCasos } from '../utils/casosDelRepositorio';
+import { plural } from '../utils/plural';
 import { AMBITO as AMBITO_FUF } from '../utils/estructuraPreventiva';
 import { PERMISSIONS } from '../permissions';
 import { useToast } from '../context/ToastContext';
-import { AlertBanner, Select, PageHeader, SegmentedControl } from '../components/ui';
+import { AlertBanner, Select, PageHeader, SegmentedControl, LoadingSpinner } from '../components/ui';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
@@ -32,18 +38,19 @@ import SinConexion from '../components/SinConexion';
 
 // ── Carpetas del repositorio ──────────────────────────────────────────────
 // Cada documento se ubica en una carpeta según su clasificación / fase.
-type FolderKey = 'empresa' | 'obra' | 'ds44' | 'repositorio' | 'diario' | 'trabajador' | 'otros';
+type FolderKey = 'empresa' | 'obra' | 'ds44' | 'incidentes' | 'repositorio' | 'diario' | 'trabajador' | 'otros';
 
 const FOLDERS: Record<FolderKey, { label: string; icon: typeof FiFolder; color: string }> = {
     empresa:     { label: 'Documentos de empresa',   icon: FiArchive,  color: '#0ea5e9' },
     obra:        { label: 'Documentos de obra',      icon: FiHome,     color: '#006edc' },
     ds44:        { label: 'DS44 · Cumplimiento',     icon: FiShield,   color: '#10b981' },
+    incidentes:  { label: 'Incidentes y hallazgos',  icon: FiAlertTriangle, color: '#ef4444' },
     repositorio: { label: 'Repositorio general',     icon: FiFolder,   color: '#8b5cf6' },
     diario:      { label: 'Registros y actividades', icon: FiCalendar, color: '#f59e0b' },
     trabajador:  { label: 'Documentos de personas',  icon: FiUsers,    color: '#ec4899' },
     otros:       { label: 'Otros',                   icon: FiFile,     color: '#64748b' },
 };
-const FOLDER_ORDER: FolderKey[] = ['empresa', 'obra', 'ds44', 'repositorio', 'diario', 'trabajador', 'otros'];
+const FOLDER_ORDER: FolderKey[] = ['empresa', 'obra', 'ds44', 'incidentes', 'repositorio', 'diario', 'trabajador', 'otros'];
 
 const folderOf = (doc: { clasificacion?: string; fase?: string }): FolderKey => {
     if (doc.clasificacion === 'empresa') return 'empresa';
@@ -63,7 +70,8 @@ const EMPRESA_DOC_TITLES: Record<string, string> = {
     REGLAMENTO_INTERNO: 'Reglamento Interno (RIHS/RIOHS)',
     POLITICA_SSO: 'Política de SST',
 };
-const extractEmpresaDocs = (cargos: any[]): { tipo: string; fileKey: string; nombre?: string; subidoEn?: string }[] => {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const extractEmpresaDocs = (cargos: any[]):{ tipo: string; fileKey: string; nombre?: string; subidoEn?: string }[] => {
     const out: { tipo: string; fileKey: string; nombre?: string; subidoEn?: string }[] = [];
     const seen = new Set<string>();
     for (const c of cargos || []) {
@@ -145,7 +153,9 @@ export default function DocumentsRepository() {
         try {
             const tenantId = user?.tenantId || localStorage.getItem('tenant_id') || '';
             const [res, cargosRes] = await Promise.all([
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 documentsApi.list({ obraId: selectedObraId } as any),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 tenantId ? tenantsApi.getCargos(tenantId) : Promise.resolve({ success: false } as any),
             ]);
             if (res.success && res.data) {
@@ -181,6 +191,7 @@ export default function DocumentsRepository() {
     // Las asignaciones usan personaId (workerId es legacy): se comprueban ambos, si no
     // los documentos recién asignados no aparecían en la sección "Personal".
     const isAssignedToUser = (doc: RepoDocument) =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         Boolean(user?.personaId && doc.asignaciones?.some(a => (a as any).personaId === user.personaId || a.workerId === user.personaId));
 
     const personalDocuments = useMemo(() => documents.filter(isAssignedToUser), [documents, user?.personaId]);
@@ -205,6 +216,18 @@ export default function DocumentsRepository() {
      *  una persona le asignaron: no tiene sentido en el ámbito personal. */
     const puedeVerFuf = canViewGeneral && activeScope === 'general';
 
+    const puedeVerIncidentes = Boolean(selectedObraId) && activeScope === 'general'
+        && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
+    const casosDeLaObra = useCasosDeLaObra(selectedObraId, puedeVerIncidentes);
+    const casosEncontrados = puedeVerIncidentes && isSearching ? buscarCasos(casosDeLaObra.casos, searchTerm) : [];
+    const enCarpetaIncidentes = openFolder === 'incidentes' && !isSearching && puedeVerIncidentes;
+    const buscandoCasos = puedeVerIncidentes && isSearching && casosDeLaObra.cargando;
+    const contadorDeCasos = () => {
+        if (casosDeLaObra.cargando) return 'Cargando…';
+        if (casosDeLaObra.error) return 'No se pudo cargar';
+        return casosDeLaObra.casos.length ? plural(casosDeLaObra.casos.length, 'caso', 'casos') : 'Sin casos';
+    };
+
     /** Sin obra seleccionada solo el ámbito empresa es evaluable. */
     const ambitoEfectivo: 'empresa' | 'obra' = selectedObraId ? ambitoFuf : 'empresa';
 
@@ -216,8 +239,8 @@ export default function DocumentsRepository() {
      * la volvía inalcanzable justo cuando más sirve, que es para ver qué falta.
      */
     const carpetasVisibles = useMemo(
-        () => FOLDER_ORDER.filter((k) => folderCounts[k] || (k === 'ds44' && puedeVerFuf)),
-        [folderCounts, puedeVerFuf]
+        () => FOLDER_ORDER.filter((k) => folderCounts[k] || (k === 'ds44' && puedeVerFuf) || (k === 'incidentes' && puedeVerIncidentes)),
+        [folderCounts, puedeVerFuf, puedeVerIncidentes]
     );
 
     // Documentos visibles: al buscar se aplana todo el scope; si no, se filtra por
@@ -328,6 +351,7 @@ export default function DocumentsRepository() {
                 clasificacion: 'repositorio',
                 createdBy: user?.personaId || user?.userId,
                 creatorName: user ? `${user.nombre} ${user.apellido || ''}`.trim() : undefined
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             } as any);
 
             if (response.success && response.data) {
@@ -635,9 +659,11 @@ export default function DocumentsRepository() {
                                     <div className="repo-folder-info">
                                         <div className="repo-folder-name">{f.label}</div>
                                         <div className="repo-folder-count">
-                                            {k === 'ds44' && !folderCounts[k]
-                                                ? 'Formulario de fiscalización'
-                                                : `${folderCounts[k] || 0} documento${folderCounts[k] === 1 ? '' : 's'}`}
+                                            {k === 'incidentes'
+                                                ? contadorDeCasos()
+                                                : k === 'ds44' && !folderCounts[k]
+                                                    ? 'Formulario de fiscalización'
+                                                    : `${folderCounts[k] || 0} documento${folderCounts[k] === 1 ? '' : 's'}`}
                                         </div>
                                     </div>
                                     <FiChevronRight className="repo-folder-arrow" size={18} />
@@ -646,6 +672,8 @@ export default function DocumentsRepository() {
                         })}
                     </div>
                 )}
+
+                {!loading && !sinDatos && enCarpetaIncidentes && <CarpetaIncidentes {...casosDeLaObra} />}
 
                 {/* ── Scope vacío ── */}
                 {/* Sin documentos pero con la carpeta DS44 presente, el mensaje no
@@ -675,7 +703,8 @@ export default function DocumentsRepository() {
                     justamente pedir resultados sin importar dónde estén. En el ámbito
                     personal el formulario no aplica, así que ahí la carpeta vuelve a
                     ser una lista: sin esto quedaría en blanco. */}
-                {!loading && !sinDatos && selectedObraId && !showFolders && (openFolder !== 'ds44' || isSearching || !puedeVerFuf) && (
+                {!loading && !sinDatos && selectedObraId && !showFolders && !enCarpetaIncidentes && (openFolder !== 'ds44' || isSearching || !puedeVerFuf)
+                    && (visibleDocuments.length > 0 || (casosEncontrados.length === 0 && !buscandoCasos)) && (
                     visibleDocuments.length === 0 ? (
                         <div className="repo-empty">
                             <div className="repo-empty-icon"><FiFileText size={34} /></div>
@@ -727,6 +756,21 @@ export default function DocumentsRepository() {
                             })}
                         </div>
                     )
+                )}
+
+                {!loading && !sinDatos && buscandoCasos && <LoadingSpinner label="Buscando en los casos…" />}
+
+                {!loading && !sinDatos && puedeVerIncidentes && isSearching && casosDeLaObra.error && (
+                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-3)' }}>
+                        No pudimos buscar en los casos de incidentes y hallazgos: {casosDeLaObra.error}
+                    </p>
+                )}
+
+                {!loading && !sinDatos && casosEncontrados.length > 0 && (
+                    <section aria-label="Casos de incidentes y hallazgos encontrados" style={{ marginTop: visibleDocuments.length > 0 ? 'var(--space-4)' : 0 }}>
+                        <div className="inc-ficha-label">{FOLDERS.incidentes.label}</div>
+                        <ListaDeCasos casos={casosEncontrados} />
+                    </section>
                 )}
 
                 <style>{`

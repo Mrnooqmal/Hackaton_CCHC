@@ -1228,6 +1228,20 @@ class PersonaService {
         return items.map((item) => Persona.fromDynamoItem(item));
     }
 
+    async verificarPinActual(personaId, pinActual, actor) {
+        if (!actor?.personaId) throw errorPin('Falta quién verifica el PIN', 'PIN_SIN_ACTOR');
+        if (actor.personaId !== personaId) throw errorPin('Solo la propia persona puede verificar su PIN', 'PIN_AJENO');
+        if (!pinActual) throw errorPin('Debes ingresar tu PIN actual', 'PIN_ACTUAL_REQUERIDO');
+
+        const persona = await this.getById(personaId);
+        if (!persona) throw errorPin('Persona no encontrada', 'PERSONA_NO_ENCONTRADA');
+        if (!persona._pinHash) throw errorPin('No tienes un PIN configurado', 'PIN_NO_CONFIGURADO');
+
+        const ok = await verificarConLimiteOLanzar(persona, pinActual, verifyPin);
+        if (!ok) throw errorPin('PIN actual incorrecto', 'PIN_ACTUAL_INCORRECTO');
+        return { valido: true };
+    }
+
     /**
      * Completar enrolamiento — un solo update (no dos como antes)
      */

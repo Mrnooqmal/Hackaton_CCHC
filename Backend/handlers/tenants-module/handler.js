@@ -151,6 +151,9 @@ module.exports.tenantsHandler = async (event) => {
                 const incoming = { ...body.preferencias };
                 delete incoming.logoBase64;
                 delete incoming.logoOscuroBase64;
+                for (const campo of ['logoKey', 'logoOscuroKey']) {
+                    if (incoming[campo] !== null) delete incoming[campo];
+                }
 
                 const merged = { ...(existing.preferencias || {}), ...incoming };
                 if (logoBase64) {

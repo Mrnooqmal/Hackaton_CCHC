@@ -39,6 +39,7 @@ interface ApiResponse<T> {
     sinRed?: boolean;
     /** Motivo del rechazo para que la pantalla actúe, p. ej. `SIN_CONSENTIMIENTO`. */
     codigo?: string;
+    pendientes?: string[];
 }
 
 /** Lo que se le dice a una persona cuando no hay señal. */
@@ -145,6 +146,11 @@ export async function apiRequest<T>(
                     ? 'Hay muchas solicitudes en este momento. Espera unos segundos y vuelve a intentarlo.'
                     : (cuerpo?.error || 'El servidor no pudo responder. Vuelve a intentarlo en un momento.'),
             };
+        }
+
+        if (response.status === 409) {
+            const cuerpo = await response.json().catch(() => null);
+            return { ...(cuerpo && typeof cuerpo === 'object' ? cuerpo : {}), success: false, codigo: cuerpo?.codigo ?? 'CONFLICTO' };
         }
 
         const data = await response.json();

@@ -28,6 +28,7 @@ const anotarDocumentosSalud = (docs, tipo = TIPOS_ACCESO_SALUD.DOCUMENTO) => {
 };
 const { DESTINATARIO, MEDIO } = require('../../lib/distribucion');
 const almacenamiento = require('../../lib/almacenamiento');
+const { archivoNoAdmitido } = require('../../lib/claves-propias');
 const { camposDeArchivo, verificarArchivo } = require('../../lib/huellaArchivo');
 const {
     firmoLaAsignacion, hayFirmas, esCopiaIndividual, asignacionPendiente, relatorPendiente,
@@ -281,6 +282,8 @@ const esProcedimiento = (tipo) => TIPOS_PROCEDIMIENTO.has(tipo);
 // tenant y se reparte en copias por persona (ver nuevaVersionCorporativa).
 const TIPOS_CORPORATIVOS = new Set(['REGLAMENTO_INTERNO', 'POLITICA_SSO']);
 
+const ARCHIVO_NO_ADMITIDO = 'El archivo indicado no pertenece a tu empresa.';
+
 /**
  * POST /documents - Crear nuevo documento
  */
@@ -311,6 +314,9 @@ module.exports.create = async (event) => {
         // El permiso se exige SIEMPRE: antes bastaba con no mandar `createdBy`.
         if (!puedeSubir(sesion)) {
             return error('No tienes permiso para subir documentos', 403);
+        }
+        if (await archivoNoAdmitido([body.s3Key, body.archivoUrl], tenantId)) {
+            return error(ARCHIVO_NO_ADMITIDO, 400);
         }
         const creador = await new PersonaService().getById(sesion.personaId).catch(() => null);
 
@@ -605,6 +611,10 @@ module.exports.update = async (event) => {
             return error('No hay campos para actualizar');
         }
 
+        if (await archivoNoAdmitido([body.s3Key, body.archivoUrl], sesion.tenantId, actual)) {
+            return error(ARCHIVO_NO_ADMITIDO, 400);
+        }
+
         // Archivar la versión saliente cuando el archivo cambia de verdad.
         const nuevoS3Key = body.s3Key !== undefined ? body.s3Key : body.archivoUrl;
         let refirman = [];
@@ -780,6 +790,7 @@ module.exports.nuevaVersionCorporativa = async (event) => {
         }
         if (!s3Key) return error('s3Key (archivo de la nueva versión) es requerido');
         if (!motivo || !String(motivo).trim()) return error('El motivo del cambio es requerido');
+        if (await archivoNoAdmitido([s3Key], tenantId)) return error(ARCHIVO_NO_ADMITIDO, 400);
 
         // Copias vigentes de ese tipo en el tenant (GSI, no Scan).
         const res = await docClient.send(new QueryCommand({
@@ -928,6 +939,7 @@ module.exports.nuevaVersion = async (event) => {
         if (!puedeSubir(sesion)) {
             return error('No tienes permiso para publicar una nueva versión', 403);
         }
+        if (await archivoNoAdmitido([s3Key], tenantId, doc)) return error(ARCHIVO_NO_ADMITIDO, 400);
 
         // Control de concurrencia optimista (evita pisar una versión publicada en paralelo).
         const versionActual = doc.version || 1;
@@ -1613,6 +1625,11 @@ module.exports.downloadFirmado = conAuditoriaSalud(async (event) => {
         // según el flujo de creación (ver documents.create / documents.list).
         const fileKey = documentData.s3Key || documentData.archivoUrl;
         if (!fileKey) return error('El documento no tiene archivo asociado', 400);
+        if (almacenamiento.esArchivoDeIncidente(fileKey)
+            || almacenamiento.esDeOtraEmpresa(fileKey, sesion.tenantId)
+            || (almacenamiento.esInformeDeInvestigacion(fileKey) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL))) {
+            return error('Documento no encontrado', 404);
+        }
 
         // H-7: sobre un original alterado no se estampa ni se entrega nada. El
         // anexo le pondría firmas válidas a un archivo que no es el que se firmó.

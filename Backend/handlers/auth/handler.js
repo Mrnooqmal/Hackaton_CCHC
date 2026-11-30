@@ -53,7 +53,7 @@ const buildUserPayload = async (persona) => {
         if (tenantData?.preferencias) {
             const prefs = tenantData.preferencias;
             const firmar = async (key) => {
-                if (!key) return null;
+                if (!key || !String(key).startsWith(almacenamiento.prefijoDeEmpresa(persona.tenantId))) return null;
                 try {
                     return await getSignedUrl(
                         s3Client,
