@@ -166,8 +166,8 @@ Los tres pendientes chicos que dejó la fase 3 se corrigieron en la fase 4: `cal
 ### Decisiones de la fase 4 (22 de noviembre)
 
 - **Ítem 66 del FUF (investigación de accidentes):** además del procedimiento, mira los accidentes de la obra. Si alguno no tiene informe de investigación en su caso, el ítem queda Parcial y dice cuántos faltan. Si no se pudieron leer los casos, también queda Parcial: un fallo de lectura no puede salir en verde. La completitud se calcula en el backend (módulo de estructura), que recibe un resumen de los casos sin datos personales.
-- **Repositorio de la obra:** muestra una sección "Casos de incidentes y accidentes" con tipo, fecha, estado y avance de papeles, y un enlace al caso. Los archivos y su descarga auditada siguen solo en la página del caso. Solo con `incidentes.historial`.
-- **`GET /incidents/casos-resumen?obraId=`** exige `incidentes.historial`. No trae nombres, RUT, relato, papeles ni nombres de archivo.
+- **Repositorio de la obra:** mostraba una sección con los casos y un enlace a cada uno. La reemplazó la carpeta "Incidentes y hallazgos" (ver más abajo). Solo con `incidentes.historial`.
+- **`GET /incidents/casos-resumen?obraId=`** exige `incidentes.historial`. No trae nombres, RUT, relato, papeles ni nombres de archivo. Para ordenar y marcar trae además `hora`, `createdAt` y `anonimizadoEl`.
 
 Pendientes que dejó la fase 4, por decidir:
 
@@ -297,6 +297,16 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 - **Responsable y plazo de un hallazgo:** son opcionales, como ya decían los formularios. No se exigen para cerrar ni cuentan en el avance; si se indican, se validan igual que antes. El cierre sigue pidiendo foto y comentario.
 - **Cerrar desde la obra:** el aviso ya no muestra token ni hash, que no le sirven a quien cierra; ambos se siguen guardando con el informe.
 
+### Carpeta de incidentes y hallazgos en el Repositorio
+
+- **Para qué:** reunir en un lugar los documentos de todos los casos de la obra, sin entrar caso por caso.
+- **Carga al desplegar:** al entrar se pide solo el resumen. Los documentos de un caso se piden al abrirlo, para no hacer una petición por caso ni firmar enlaces que nadie va a usar.
+- **Fotos:** llegan en `GET /incidents/{id}/documents` como enlaces firmados y nada más. Pedir la ficha completa habría traído al Repositorio el nombre, el RUT y el relato, que ahí no se muestran.
+- **Rutas:** los papeles y el informe se bajan por el enlace del módulo, así que la huella y la auditoría de salud son las mismas que en la página del caso. No se usan las rutas genéricas de archivos.
+- **Solo lectura:** subir y anular siguen en la página del caso, donde están el avance y las reglas.
+- **Buscador y contador:** la carpeta cuenta casos, no documentos, y el buscador mira tipo, gravedad, estado y fecha: contar o buscar archivos exigiría pedir todos los casos o poner nombres en el resumen.
+- **Aparece sin casos:** así se distingue "no hay casos" de "no tienes acceso" y se ve el error si el resumen falla.
+
 ## 10. Pendientes de decisión
 
 - **Medidas como documento (implementado el 23 de noviembre):** las medidas correctivas ya no se guardan como datos (texto, responsable, plazo y estado). Se definen subiendo el papel "Plan de medidas correctivas" (`plan_medidas`) al caso.
@@ -309,6 +319,8 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 - Indicadores por sexo: tocan `RegistroService`, compartido con los ítems 46 y 47. Acordarlo antes de cambiarlo.
 
 ## 11. Para retomar (estado al 29 de noviembre)
+
+**Carpeta del Repositorio.** Se despliegan juntos backend y frontend: con un backend anterior, la carpeta no muestra las fotos ni marca los anonimizados. El informe firmado desde la obra sigue apareciendo además en "Documentos de obra", con las acciones genéricas de documentos.
 
 **Dónde va.** El pull request #10 hacia `pruebas` lleva las correcciones de D-43 y las de privacidad y acceso. Pruebas del 29 de noviembre sobre el árbol de trabajo: backend 1827, con 1818 aprobadas y 9 que fallan por el entorno Windows (barras de las rutas, Python y el script de despliegue), corridas en una copia con finales de línea LF; frontend 110 de 110; `npm run build` sin errores. Playwright no se corrió ese día. Las correcciones de la última revisión y la de `/uploads/confirm` se probaron solo con pruebas automáticas, no contra dev.
 

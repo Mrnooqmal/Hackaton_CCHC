@@ -628,6 +628,11 @@ Las decisiones y su historia están en `docs/incidentes-rediseno.md`.
 | `PUT /incidents/{id}/documents/{papelId}/anular` | `incidentes.reportar` e `incidentes.historial`; caso abierto |
 | `GET /incidents/casos-resumen?obraId=` | `incidentes.historial`; sin nombres, relato ni archivos |
 
+**Repositorio.** La carpeta «Incidentes y hallazgos» (`components/repositorio/`, solo con
+`incidentes.historial`) lista los casos con `casos-resumen` y, al desplegar uno, pide
+`GET /incidents/{id}/documents` (papeles, informe firmado y `fotos` como enlaces firmados).
+Se descarga por `…/documents/{papelId}/enlace`. Reutiliza `ListaPapeles` y `VisorDeFotos`.
+
 Fuera del módulo: `POST /obras/{id}/investigaciones/{incidentId}/cerrar` (informe Art. 71
 firmado con PIN; `incidentes.calificar_accidente`, mismas reglas de cierre),
 `GET /obras/{id}/medidas-correctivas` (solo medidas antiguas),
@@ -642,7 +647,7 @@ serializar. La lista de papeles sale solo por `GET /incidents/{id}/documents`.
 
 | Archivo | Clave | Cómo se entrega |
 |---|---|---|
-| Fotos del caso | `tenants/{t}/incidentes/{id}/{uuid}.{ext}` | Enlaces firmados en `GET /incidents/{id}` |
+| Fotos del caso | `tenants/{t}/incidentes/{id}/{uuid}.{ext}` | Enlaces firmados en `GET /incidents/{id}` y en `GET /incidents/{id}/documents` |
 | Papeles | `tenants/{t}/incidentes/{id}/papeles/…` (y `{id}/documents/…` los antiguos) | `…/documents/{papelId}/enlace`, 15 minutos; DIAT y DIEP quedan en la auditoría de salud |
 | Informe Art. 71 | `tenants/{t}/registros/{obraId}/investigaciones/{documentId}.html` | Desde el caso (auditado); también por documentos y `/uploads`, solo con `incidentes.historial` |
 

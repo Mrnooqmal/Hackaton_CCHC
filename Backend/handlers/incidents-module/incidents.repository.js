@@ -1048,7 +1048,9 @@ class IncidentsRepository {
             const { s3Key, huella, documento, ...visible } = p;
             return { ...visible, contieneSalud: Boolean(p.firmado) || tipoPapelConSalud(p.tipo) };
         });
-        return { archivos, informeNoDisponible };
+        const vistas = incidente.anonimizadoEl ? [] : await this.buildEvidencePreviews(incidente.evidencias || []);
+        const fotos = vistas.map(({ url }) => ({ url: url || null }));
+        return { archivos, fotos, informeNoDisponible };
     }
 
     async enlaceDePapel(papelDelCaso) {

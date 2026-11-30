@@ -929,10 +929,10 @@ async function getDocuments(request) {
         if (!puedeLeer(incidente, sesion)) return noEncontrado();
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los papeles del caso.');
 
-        const { archivos, informeNoDisponible } = await incidentsRepo.getDocuments(incidente);
+        const { archivos, fotos, informeNoDisponible } = await incidentsRepo.getDocuments(incidente);
         return jsonResponse({
             success: true,
-            data: { archivos, informeNoDisponible, requeridos: papelesRequeridos(incidente), avance: avanceDelCaso(incidente) },
+            data: { archivos, fotos, informeNoDisponible, requeridos: papelesRequeridos(incidente), avance: avanceDelCaso(incidente) },
         });
     } catch (err) {
         return errorResponse(err);

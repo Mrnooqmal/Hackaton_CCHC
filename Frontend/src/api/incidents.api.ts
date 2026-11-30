@@ -201,6 +201,7 @@ export interface PapelDelCaso {
 export interface PapelesDelCaso {
     archivos: PapelDelCaso[];
     informeNoDisponible?: boolean;
+    fotos?: { url: string | null }[];
     requeridos: PapelRequerido[];
     avance: AvanceDelCaso;
 }
@@ -211,6 +212,9 @@ export interface CasoResumen {
     clasificacion: 'hallazgo' | 'incidente';
     gravedad: 'leve' | 'grave' | 'fatal' | null;
     fecha: string | null;
+    hora: string | null;
+    createdAt: string | null;
+    anonimizadoEl: string | null;
     estado: 'abierto' | 'cerrado';
     clasificado: boolean;
     avance: AvanceDelCaso;

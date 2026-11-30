@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FiCheckCircle, FiCircle, FiFileText, FiUploadCloud, FiX } from 'react-icons/fi';
-import { incidentsApi, type Incident, type PapelDelCaso } from '../api/client';
+import { incidentsApi, type Incident } from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { Select, Badge, LoadingSpinner } from './ui';
 import { fechaLocal } from '../utils/prescripciones';
@@ -9,7 +9,8 @@ import {
     avanceDelCaso, papelesRequeridos, esHallazgo, estaCerrado, admiteOtroPapel, type TipoPapel,
 } from '../utils/casos';
 import { ZonaCarga } from './FotosEvidencia';
-import FilaPapel from './FilaPapel';
+import ListaPapeles from './ListaPapeles';
+import { usePapelesDelCaso } from '../hooks/usePapelesDelCaso';
 import { tamanoLegible } from '../utils/papeles';
 import { plural } from '../utils/plural';
 
@@ -26,10 +27,7 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
     const { toast } = useToast();
     const id = incidente.incidentId;
 
-    const [recarga, setRecarga] = useState(0);
-    const [descargando, setDescargando] = useState<string | null>(null);
-    const [cargado, setCargado] = useState<{ clave: string; archivos: PapelDelCaso[]; error: string; informeNoDisponible?: boolean } | null>(null);
-    const clave = `${id}:${recarga}`;
+    const { actual, recargar } = usePapelesDelCaso(id);
 
     const [tipo, setTipo] = useState<TipoPapel | ''>('');
     const [archivo, setArchivo] = useState<File | null>(null);
@@ -38,19 +36,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
     const [errorSubida, setErrorSubida] = useState('');
     const [sinConfirmar, setSinConfirmar] = useState<{ s3Key: string; tipo: TipoPapel } | null>(null);
 
-    useEffect(() => {
-        let cancelado = false;
-        incidentsApi.getDocuments(id).then((res) => {
-            if (cancelado) return;
-            if (res.success && res.data) setCargado({ clave, archivos: res.data.archivos, error: '', informeNoDisponible: res.data.informeNoDisponible });
-            else setCargado({ clave, archivos: [], error: res.error || 'No se pudieron cargar los papeles del caso.' });
-        }).catch(() => {
-            if (!cancelado) setCargado({ clave, archivos: [], error: 'Error de conexión al cargar los papeles del caso.' });
-        });
-        return () => { cancelado = true; };
-    }, [id, clave]);
-
-    const actual = cargado && cargado.clave === clave ? cargado : null;
     const archivos = useMemo(() => actual?.archivos ?? [], [actual]);
 
     const requeridos = useMemo(() => papelesRequeridos({ ...incidente, papeles: archivos }), [incidente, archivos]);
@@ -63,23 +48,6 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
     const cambiarArchivo = (nuevo: File | null) => {
         setArchivo(nuevo);
         setSinConfirmar(null);
-    };
-
-    const handleDescargar = async (p: PapelDelCaso) => {
-        if (descargando) return;
-        setDescargando(p.papelId);
-        try {
-            const res = await incidentsApi.getEnlacePapel(id, p.papelId);
-            if (!res.success || !res.data?.url) { toast.error(res.error || 'No se pudo preparar la descarga.'); return; }
-            const enlace = document.createElement('a');
-            enlace.href = res.data.url;
-            enlace.rel = 'noopener noreferrer';
-            enlace.click();
-        } catch {
-            toast.error('Error de conexión al preparar la descarga.');
-        } finally {
-            setDescargando(null);
-        }
     };
 
     const puedeAnular = puedeSubir && !estaCerrado(incidente);
@@ -124,7 +92,7 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
             setArchivo(null);
             setFechaDocumento('');
             setSinConfirmar(null);
-            setRecarga((n) => n + 1);
+            recargar();
             onCambio?.();
         } catch {
             setErrorSubida(archivoYaSubido
@@ -255,32 +223,15 @@ export default function PapelesDelCaso({ incidente, puedeSubir, onCambio }: Prop
                         </ul>
                     </div>
 
-                    <div>
-                        {actual.informeNoDisponible && (
-                            <div className="alert alert-warning" role="alert"><div>No pudimos consultar el informe firmado desde la obra. Vuelve a abrir el caso.</div></div>
-                        )}
-                        <div className="inc-ficha-label">
-                            Archivos subidos{archivos.length > 0 ? ` · ${plural(archivos.length, 'archivo', 'archivos')}` : ''}
-                        </div>
-                        {archivos.length === 0 ? (
-                            <p className="inc-ficha-texto inc-ficha-vacio">Todavía no se subió ningún archivo.</p>
-                        ) : (
-                            <ul className="inc-papeles-lista">
-                                {archivos.map((p) => (
-                                    <FilaPapel
-                                        key={p.papelId}
-                                        incidentId={id}
-                                        papel={p}
-                                        puedeAnular={puedeAnular}
-                                        descargando={descargando}
-                                        onDescargar={handleDescargar}
-                                        onAnulado={() => { setRecarga((n) => n + 1); onCambio?.(); }}
-                                        onDesactualizado={() => { setRecarga((n) => n + 1); onCambio?.(); }}
-                                    />
-                                ))}
-                            </ul>
-                        )}
-                    </div>
+                    <ListaPapeles
+                        incidentId={id}
+                        archivos={archivos}
+                        informeNoDisponible={actual.informeNoDisponible}
+                        titulo="Archivos subidos"
+                        vacio="Todavía no se subió ningún archivo."
+                        puedeAnular={puedeAnular}
+                        onCambio={() => { recargar(); onCambio?.(); }}
+                    />
 
                     {puedeSubir && (soloRespaldos ? (
                         <details className="inc-papeles-opcional">

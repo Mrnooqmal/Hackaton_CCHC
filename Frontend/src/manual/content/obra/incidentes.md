@@ -104,6 +104,10 @@ primero hay que reabrirlo.
 
 La plataforma **guarda** los archivos; no tramita ni envía la DIAT ni la DIEP.
 
+Los papeles, el informe firmado y las fotos de todos los casos de la obra también se ven en la
+carpeta [Incidentes y hallazgos](/obra/documentos#la-carpeta-incidentes-y-hallazgos) del
+Repositorio.
+
 **Descargar.** Cada archivo tiene su botón **Descargar**. Al tocarlo se prepara un enlace que
 dura **15 minutos**; abrir la página del caso no descarga nada. La **DIAT** y la **DIEP** traen
 el RUT y datos de salud de la persona afectada: llevan la etiqueta **Datos de salud** y **cada

@@ -366,7 +366,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
         pantalla: 'repositorio',
         visibleSi: { todos: ['repositorio.ver'] },
         ambito: 'obra',
-        version: 1,
+        version: 2,
         reiniciarAlPublicar: false,
         estado: 'publicado',
         titulo: t('Encontrar un documento'),
@@ -385,7 +385,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
             {
                 ancla: 'repositorio.carpetas',
                 titulo: t('Las carpetas'),
-                descripcion: t('Empresa, obra, registros y actividades, documentos de personas y otros. Solo aparecen las que tienen algo. Dentro de cada una, el ojo abre el documento y la flecha lo descarga.'),
+                descripcion: t('Empresa, obra, registros y actividades, documentos de personas y otros. Aparecen las que tienen algo; dentro, el ojo abre el documento y la flecha lo descarga. Si ves el historial de incidentes, en Incidentes y hallazgos están los papeles y fotos de cada caso.'),
             },
             {
                 ancla: 'repositorio.ds44',

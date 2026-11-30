@@ -1,13 +1,12 @@
 import { useState, useEffect } from 'react';
 import type { KeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
     FiPlus, FiAlertTriangle, FiX, FiImage,
     FiCalendar, FiActivity, FiShield, FiZap, FiTrendingUp,
     FiAlertCircle, FiFileText,
     FiPieChart, FiList, FiBarChart2,
-    FiChevronLeft, FiChevronRight, FiCheckCircle, FiClock, FiCircle
+    FiCheckCircle, FiClock, FiCircle
 } from 'react-icons/fi';
 import { incidentsApi } from '../api/client';
 import type { Incident, IncidentStats, AnalyticsData, HallazgoGobernanza } from '../api/client';
@@ -16,6 +15,7 @@ import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { Modal, Select, PageHeader, SegmentedControl, SearchInput, StatCard, EmptyState, IncidentesSkeleton, IncidentesStatsSkeleton } from '../components/ui';
 import { incidenteCerrado, ordenarCasos, ETAPAS_CONSTRUCTIVAS } from '../utils/incidentes';
+import VisorDeFotos from '../components/VisorDeFotos';
 import { fechaCorta } from '../utils/papeles';
 import { esHallazgo } from '../utils/casos';
 import { ancla } from '../ayuda/registro';
@@ -473,32 +473,11 @@ export default function Incidents() {
 
     // Solo las evidencias con imagen disponible son navegables en el carrusel.
     const viewableEvidence = incidentEvidenceItems.filter(item => !!item.url);
-    const lightboxItem = lightboxIndex !== null ? viewableEvidence[lightboxIndex] : null;
 
     const openLightbox = (item: { url?: string }) => {
         const idx = viewableEvidence.findIndex(v => v.url === item.url);
         if (idx >= 0) setLightboxIndex(idx);
     };
-    const showPrevEvidence = () =>
-        setLightboxIndex(i => (i === null ? i : (i - 1 + viewableEvidence.length) % viewableEvidence.length));
-    const showNextEvidence = () =>
-        setLightboxIndex(i => (i === null ? i : (i + 1) % viewableEvidence.length));
-
-    // Navegación por teclado mientras el carrusel está abierto.
-    useEffect(() => {
-        if (lightboxIndex === null) return;
-        const onKey = (e: globalThis.KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                e.stopPropagation();
-                setLightboxIndex(null);
-            } else if (e.key === 'ArrowLeft') showPrevEvidence();
-            else if (e.key === 'ArrowRight') showNextEvidence();
-        };
-        window.addEventListener('keydown', onKey, true);
-        return () => window.removeEventListener('keydown', onKey, true);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [lightboxIndex, viewableEvidence.length]);
-
     return (
         <>
             <div className="page-content">
@@ -1292,50 +1271,7 @@ export default function Incidents() {
                 </Modal>
 
 
-                {lightboxItem && createPortal(
-                    <div className="incident-evidence-lightbox" onClick={() => setLightboxIndex(null)}>
-                        <div className="incident-evidence-lightbox-content" onClick={(e) => e.stopPropagation()}>
-                            <button
-                                type="button"
-                                className="incident-evidence-lightbox-close"
-                                onClick={() => setLightboxIndex(null)}
-                                aria-label="Cerrar imagen"
-                            >
-                                <FiX size={20} />
-                            </button>
-                            {viewableEvidence.length > 1 && (
-                                <button
-                                    type="button"
-                                    className="incident-evidence-lightbox-nav prev"
-                                    onClick={showPrevEvidence}
-                                    aria-label="Imagen anterior"
-                                >
-                                    <FiChevronLeft size={26} />
-                                </button>
-                            )}
-                            <img src={lightboxItem.url} alt={lightboxItem.title} />
-                            {viewableEvidence.length > 1 && (
-                                <button
-                                    type="button"
-                                    className="incident-evidence-lightbox-nav next"
-                                    onClick={showNextEvidence}
-                                    aria-label="Imagen siguiente"
-                                >
-                                    <FiChevronRight size={26} />
-                                </button>
-                            )}
-                            <p>
-                                {lightboxItem.title}
-                                {viewableEvidence.length > 1 && (
-                                    <span className="incident-evidence-lightbox-counter">
-                                        {(lightboxIndex ?? 0) + 1} / {viewableEvidence.length}
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-                    </div>,
-                    document.body,
-                )}
+                <VisorDeFotos fotos={viewableEvidence} indice={lightboxIndex} onIndice={setLightboxIndex} />
 
 
                 <style>{`
@@ -1798,85 +1734,6 @@ export default function Incidents() {
 
                 .incident-evidence-card:hover img {
                     transform: scale(1.05);
-                }
-
-                .incident-evidence-lightbox {
-                    position: fixed;
-                    inset: 0;
-                    background: rgba(0, 0, 0, 0.9);
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    z-index: 1000001;
-                    padding: var(--space-6);
-                }
-
-                .incident-evidence-lightbox-content {
-                    position: relative;
-                    max-width: 90vw;
-                    max-height: 90vh;
-                }
-
-                .incident-evidence-lightbox-content img {
-                    max-width: 100%;
-                    max-height: 80vh;
-                    border-radius: var(--radius-lg);
-                    box-shadow: 0 25px 50px rgba(0,0,0,0.5);
-                }
-
-                .incident-evidence-lightbox-close {
-                    position: absolute;
-                    top: -40px;
-                    right: 0;
-                    background: transparent;
-                    border: none;
-                    color: white;
-                    cursor: pointer;
-                }
-
-                .incident-evidence-lightbox-content p {
-                    margin-top: var(--space-3);
-                    text-align: center;
-                    color: white;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    gap: var(--space-3);
-                }
-
-                .incident-evidence-lightbox-counter {
-                    font-variant-numeric: tabular-nums;
-                    color: rgba(255, 255, 255, 0.7);
-                    font-size: var(--text-sm);
-                }
-
-                .incident-evidence-lightbox-nav {
-                    position: absolute;
-                    top: 50%;
-                    transform: translateY(-50%);
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    width: 44px;
-                    height: 44px;
-                    border-radius: 999px;
-                    background: rgba(0, 0, 0, 0.45);
-                    border: 1px solid rgba(255, 255, 255, 0.2);
-                    color: white;
-                    cursor: pointer;
-                    transition: background 0.15s ease;
-                }
-
-                .incident-evidence-lightbox-nav:hover {
-                    background: rgba(0, 0, 0, 0.75);
-                }
-
-                .incident-evidence-lightbox-nav.prev { left: -56px; }
-                .incident-evidence-lightbox-nav.next { right: -56px; }
-
-                @media (max-width: 640px) {
-                    .incident-evidence-lightbox-nav.prev { left: 8px; }
-                    .incident-evidence-lightbox-nav.next { right: 8px; }
                 }
 
                 @media (max-width: 640px) {

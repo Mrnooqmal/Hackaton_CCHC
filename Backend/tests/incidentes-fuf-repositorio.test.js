@@ -24,6 +24,7 @@ const { definicionesOperacionPara, evaluarItem66 } = require('../lib/completitud
 const { definicionesDocumentalesPara } = require('../lib/completitud-documental');
 const { definicionesPara } = require('../lib/completitud-estructura');
 const { resumenDelCaso } = require('../lib/casos-servidor');
+const { cargarTs } = require('./cargar-ts');
 const incidentes = require('../handlers/incidents-module/handler');
 const estructura = require('../handlers/estructura-module/handler');
 
@@ -145,7 +146,8 @@ test('resumen: no trae nombres, RUT, relato, papeles, nombres de archivo ni clav
         assert.ok(!res.body.includes(prohibido), `no debe contener «${prohibido}»`);
     }
     assert.deepEqual(Object.keys(datos(res)[0]).sort(), [
-        'avance', 'clasificacion', 'clasificado', 'estado', 'fecha', 'gravedad', 'incidentId', 'informeInvestigacion', 'requeridos', 'tipo',
+        'anonimizadoEl', 'avance', 'clasificacion', 'clasificado', 'createdAt', 'estado', 'fecha', 'gravedad', 'hora', 'incidentId',
+        'informeInvestigacion', 'requeridos', 'tipo',
     ]);
     for (const p of datos(res)[0].requeridos) assert.deepEqual(Object.keys(p).sort(), ['cumplido', 'clave', 'etiqueta'].sort());
 });
@@ -209,6 +211,98 @@ test('resumenDelCaso: un hallazgo no lleva gravedad y un caso sin papeles requer
     const i = resumenDelCaso({ incidentId: 'i', tipo: 'incidente', gravedad: 'leve' });
     assert.deepEqual(i.avance, { cumplidos: 0, total: 0, porcentaje: 100 });
     assert.deepEqual(i.requeridos, []);
+});
+
+const documentos = (quien, id) => pedir(quien, 'GET', `/incidents/${id}/documents`);
+const FOTO = (id) => `tenants/${A}/incidentes/${id}/0b6f1c2e-3d4a-4b5c-8d9e-0f1a2b3c4d5e.jpg`;
+
+test('papeles del caso: las fotos de evidencia llegan como enlaces firmados, sin otro dato', async () => {
+    const id = await crear();
+    guardado(id).evidencias = [FOTO(id)];
+    const res = await documentos(como(gestora, SOLO_HISTORIAL), id);
+    assert.equal(res.statusCode, 200, res.body);
+    const { fotos } = datos(res);
+    assert.equal(fotos.length, 1);
+    assert.deepEqual(Object.keys(fotos[0]), ['url']);
+    assert.match(fotos[0].url, /X-Amz-Signature=/);
+    for (const prohibido of ['Juan', '17.777', RELATO, 'Torre A']) {
+        assert.ok(!res.body.includes(prohibido), `no debe contener «${prohibido}»`);
+    }
+});
+
+test('papeles del caso: sin incidentes.historial no entrega las fotos', async () => {
+    const id = await crear();
+    guardado(id).evidencias = [FOTO(id)];
+    const res = await documentos(como(gestora, SOLO_REPORTAR), id);
+    assert.notEqual(res.statusCode, 200);
+    assert.ok(!res.body.includes('X-Amz-Signature'));
+});
+
+test('caso anonimizado: el resumen lo marca y no se entregan fotos ni papeles', async () => {
+    const id = await crear();
+    Object.assign(guardado(id), { anonimizadoEl: '2040-01-01T00:00:00.000Z', evidencias: [FOTO(id)], papeles: undefined });
+    const [c] = datos(await resumen(gest(), obraA));
+    assert.equal(c.anonimizadoEl, '2040-01-01T00:00:00.000Z');
+    const res = await documentos(gest(), id);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(datos(res).fotos, []);
+    assert.deepEqual(datos(res).archivos, []);
+});
+
+const casoResumido = (incidentId, extra = {}) => ({
+    incidentId, tipo: 'incidente', clasificacion: 'incidente', gravedad: 'leve', fecha: '2026-11-10', hora: null, createdAt: null,
+    anonimizadoEl: null, estado: 'abierto', clasificado: true, avance: { cumplidos: 0, total: 0, porcentaje: 100 },
+    requeridos: [], informeInvestigacion: false, ...extra,
+});
+
+test('carpeta del repositorio: abiertos arriba, cerrados y anonimizados abajo, más recientes primero', () => {
+    const { ordenarResumenes } = cargarTs('casosDelRepositorio.ts');
+    const casos = [
+        casoResumido('cerrado', { estado: 'cerrado', fecha: '2026-11-28' }),
+        casoResumido('abierto-viejo', { fecha: '2026-01-02' }),
+        casoResumido('anonimizado', { anonimizadoEl: '2040-01-01', fecha: '2026-11-29' }),
+        casoResumido('hallazgo-cerrado', { clasificacion: 'hallazgo', tipo: 'accion_subestandar', gravedad: null, estado: 'cerrado', fecha: '2026-03-01' }),
+        casoResumido('abierto-tarde', { hora: '17:00' }),
+        casoResumido('abierto-temprano', { hora: '08:00' }),
+        casoResumido('abierto-sin-fecha', { tipo: null, fecha: null }),
+    ];
+    assert.deepEqual(ordenarResumenes(casos).map((c) => c.incidentId), [
+        'abierto-tarde', 'abierto-temprano', 'abierto-viejo', 'abierto-sin-fecha', 'anonimizado', 'cerrado', 'hallazgo-cerrado',
+    ]);
+    assert.equal(casos[0].incidentId, 'cerrado');
+});
+
+test('carpeta del repositorio: filtra por clase y busca por tipo, estado y fecha sin tildes', () => {
+    const { filtrarPorClase, buscarCasos, estadoDelCaso, tituloDelCaso } = cargarTs('casosDelRepositorio.ts');
+    const casos = [
+        casoResumido('accidente', { tipo: 'accidente', gravedad: 'grave' }),
+        casoResumido('hallazgo', { clasificacion: 'hallazgo', tipo: 'condicion_subestandar', gravedad: null, estado: 'cerrado', fecha: '2026-03-01' }),
+    ];
+    const ids = (lista) => lista.map((c) => c.incidentId);
+    assert.deepEqual(ids(filtrarPorClase(casos, 'todos')), ['accidente', 'hallazgo']);
+    assert.deepEqual(ids(filtrarPorClase(casos, 'incidente')), ['accidente']);
+    assert.deepEqual(ids(filtrarPorClase(casos, 'hallazgo')), ['hallazgo']);
+    assert.deepEqual(ids(buscarCasos(casos, 'condicion')), ['hallazgo']);
+    assert.deepEqual(ids(buscarCasos(casos, 'CERRADO')), ['hallazgo']);
+    assert.deepEqual(ids(buscarCasos(casos, 'grave')), ['accidente']);
+    assert.deepEqual(ids(buscarCasos(casos, '2026-03')), ['hallazgo']);
+    assert.deepEqual(ids(buscarCasos(casos, 'andamio')), []);
+    assert.equal(tituloDelCaso(casos[0]), 'Accidente · grave');
+    assert.equal(estadoDelCaso({ ...casos[0], anonimizadoEl: '2040-01-01' }), 'Anonimizado');
+});
+
+test('carpeta del repositorio: exige el permiso, carga cada caso al desplegarlo y usa solo las rutas del módulo', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', 'Frontend', 'src', ...p), 'utf8');
+    assert.match(leer('pages', 'DocumentsRepository.tsx'), /puedeVerIncidentes[\s\S]{0,160}PERMISSIONS\.INCIDENTES_HISTORIAL/);
+    assert.match(leer('components', 'repositorio', 'CasoEnRepositorio.tsx'), /\{abierto && \(/);
+    for (const archivo of ['CarpetaIncidentes', 'CasoEnRepositorio', 'DocumentosDelCaso', 'ListaDeCasos']) {
+        assert.doesNotMatch(leer('components', 'repositorio', `${archivo}.tsx`), /uploadsApi|documentsApi|\/uploads/, archivo);
+    }
+    for (const archivo of [['components', 'ListaPapeles.tsx'], ['hooks', 'usePapelesDelCaso.ts'], ['hooks', 'useCasosDeLaObra.ts']]) {
+        assert.doesNotMatch(leer(...archivo), /uploadsApi|documentsApi|\/uploads/, archivo.join('/'));
+    }
 });
 
 const AHORA = new Date('2026-09-10T12:00:00.000Z');

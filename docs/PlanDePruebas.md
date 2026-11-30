@@ -691,6 +691,14 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
   - [ ] En un caso cerrado no aparece "Anular".
   - [ ] "Quién lo corrige" solo ofrece a personas con `incidentes.historial`.
 
+- [ ] **14.10 bis** `[J][P][S]` Como desarrollador quiero ver los documentos de los casos desde el Repositorio.
+  - [ ] En General aparece la carpeta "Incidentes y hallazgos" con la cantidad de casos; sin `incidentes.historial` no aparece.
+  - [ ] Los abiertos van arriba y los cerrados abajo, del más reciente al más antiguo; el filtro separa incidentes y accidentes de hallazgos.
+  - [ ] Al desplegar un caso se ven sus papeles (los anulados marcados), el informe firmado y las fotos; antes de desplegar no se piden.
+  - [ ] "Descargar" una DIAT deja el registro de acceso a datos de salud, igual que desde el caso.
+  - [ ] Un caso anonimizado no ofrece documentos.
+  - [ ] En celular y en tema oscuro se lee y se usa sin desplazamiento horizontal.
+
 - [ ] **14.11** `[J][P]` Como desarrollador quiero descargar un papel, para validar el enlace firmado y la auditoría.
   - [ ] Abrir la página del caso no descarga ni registra nada: la lista no trae enlaces.
   - [ ] "Descargar" prepara un enlace que dura 15 minutos y baja el archivo con un nombre neutro (tipo y fecha, por ejemplo `diat-2026-11-11.pdf`), no con el nombre original.

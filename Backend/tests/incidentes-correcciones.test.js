@@ -358,7 +358,7 @@ test('el nombre de descarga se codifica según RFC 5987 (incluye \' ( ) * !) y e
 });
 
 test('el frontend pide el enlace al hacer clic en Descargar y no usa una URL de la lista', () => {
-    const fuenteTsx = leer('Frontend', 'src', 'components', 'PapelesDelCaso.tsx');
+    const fuenteTsx = leer('Frontend', 'src', 'components', 'ListaPapeles.tsx');
     assert.match(fuenteTsx, /getEnlacePapel\(/);
     assert.doesNotMatch(fuenteTsx, /href=\{p\.url\}/);
     assert.doesNotMatch(leer('Frontend', 'src', 'api', 'incidents.api.ts'), /Enlace firmado de 15 minutos\.\s*\n\s*url: string/);

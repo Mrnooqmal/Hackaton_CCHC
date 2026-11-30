@@ -25,21 +25,43 @@ los suyos.
 
 ![Repositorio con las pestañas General, Personal y Mis documentos](/img/documentos/repositorio.png)
 
-En **General** aparecen las carpetas que tienen contenido:
+En **General** aparecen las carpetas que tienen contenido (**Incidentes y hallazgos** aparece
+aunque la obra todavía no tenga casos, para quien puede verla):
 
 | Carpeta | Qué contiene |
 | --- | --- |
 | **Documentos de empresa** | Los que valen para todas las obras: reglamento, política, plantillas de onboarding. |
 | **Documentos de obra** | Los propios de esta obra. |
 | **DS44 · Cumplimiento** | No es una carpeta de archivos: es el **Formulario Único de Fiscalización** ordenado por sección, con cada requisito y el documento que lo acredita. |
+| **Incidentes y hallazgos** | Los casos de la obra con sus papeles, el informe firmado y las fotos. Solo con el permiso **Ver historial** de incidentes. |
 | **Registros y actividades** | Actas y registros que salen de la operación diaria. |
 | **Documentos de personas** | Lo que pertenece a una persona en particular. |
 | **Repositorio general** y **Otros** | Lo que no calza en las anteriores. |
 
 Con **Buscar en todo el repositorio…**
-encuentras cualquier archivo. Cada documento tiene botones para **Previsualizar** (verlo sin
+encuentras cualquier archivo (los de un caso se buscan [por el caso](#la-carpeta-incidentes-y-hallazgos)). Cada documento tiene botones para **Previsualizar** (verlo sin
 descargarlo) y **Descargar**. Si ves **Sin archivo**, el documento existe pero todavía falta
 subir el archivo.
+
+## La carpeta Incidentes y hallazgos
+
+La ven quienes tienen el permiso **Ver historial** de incidentes, en la pestaña **General**. La
+carpeta indica cuántos casos tiene la obra. Adentro, los casos **abiertos** van arriba y los
+cerrados abajo, del más reciente al más antiguo, y puedes ver **Todos**, solo **Incidentes** (con
+los accidentes) o solo **Hallazgos**.
+
+Toca un caso para desplegar sus documentos:
+
+- **Papeles e informe firmado** — los archivos subidos al caso (los anulados quedan marcados) y el
+  informe firmado desde la obra. Se bajan con **Descargar**, igual que en la página del caso: el
+  enlace dura 15 minutos y la descarga de documentos con datos de salud queda registrada.
+- **Fotos de evidencia** — tócalas para verlas en grande.
+
+Desde la carpeta no se suben ni se anulan papeles: para eso entra con **Ver caso**. Un caso
+**Anonimizado** ya no tiene documentos para mostrar.
+
+El buscador también encuentra casos por tipo (accidente, hallazgo…), gravedad, estado (abierto,
+cerrado) o fecha. No busca por el nombre de los archivos de un caso ni por el relato.
 
 ## La carpeta DS44 · Cumplimiento
 
