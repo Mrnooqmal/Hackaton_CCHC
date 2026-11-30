@@ -240,7 +240,7 @@ Registradas como D-43 en `docs/gobernanza-y-seguridad-de-datos.md`.
 
 ### Segunda tanda del 29 de noviembre
 
-- **Plazo de retención:** lo fijan solo el afectado, quien generó el reporte, el responsable del hallazgo y los responsables de medidas antiguas, como antes del rediseño (`personasDePlazo`). Quien clasificó, cerró, reabrió, verificó o subió papeles sigue en la exportación al titular y en el informe de brecha (`personasDe`), pero no alarga el plazo: un prevencionista vigente dejaba el caso sin anonimizar.
+- **Plazo de retención:** lo fijan solo el afectado, quien generó el reporte, el responsable del hallazgo y los responsables de medidas antiguas, como antes del rediseño (`personasDePlazo`). Quien clasificó, cerró, reabrió, verificó o subió papeles sigue en la exportación al titular y en el informe de brecha (`personasDe`), pero no alarga el plazo: un prevencionista vigente dejaba el caso sin anonimizar. La retención legal, en cambio, se revisa sobre todas las personas de `personasDe`: si alguna la tiene, el caso y sus archivos se conservan sin fecha y quedan en `conservados` como `retencion_legal`. Las personas del lote, y los titulares que se auditan al ejecutarlo, siguen siendo las que fijan el plazo.
 - **Cierre desde la obra:** sin archivo del informe responde 502 y no cierra ni enlaza. El documento y la firma ya quedaron escritos y no se deshacen. Un hallazgo se rechaza antes de firmar. El botón solo aparece con `incidentes.calificar_accidente`.
 - **Consulta de documentos en `/uploads`:** lee todas las páginas. Si falla, responde 503 en todas las rutas, incluido el borrado: sin la lista no se sabe si un archivo es de salud o respalda un documento.
 - **Claves fuera de `tenants/{empresa}/`:** solo se admiten si un documento propio ya las referencia, también en las plantillas. Las formas antiguas no dicen de qué empresa son.
@@ -322,15 +322,15 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 
 **Carpeta del Repositorio.** Se despliegan juntos backend y frontend: con un backend anterior, la carpeta no muestra las fotos ni marca los anonimizados. El informe firmado desde la obra sigue apareciendo además en "Documentos de obra", con las acciones genéricas de documentos.
 
-**Dónde va.** El pull request #10 hacia `pruebas` lleva las correcciones de D-43 y las de privacidad y acceso. Pruebas del 29 de noviembre sobre el árbol de trabajo: backend 1827, con 1818 aprobadas y 9 que fallan por el entorno Windows (barras de las rutas, Python y el script de despliegue), corridas en una copia con finales de línea LF; frontend 110 de 110; `npm run build` sin errores. Playwright no se corrió ese día. Las correcciones de la última revisión y la de `/uploads/confirm` se probaron solo con pruebas automáticas, no contra dev.
+**Dónde va.** El pull request #10 hacia `pruebas` lleva las correcciones de D-43 y las de privacidad y acceso. Pruebas del 29 de noviembre sobre el árbol de trabajo: backend 1852, con 1843 aprobadas y 9 que fallan por el entorno Windows (barras de las rutas, Python y el script de despliegue), corridas en una copia con finales de línea LF; frontend 110 de 110; `npm run build` sin errores; Playwright completo, 93 de 93, con Microsoft Edge y una configuración temporal, porque en este equipo no está Chromium y la configuración del repositorio usa la sintaxis de variables de bash. La prueba de la carpeta fallaba a veces porque volvía a navegar antes de que terminara la descarga; ahora la espera. Las correcciones de la última revisión, la de `/uploads/confirm`, la de retención legal y la del registro de plantillas descartadas se probaron solo con pruebas automáticas, no contra dev.
 
 **Pendiente.**
 - Aprobación de otra persona.
 - Descripción del pull request: revisar que mencione D-43 y adjuntar capturas.
 - Integrar lo que `pruebas` haya avanzado antes de mezclar.
-- Correr Playwright.
 - Base de conocimiento (`okf/`, rama `docs/okf`): agregar D-43 y la anulación de papeles cuando esa rama tenga estos documentos.
 - Coordinar con Adrean la fase ACTUAR y los indicadores de `RegistroService`.
+- Al sincronizar plantillas, un fallo al leer en S3 la huella del archivo nuevo todavía corta toda la sincronización.
 - Si dos documentos referencian el mismo archivo y solo uno es de salud, `/uploads` aplica el resguardo según cuál aparezca primero. Es anterior al rediseño.
 - Un documento guardado antes con una clave antigua ajena sigue contando como referencia propia: revisar los datos.
 - Editar, gobernanza e investigaciones devuelven el incidente completo a quien puede gestionar sin `incidentes.historial`.
@@ -339,6 +339,8 @@ El código va sin comentarios, así que las razones que no se ven en él quedan 
 **Por decidir.**
 - Si falla la escritura del informe en S3, queda en el repositorio un informe firmado sin archivo. Evitarlo toca `RegistroService`.
 - Para que un trabajador sea responsable de un hallazgo hay que darle `incidentes.historial`, que abre también las DIAT y DIEP de toda la empresa. Confirmar que es lo que se quiere.
+- El lote de retención nombra como personas afectadas, y audita como titulares, solo a quienes fijan el plazo, aunque al anonimizar un caso también se borran los datos de quienes lo gestionaron.
+- El lote de una solicitud de supresión no revisa la retención legal de la persona.
 
 **Levantar el entorno en otro computador.**
 1. `git switch incidentes-rediseño` y `npm ci` en `Backend/` y en `Frontend/`.

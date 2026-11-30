@@ -22,7 +22,7 @@ const PAPEL = {
     subidoEn: '2026-11-11T12:00:00.000Z', fechaDocumento: null, tamano: 1000, contieneSalud: true,
 };
 
-async function preparar(page, { permisos = ['repositorio.ver', 'incidentes.historial'], tema = 'light' } = {}) {
+async function preparar(page, { permisos = ['repositorio.ver', 'incidentes.historial'], tema = 'light', esperaDeCasos = null } = {}) {
     const llamadas = [];
     const usuario = {
         personaId: 'p-1', tenantId: 't-1', nombre: 'Ana', apellidoPaterno: 'Rojas', rol: 'prevencionista',
@@ -43,7 +43,10 @@ async function preparar(page, { permisos = ['repositorio.ver', 'incidentes.histo
         if (pathname === '/auth/me') return json({ user: usuario, session: { expiresAt: new Date(Date.now() + 3600e3).toISOString() } });
         if (pathname === '/obras') return json([OBRA]);
         if (pathname === '/documents') return json({ documents: [], types: {} });
-        if (pathname === '/incidents/casos-resumen') return json(CASOS);
+        if (pathname === '/incidents/casos-resumen') {
+            await esperaDeCasos;
+            return json(CASOS);
+        }
         if (pathname === '/incidents/i-abierto/documents') {
             return json({
                 archivos: [
@@ -87,14 +90,17 @@ test('la carpeta ordena los casos y pide los documentos de un caso solo al despl
 
     await page.getByRole('button', { name: 'Descargar' }).first().click();
     await expect.poll(() => llamadas.includes('/incidents/i-abierto/documents/papel-1/enlace')).toBe(true);
+    await page.waitForURL(`${API}/archivo`);
 
     await page.goto('/documents-repository');
     await carpeta(page).click();
     await casos(page).nth(1).click();
     await page.getByRole('button', { name: 'Ver foto 1 del caso' }).click();
     await expect(page.getByRole('dialog', { name: 'Foto 1 del caso' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cerrar imagen' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Foto 1 del caso' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ver foto 1 del caso' })).toBeFocused();
 
     await page.getByRole('radio', { name: /Hallazgos/ }).click();
     await expect(casos(page)).toHaveCount(1);
@@ -111,6 +117,19 @@ test('un caso anonimizado no pide documentos y el buscador encuentra casos', asy
     await page.getByPlaceholder('Buscar en todo el repositorio…').fill('condicion');
     await expect(casos(page)).toHaveCount(1);
     await expect(page.getByText('Sin resultados')).toHaveCount(0);
+});
+
+test('al buscar mientras cargan los casos muestra la carga y no «Sin resultados»', async ({ page }) => {
+    let soltar;
+    await preparar(page, { esperaDeCasos: new Promise((r) => { soltar = r; }) });
+    await page.goto('/documents-repository');
+    await expect(carpeta(page)).toContainText('Cargando…');
+    await page.getByPlaceholder('Buscar en todo el repositorio…').fill('condicion');
+    await expect(page.getByText('Buscando en los casos…')).toBeVisible();
+    await expect(page.getByText('Sin resultados')).toHaveCount(0);
+    soltar();
+    await expect(casos(page)).toHaveCount(1);
+    await expect(page.getByText('Buscando en los casos…')).toHaveCount(0);
 });
 
 test('sin incidentes.historial no hay carpeta ni se piden casos', async ({ page }) => {

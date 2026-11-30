@@ -264,7 +264,11 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
     // Evidencia persona-level reutilizada (examen altura/vigilancia vigente): el
     // ítem nace COMPLETO porque la evidencia ya es válida y vigente en la persona.
     const reuse = docConfig.evidenciaReuse || null;
-    const plantilla = docConfig.plantilla && !await archivoNoAdmitido([docConfig.plantilla.fileKey], tenantId) ? docConfig.plantilla : null;
+    const descartada = Boolean(docConfig.plantilla) && await archivoNoAdmitido([docConfig.plantilla.fileKey], tenantId);
+    if (descartada) {
+        console.warn(`Plantilla descartada por clave de archivo no admitida (empresa ${tenantId}, documento ${documentId}, tipo ${docConfig.tipo}): el documento queda sin archivo.`);
+    }
+    const plantilla = descartada ? null : docConfig.plantilla || null;
     if (reuse) {
         asignacion.estado = 'firmado';
         asignacion.fechaFirma = now;
@@ -822,7 +826,15 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
 
         // Si ya tiene exactamente esa plantilla, no hay nada que hacer.
         if (doc.s3Key === ch.plantilla.fileKey) continue;
-        if (await archivoNoAdmitido([ch.plantilla.fileKey], tenantId)) continue;
+        try {
+            if (await archivoNoAdmitido([ch.plantilla.fileKey], tenantId)) {
+                console.warn(`Plantilla descartada por clave de archivo no admitida (empresa ${tenantId}, documento ${doc.documentId}, tipo ${doc.tipo}): el documento no cambia.`);
+                continue;
+            }
+        } catch (e) {
+            console.error(`No se pudo comprobar la plantilla del documento ${doc.documentId}:`, e.name);
+            continue;
+        }
 
         // RENOVACIÓN: el documento ya tenía un archivo (versión previa) que cambió.
         // Hay que reabrir la firma para TODOS (incluidos los que ya firmaron la

@@ -30,7 +30,7 @@ import { plural } from '../utils/plural';
 import { AMBITO as AMBITO_FUF } from '../utils/estructuraPreventiva';
 import { PERMISSIONS } from '../permissions';
 import { useToast } from '../context/ToastContext';
-import { AlertBanner, Select, PageHeader, SegmentedControl } from '../components/ui';
+import { AlertBanner, Select, PageHeader, SegmentedControl, LoadingSpinner } from '../components/ui';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
@@ -221,6 +221,7 @@ export default function DocumentsRepository() {
     const casosDeLaObra = useCasosDeLaObra(selectedObraId, puedeVerIncidentes);
     const casosEncontrados = puedeVerIncidentes && isSearching ? buscarCasos(casosDeLaObra.casos, searchTerm) : [];
     const enCarpetaIncidentes = openFolder === 'incidentes' && !isSearching && puedeVerIncidentes;
+    const buscandoCasos = puedeVerIncidentes && isSearching && casosDeLaObra.cargando;
     const contadorDeCasos = () => {
         if (casosDeLaObra.cargando) return 'Cargando…';
         if (casosDeLaObra.error) return 'No se pudo cargar';
@@ -703,7 +704,7 @@ export default function DocumentsRepository() {
                     personal el formulario no aplica, así que ahí la carpeta vuelve a
                     ser una lista: sin esto quedaría en blanco. */}
                 {!loading && !sinDatos && selectedObraId && !showFolders && !enCarpetaIncidentes && (openFolder !== 'ds44' || isSearching || !puedeVerFuf)
-                    && (visibleDocuments.length > 0 || casosEncontrados.length === 0) && (
+                    && (visibleDocuments.length > 0 || (casosEncontrados.length === 0 && !buscandoCasos)) && (
                     visibleDocuments.length === 0 ? (
                         <div className="repo-empty">
                             <div className="repo-empty-icon"><FiFileText size={34} /></div>
@@ -756,6 +757,8 @@ export default function DocumentsRepository() {
                         </div>
                     )
                 )}
+
+                {!loading && !sinDatos && buscandoCasos && <LoadingSpinner label="Buscando en los casos…" />}
 
                 {!loading && !sinDatos && puedeVerIncidentes && isSearching && casosDeLaObra.error && (
                     <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-3)' }}>

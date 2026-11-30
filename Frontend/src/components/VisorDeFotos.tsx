@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FiChevronLeft, FiChevronRight, FiExternalLink, FiX } from 'react-icons/fi';
 
@@ -17,6 +17,15 @@ interface Props {
 export default function VisorDeFotos({ fotos, indice, onIndice, conEnlace = false }: Props) {
     const total = fotos.length;
     const foto = indice === null ? undefined : fotos[indice];
+    const abierto = Boolean(foto);
+    const botonCerrar = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (!abierto) return undefined;
+        const previo = document.activeElement as HTMLElement | null;
+        botonCerrar.current?.focus();
+        return () => previo?.focus();
+    }, [abierto]);
 
     const anterior = () => { if (indice !== null) onIndice((indice - 1 + total) % total); };
     const siguiente = () => { if (indice !== null) onIndice((indice + 1) % total); };
@@ -39,7 +48,7 @@ export default function VisorDeFotos({ fotos, indice, onIndice, conEnlace = fals
     return createPortal(
         <div className="incident-evidence-lightbox" onClick={() => onIndice(null)}>
             <div className="incident-evidence-lightbox-content" role="dialog" aria-modal="true" aria-label={foto.title} onClick={(e) => e.stopPropagation()}>
-                <button type="button" className="incident-evidence-lightbox-close" onClick={() => onIndice(null)} aria-label="Cerrar imagen">
+                <button ref={botonCerrar} type="button" className="incident-evidence-lightbox-close" onClick={() => onIndice(null)} aria-label="Cerrar imagen">
                     <FiX size={20} />
                 </button>
                 {total > 1 && (

@@ -25,6 +25,7 @@ const { RegistroService } = require('../lib/services/RegistroService');
 const { eventBus } = require('../lib/events/EventBus');
 const { fuente } = require('../lib/gobernanza/inventario');
 const { planDeRetencion } = require('../lib/gobernanza/retencion');
+const { contenidoDesdePlan, huellaDe, validarTamano, validarAprobacion, validarEjecucion } = require('../lib/gobernanza/lotes');
 const { TIPOS_SALUD } = require('../lib/documentos-salud');
 const lotes = require('../handlers/gobernanza/lotes');
 const incidentes = require('../handlers/incidents-module/handler');
@@ -145,6 +146,36 @@ test('el afectado registrado al clasificar sí fija el plazo', () => {
         persona('afectada', 'activo', 'h-afectada'), persona('reporta', 'desvinculado'), persona('prevencion', 'desvinculado'),
     ]);
     assert.deepEqual(plan.acciones, []);
+});
+
+test('la retención legal de quien solo gestionó el caso suspende su anonimización y el borrado de sus archivos', () => {
+    const foto = 'tenants/t/incidentes/i1/foto.jpg';
+    const papel = 'tenants/t/incidentes/i1/diat.pdf';
+    const caso = { ...casoGestionado, evidencias: [foto], papeles: [{ ...casoGestionado.papeles[0], s3Key: papel }] };
+    const sinMarca = [persona('afectada', 'desvinculado', 'h-afectada'), persona('reporta', 'desvinculado'), persona('prevencion', 'activo')];
+    const conMarca = [sinMarca[0], sinMarca[1], { ...sinMarca[2], retencionLegal: { motivo: 'juicio' } }];
+    const antes = planDe(caso, sinMarca);
+    const despues = planDe(caso, conMarca);
+    assert.deepEqual(antes.archivos.suprimir.sort(), [papel, foto]);
+    assert.deepEqual(despues.acciones, []);
+    assert.deepEqual(despues.archivos.suprimir, []);
+    assert.deepEqual(despues.archivos.conservarHasta, { [foto]: 'indefinido', [papel]: 'indefinido' });
+    assert.deepEqual(despues.conservados, [{ tabla: 'INCIDENTS_TABLE', clave: { incidentId: 'i1' }, conservarHasta: 'indefinido', porque: 'retencion_legal' }]);
+
+    const propuesto = contenidoDesdePlan(antes, {});
+    const actual = contenidoDesdePlan(despues, {});
+    assert.deepEqual(actual, { operaciones: [], archivos: [], personas: [] });
+    assert.throws(() => validarTamano(actual), { codigo: 'LOTE_VACIO' });
+    const lote = { estado: 'propuesto', contenido: propuesto, huella: huellaDe(propuesto) };
+    const vista = { huellaVista: lote.huella, huellaActual: huellaDe(actual) };
+    assert.throws(() => validarAprobacion(lote, vista), { codigo: 'DESACTUALIZADO' });
+    assert.throws(() => validarEjecucion({ ...lote, estado: 'aprobado' }, { ...vista, actor: { personaId: 'otra' } }), { codigo: 'DESACTUALIZADO' });
+});
+
+test('la retención legal se informa aunque ninguna persona del caso fije su plazo', () => {
+    const plan = planDe({ incidentId: 'i2', tenantId: 't', cierre: { cerradoPor: 'prevencion' } },
+        [{ ...persona('prevencion', 'activo'), retencionLegal: { motivo: 'juicio' } }]);
+    assert.deepEqual(plan.conservados.map((c) => [c.clave.incidentId, c.porque]), [['i2', 'retencion_legal']]);
 });
 
 test('si el informe no quedó guardado, cerrar desde la obra responde 502 y no cierra ni enlaza', async () => {

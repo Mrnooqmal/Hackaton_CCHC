@@ -317,6 +317,62 @@ test('la identidad de la empresa no acepta una clave de logo escrita por el clie
     assert.ok(!tenant.preferencias.logoOscuroKey);
 });
 
+const kitJornal = (...items) => [{ codigo: 'JORNAL', label: 'Jornal', kit: items.map(([key, fileKey]) => ({ key, tipo: key, alcancePlantilla: 'tenant', plantilla: { fileKey, nombre: 'p.pdf' } })) }];
+const capturarLogs = () => {
+    const lineas = [];
+    console.warn = (...a) => lineas.push(a.join(' '));
+    console.error = (...a) => lineas.push(a.join(' '));
+    return lineas;
+};
+
+test('una plantilla descartada queda en el log sin datos personales, al sincronizar y al crear el documento', async () => {
+    const ajena = `tenants/${B}/plantillas/Rosa-11111111-1.pdf`;
+    await ponerDocumento('d-kit', { tipo: 'IRL', clasificacion: 'diario', kitItemKey: 'IRL', cargosOrigen: ['JORNAL'], s3Key: null });
+    const lineas = capturarLogs();
+    await personasModulo.syncPlantillasToWorkers({ tenantId: A, oldCargos: [], newCargos: kitJornal(['IRL', ajena]) });
+    assert.ok(lineas.some((l) => l.includes('Plantilla descartada') && l.includes('documento d-kit')), lineas.join('\n'));
+
+    const original = TenantService.prototype.getById;
+    TenantService.prototype.getById = async () => ({ reglas: { cargos: kitJornal(['REGLAMENTO_INTERNO', ajena]) } });
+    try {
+        await personasModulo.ensureCompanyDocsForPersona({ tenantId: A, persona: { tenantId: A, personaId: trabajadora, nombre: 'Rosa', rut: '11.111.111-1', rol: 'trabajador' } });
+    } finally {
+        TenantService.prototype.getById = original;
+    }
+    const creado = doble.items('DOCUMENTS_TABLE').find((d) => d.tipo === 'REGLAMENTO_INTERNO');
+    assert.equal(creado.s3Key, null);
+    assert.ok(lineas.some((l) => l.includes('Plantilla descartada') && l.includes(`documento ${creado.documentId}`)), lineas.join('\n'));
+    for (const dato of ['Rosa', '11111111', '11.111.111']) assert.ok(!lineas.join('\n').includes(dato), lineas.join('\n'));
+});
+
+test('si falla la consulta de una plantilla, la sincronización sigue con los demás documentos', async () => {
+    const buena = `tenants/${A}/plantillas/pts.pdf`;
+    subida(buena, { ContentType: 'application/pdf' });
+    for (const [id, tipo] of [['d-falla', 'IRL'], ['d-sigue', 'PTS']]) {
+        await ponerDocumento(id, { tipo, clasificacion: 'diario', kitItemKey: tipo, cargosOrigen: ['JORNAL'], s3Key: null });
+    }
+    const lineas = capturarLogs();
+    const enviar = docClient.send;
+    let consultas = 0;
+    docClient.send = async function conFalla(cmd) {
+        if (cmd.constructor.name === 'QueryCommand' && cmd.input.IndexName === 'tenantId-index' && ++consultas === 2) {
+            throw Object.assign(new Error('sin respuesta'), { name: 'TimeoutError' });
+        }
+        return enviar.call(this, cmd);
+    };
+    let resultado;
+    try {
+        resultado = await personasModulo.syncPlantillasToWorkers({ tenantId: A, oldCargos: [], newCargos: kitJornal(['IRL', 'general/irl.pdf'], ['PTS', buena]) });
+    } finally {
+        delete docClient.send;
+    }
+    const clave = (id) => doble.items('DOCUMENTS_TABLE').find((d) => d.documentId === id).s3Key;
+    assert.equal(resultado.actualizados, 1);
+    assert.equal(clave('d-falla'), null);
+    assert.equal(clave('d-sigue'), buena);
+    assert.ok(lineas.some((l) => l.includes('No se pudo comprobar la plantilla del documento d-falla')), lineas.join('\n'));
+});
+
 test('una plantilla con el archivo de otra empresa no llega a los documentos', async () => {
     await ponerDocumento('d-kit', { tipo: 'IRL', clasificacion: 'diario', kitItemKey: 'IRL', cargosOrigen: ['JORNAL'], s3Key: null });
     const kit = (fileKey) => [{ codigo: 'JORNAL', label: 'Jornal', kit: [{ key: 'IRL', tipo: 'IRL', alcancePlantilla: 'tenant', plantilla: { fileKey, nombre: 'p.pdf' } }] }];

@@ -126,11 +126,16 @@ function planDeRetencion({ personas = [], registros = {}, empresa = {}, hoy = ne
         for (const it of registros[fuente.tabla] || []) {
             const involucradas = [...new Set((fuente.personasDePlazo || fuente.personasDe)(it, ctx))];
             const archivos = fuente.archivosDe(it);
+            const clave = fuente.clave(it);
+            if (fuente.personasDe(it, ctx).some((id) => porId.get(id)?.retencionLegal)) {
+                archivos.forEach((k) => conservar(k, INDEFINIDO));
+                plan.conservados.push({ tabla: fuente.tabla, clave, conservarHasta: INDEFINIDO, porque: 'retencion_legal' });
+                continue;
+            }
             // Sin personas identificables: no vence por personas (regla 5).
             if (involucradas.length === 0) { archivos.forEach((k) => conservar(k, INDEFINIDO)); continue; }
 
             const hasta = plazoMayor(involucradas.map((id) => (plazo.has(id) ? plazo.get(id) : INDEFINIDO)));
-            const clave = fuente.clave(it);
             const vencidaAlguna = involucradas.some((id) => plazo.get(id) !== INDEFINIDO && plazo.get(id) <= hoy);
 
             if (hasta !== INDEFINIDO && hasta <= hoy) {
@@ -148,11 +153,10 @@ function planDeRetencion({ personas = [], registros = {}, empresa = {}, hoy = ne
                 // Se informa lo que involucra a alguien vencido y sin embargo se
                 // conserva, con la razón: es lo que se le responde al titular.
                 if (vencidaAlguna) {
-                    const legal = involucradas.some((id) => porId.get(id)?.retencionLegal) || empresa.retencionLegal;
                     const desconocida = involucradas.some((id) => !porId.has(id));
                     plan.conservados.push({
                         tabla: fuente.tabla, clave, conservarHasta: iso(hasta),
-                        porque: legal ? 'retencion_legal' : desconocida ? 'persona_no_identificada' : 'grupal',
+                        porque: desconocida ? 'persona_no_identificada' : 'grupal',
                     });
                 }
             }

@@ -26,6 +26,8 @@ import { abrirHtmlEnPestana, htmlImpresionIncidentes } from '../utils/informesHt
 
 const INCIDENT_EVIDENCE_BASE_URL = (import.meta.env.VITE_INCIDENT_EVIDENCE_BASE_URL || '').replace(/\/+$/, '');
 
+const fechaDelCaso = (valor: unknown) => fechaCorta(String(valor || '').slice(0, 10));
+
 const buildEvidenceUrl = (s3Key: string) => {
     if (!s3Key) return '';
     if (/^https?:\/\//i.test(s3Key)) {
@@ -892,7 +894,7 @@ export default function Incidents() {
                                                         {(incident.realizadoPor?.nombre || incident.trabajadorNombre) && (
                                                             <><span>{incident.realizadoPor?.nombre || incident.trabajadorNombre}</span><span className="dot">·</span></>
                                                         )}
-                                                        <span>{fechaCorta(String(incident.fecha || '').slice(0, 10))}</span>
+                                                        <span>{fechaDelCaso(incident.fecha)}</span>
                                                         {incident.evidencias?.length > 0 && (
                                                             <><span className="dot">·</span><span><FiImage size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />{incident.evidencias.length} foto{incident.evidencias.length !== 1 ? 's' : ''}</span></>
                                                         )}
@@ -955,7 +957,7 @@ export default function Incidents() {
                                                     <div className="incident-row-eyebrow">{getTipoLabel(incident.tipo)}</div>
                                                     <p className="incident-row-desc">{incident.descripcion || 'Sin descripción registrada'}</p>
                                                     <div className="incident-row-meta">
-                                                        <span>{fechaCorta(String(incident.fecha || '').slice(0, 10))}</span>
+                                                        <span>{fechaDelCaso(incident.fecha)}</span>
                                                     </div>
                                                 </div>
                                                 <div className="incident-row-status">
@@ -981,7 +983,7 @@ export default function Incidents() {
                         setLightboxIndex(null);
                     }}
                     title={`Detalle del ${selectedIncident ? getTipoLabel(selectedIncident.tipo) : ''}`}
-                    subtitle={`Reportado el ${selectedIncident ? fechaCorta(String(selectedIncident.fecha || '').slice(0, 10)) : ''}`}
+                    subtitle={`Reportado el ${selectedIncident ? fechaDelCaso(selectedIncident.fecha) : ''}`}
                     icon={<FiAlertTriangle size={24} />}
                     size="xl"
                     footer={
@@ -1021,7 +1023,7 @@ export default function Incidents() {
                                 {renderGravedadBadge(selectedIncident.gravedad)}
                                 <span style={{ flexGrow: 1 }} />
                                 <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-                                    {fechaCorta(String(selectedIncident.fecha || '').slice(0, 10))}
+                                    {fechaDelCaso(selectedIncident.fecha)}
                                     {selectedIncident.hora && ` · ${selectedIncident.hora}`}
                                 </span>
                             </div>
@@ -1161,7 +1163,7 @@ export default function Incidents() {
                                                         </div>
                                                         <div className="inc-gob-row">
                                                             <span>Plazo de respuesta</span>
-                                                            <strong>{gob.plazoRespuestaISO ? fechaCorta(String(gob.plazoRespuestaISO || '').slice(0, 10)) : 'Sin definir'}</strong>
+                                                            <strong>{gob.plazoRespuestaISO ? fechaDelCaso(gob.plazoRespuestaISO) : 'Sin definir'}</strong>
                                                         </div>
                                                         {gob.comentarioCierre && (
                                                             <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
