@@ -37,6 +37,9 @@ Cuando una persona pide algo sobre sus datos (por correo, carta, en persona en o
    - **Cuándo llegó** — el plazo de respuesta parte **cuando llegó la solicitud**, no cuando se
      registra. **Esta fecha no se puede corregir después.**
    - **Detalle** *(opcional)* — qué pide, en sus palabras.
+   - **Cómo se verificó su identidad** *(si ya se hizo)* — el método, nunca el número ni una copia
+     del documento. **No se puede acoger una solicitud sin verificar antes la identidad** de quien la
+     presenta.
 3. Toca **Registrar**.
 
 ![Registrar la solicitud de un titular](/img/tenants/datos-registrar.png)

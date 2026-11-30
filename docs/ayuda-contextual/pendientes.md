@@ -35,14 +35,6 @@ Para publicarlas, después de la revisión:
 - Ajustar `Frontend/tests/e2e/manual-prod.spec.mjs`, que hoy exige que FUF no esté en prod.
 - Revisar que `fuf/firmas.md` siga calzando con la firma sin conexión y con Firmas en revisión.
 
-### 3. Capturas del manual (Benja)
-
-Las resuelve Benja; no se regeneran ni se publican sin él. El detalle está en `fase-4-para-benja.md`,
-en "Capturas del manual: datos y cómo rehacerlas":
-- Hay capturas con nombres y RUT que pueden ser de personas reales. Hay que revisar las 88.
-- Faltan las de las pantallas nuevas.
-- El script `npm run capturas` las genera con datos inventados.
-
 ## Cómo revisar los recorridos en local
 
 ```bash

@@ -41,18 +41,20 @@ Cuando tu empresa te registra, entras la primera vez de una de estas formas:
 Entra lo antes posible y cambia la contraseña: mientras no lo hagas, cualquiera que conozca tu
 RUT podría entrar como tú.
 
-Al entrar con los cuatro dígitos o con la contraseña temporal aparece **Crea tu contraseña**:
+Al entrar con los cuatro dígitos o con la contraseña temporal aparece **Crea tu contraseña**, con tu
+RUT ya escrito:
 
-1. Escribe tu **Nueva contraseña** (mínimo 8 caracteres, con letras y números).
-2. Repítela en **Confirmar nueva contraseña**.
-3. Toca **Cambiar contraseña**.
+1. Escribe tu **Contraseña** (8 caracteres o más, con al menos una letra y un número).
+2. Repítela en **Repite la contraseña**. Debajo ves qué condiciones ya cumples.
+3. Toca **Guardar contraseña**.
 
 ![Crea tu contraseña, en el primer ingreso](/img/guia-inicio/cambio-contrasena.png)
 
 ### 2. Crear tu PIN de firma
 
 Después viene **Crea tu firma digital**. Tu **PIN** son **4 dígitos que solo tú eliges** y
-con él firmarás documentos, actividades y encuestas. Es distinto de tu contraseña.
+con él firmarás documentos, actividades y encuestas. Es distinto de tu contraseña. En esa pantalla,
+**Cómo se tratan tus datos** te explica qué se guarda de ti y por qué.
 
 1. Toca **Comenzar**.
 

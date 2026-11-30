@@ -30,6 +30,7 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 | **Habilitar la Ficha Básica de Salud** | Decide si se recolectan datos de salud de todo el personal. |
 | **Derechos de los titulares** | Ve qué pidió cada persona sobre sus datos y decide sobre ellos. |
 | **Aprobar y ejecutar supresiones** | Borra datos personales sin vuelta atrás. |
+| **Consultar la auditoría** | Muestra la actividad de todo el personal. |
 
 ## Los permisos son configurables
 
@@ -58,6 +59,7 @@ configuración.
 | Editar vigilancia de salud | Sí | Sí | Sí |  |  |
 | Desvincular persona | Sí |  | Sí |  |  |
 | Restablecer PIN de firma | Sí |  |  |  |  |
+| Activar acceso | Sí | Sí |  |  |  |
 | **Repositorio** | | | | | |
 | Ver archivos | Sí | Sí | Sí | Sí |  |
 | Subir documento | Sí | Sí | Sí |  |  |
@@ -83,6 +85,7 @@ configuración.
 | Habilitar la Ficha Básica de Salud | Sí |  |  |  |  |
 | Derechos de los titulares | Sí |  |  |  |  |
 | Aprobar y ejecutar supresiones | Sí |  |  |  |  |
+| Consultar la auditoría | Sí |  |  |  |  |
 
 ## La vista de empresa
 

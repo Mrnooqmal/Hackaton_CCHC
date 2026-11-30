@@ -22,7 +22,7 @@ crea con un administrador: quien activó el enlace de alta.
 ## Lo que solo hace el administrador (por defecto)
 
 Restablecer PIN de firma, habilitar la Ficha Básica de Salud, gestionar los derechos de los
-titulares y aprobar o ejecutar supresiones. Todos se pueden **delegar** a otro rol desde
+titulares, aprobar o ejecutar supresiones y consultar la auditoría. Todos se pueden **delegar** a otro rol desde
 **Mi Empresa → Roles y permisos**.
 
 ## Delegar la vista de empresa

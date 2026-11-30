@@ -13,6 +13,8 @@ documentos, las capacitaciones, el EPP y los incidentes.
 - **Planificar el mes** de actividades y programar capacitaciones y charlas. Ver
   [Programar charlas y capacitaciones](/obra/actividades).
 - **Registrar y validar entregas de EPP**. Ver [Entregar EPP](/obra/epp).
+- **Activar el acceso** de quien todavía no entra a la plataforma. Ver
+  [Personas](/empresa/personas#agregar-una-persona).
 - Mantener la **vigilancia de la salud** de quienes la requieren y el **onboarding** de cada
   persona. Ver [La ficha de una persona](/empresa/personas#la-ficha-de-una-persona).
 - **Calificar accidentes**, gestionar los incidentes y registrar las **investigaciones**. Ver

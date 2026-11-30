@@ -22,7 +22,7 @@ const { cumple, aplicar } = require('./expresiones-dynamo');
 
 /** Esquemas por nombre de variable de entorno: { PERSONAS_TABLE: { clave: [...], indices: { 'email-index': [...] } } } */
 function leerEsquemas() {
-    const yml = fs.readFileSync(path.join(__dirname, '..', 'serverless.yml'), 'utf8');
+    const yml = fs.readFileSync(path.join(__dirname, '..', 'serverless.yml'), 'utf8').split('\r').join('');
     const esquemas = {};
     const recursos = yml.split(/\n    \w+:\n      Type: /).slice(1);
     for (const r of recursos) {

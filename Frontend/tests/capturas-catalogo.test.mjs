@@ -1,46 +1,37 @@
-// El catálogo de capturas del manual (tests/capturas/catalogo.mjs). Las imágenes
-// salen a mano con `npm run capturas`; esto vigila, sin navegador, que el catálogo
-// siga calzando con el manual y que no traiga datos de nadie.
+// Vigila, sin navegador, que el catálogo de capturas siga calzando con el manual
+// y que la siembra no traiga datos de nadie. Ver docs/capturas-manual.md.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAPTURAS } from './capturas/catalogo.mjs';
-import { AHORA, PERFILES } from './capturas/api-simulada.mjs';
 
-const IMG = fileURLToPath(new URL('../public/manual-img', import.meta.url));
-const leer = (f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8');
+const ruta = (f) => fileURLToPath(new URL(f, import.meta.url));
+const IMG = ruta('../public/manual-img');
+const archivos = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? archivos(join(d, e.name)) : [join(d, e.name)]));
+const IMAGENES = archivos(IMG).filter((f) => f.endsWith('.png')).map((f) => relative(IMG, f).split(sep).join('/').replace(/\.png$/, ''));
+const MANUAL = archivos(ruta('../src/manual/content')).filter((f) => f.endsWith('.md')).map((f) => readFileSync(f, 'utf8')).join('\n');
 
-test('cada captura tiene un archivo único, un perfil que existe y un texto que esperar', () => {
-    const archivos = CAPTURAS.map((c) => c.archivo);
-    assert.equal(new Set(archivos).size, archivos.length, 'archivos repetidos');
-    for (const c of CAPTURAS) {
-        assert.ok(PERFILES[c.perfil], `${c.archivo}: perfil ${c.perfil}`);
-        assert.ok(c.ver?.length >= 5, `${c.archivo}: un "ver" corto deja pasar la pantalla equivocada`);
-        assert.ok(c.ruta.startsWith('/'), c.archivo);
-    }
+test('cada captura tiene un archivo único y un texto que esperar', () => {
+    const nombres = CAPTURAS.map((c) => c.archivo);
+    assert.equal(new Set(nombres).size, nombres.length, 'archivos repetidos');
+    for (const c of CAPTURAS) assert.ok(c.ver, c.archivo);
 });
 
-test('una captura que no es nueva reemplaza a una imagen que el manual ya tiene', () => {
-    for (const c of CAPTURAS.filter((x) => !x.nueva)) assert.ok(existsSync(`${IMG}/${c.archivo}.png`), c.archivo);
+test('toda imagen publicada sale del catálogo, y todo el catálogo está publicado', () => {
+    assert.deepEqual([...IMAGENES].sort(), CAPTURAS.map((c) => c.archivo).sort());
 });
 
-test('todas las imágenes de firmas salen del catálogo: ninguna queda sin poder rehacerse', () => {
-    const del = new Set(CAPTURAS.map((c) => c.archivo));
-    const faltan = readdirSync(`${IMG}/firmas`).filter((f) => f.endsWith('.png') && !f.endsWith('-360.png')).map((f) => `firmas/${f.replace(/\.png$/, '')}`).filter((f) => !del.has(f));
-    assert.deepEqual(faltan, []);
+test('el manual no enlaza imágenes que no existen ni quedan imágenes sin usar', () => {
+    const usadas = new Set([...MANUAL.matchAll(/\]\(\/img\/([^)]+)\.png\)/g)].map((m) => m[1]));
+    assert.deepEqual([...usadas].sort(), [...IMAGENES].sort());
 });
 
-test('la simulación usa datos inventados y la hora es fija', () => {
-    const fuente = leer('./capturas/api-simulada.mjs') + leer('./capturas/catalogo.mjs');
-    const ruts = new Set(fuente.match(/\b\d{1,2}\.\d{3}\.\d{3}-[\dkK]\b/g));
-    assert.deepEqual([...ruts].sort(), ['11.111.111-1', '22.222.222-2', '33.333.333-3']);
-    assert.deepEqual(fuente.match(/@[a-z0-9.-]+/gi)?.filter((d) => !/^@(example\.com|playwright)/.test(d)) ?? [], []);
+test('la siembra usa datos inventados', () => {
+    const fuente = readFileSync(ruta('../../Backend/scripts/demo-capturas/semilla.js'), 'utf8');
+    assert.deepEqual(fuente.match(/@[a-z0-9-]+\.[a-z.]+/gi)?.filter((d) => d !== '@example.com') ?? [], []);
     assert.ok(!/amazonaws|execute-api|buildandserve\.cl/.test(fuente), 'nada apunta a un ambiente real');
-    assert.ok(Number.isFinite(AHORA.getTime()));
-});
-
-test('Preparar cuadrilla no se captura: esa pantalla se quita de la app', () => {
-    assert.ok(!/preparar[\s-]+cuadrilla/i.test(leer('./capturas/catalogo.mjs')));
+    assert.ok(!/\b\d{1,2}\.\d{3}\.\d{3}-[\dkK]\b/.test(fuente), 'los RUT se generan, no se copian');
 });

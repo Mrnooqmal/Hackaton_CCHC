@@ -79,7 +79,7 @@ Los estados se explican en [Estados de cumplimiento](#estados-de-cada-requisito)
 
 Al tocar **Cargar** en un requisito:
 
-1. Selecciona o arrastra el **Archivo** (PDF o imagen, hasta 10 MB).
+1. Selecciona o arrastra el **Archivo** (PDF, imagen, Word o Excel, hasta 10 MB).
 2. Indica la **Fecha del hecho**: cuándo ocurrió lo que el documento acredita (la
    capacitación, el simulacro), no el día en que lo subes. Y su fecha de **caducidad**.
 3. *(Opcional)* Elige **quiénes deben firmarlo**: personas de la obra, una por una, o **Todas

@@ -7,14 +7,14 @@ En la barra superior de todas las pantallas está el signo de **pregunta**. Al t
 - **Manual de uso**: abre la página de este manual que explica esa pantalla.
 - **Novedades**: avisos sobre lo nuevo en la plataforma.
 
-<!-- CAPTURA PENDIENTE (Benja): menú de ayuda abierto, con sus tres grupos. Archivo sugerido: /img/ayuda/menu-ayuda.png -->
+![Menú de ayuda con sus recorridos, el manual y las novedades](/img/ayuda/menu-ayuda.png)
 
 ## Recorridos guiados
 
 Un recorrido **resalta**, uno por uno, los elementos de la pantalla y explica para qué sirve cada
 uno. Avanzas con **Siguiente** y terminas con **Finalizar**.
 
-<!-- CAPTURA PENDIENTE (Benja): un paso de un recorrido, con el elemento resaltado y el globo de texto. Archivo sugerido: /img/ayuda/recorrido-paso.png -->
+![Un paso de un recorrido, con el elemento resaltado](/img/ayuda/recorrido-paso.png)
 
 - **Algunos se abren solos** la primera vez que entras a una pantalla. Como máximo uno por
   sesión, y nunca mientras estás firmando, confirmando algo o cambiando tu contraseña.

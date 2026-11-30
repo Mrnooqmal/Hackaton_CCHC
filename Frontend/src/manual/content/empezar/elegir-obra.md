@@ -30,10 +30,11 @@ El menú cambia según dónde estés:
 | **Inicio** — tus pendientes del día | **Inicio** |
 | **Detalle de obra** — cumplimiento DS 44 | **Obras** — todas las obras de la empresa |
 | **Personas** — el equipo de la obra | **Personas** — todo el personal de la empresa |
-| **Repositorio** — documentos de la obra | **Mi Empresa** — identidad, roles, cargos, EPP y datos personales |
+| **Repositorio** — documentos de la obra | **Mi Empresa** — identidad, DS44, roles, cargos, EPP, datos personales y auditoría |
 | **Actividades** — charlas y capacitaciones | **Onboarding** — qué exige el DS 44 a cada cargo |
 | **Encuestas** | **Catálogos** — temas, riesgos y medidas para las charlas |
-| **Mis firmas** | |
+| **Mis firmas** — con el número de firmas pendientes | |
+| **Firmas en revisión** — firmas sin señal por confirmar | |
 | **Incidentes** | |
 | **Prescripciones** — medidas que te ordenaron implementar | |
 

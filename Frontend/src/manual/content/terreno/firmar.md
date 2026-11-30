@@ -34,10 +34,11 @@ Tiene dos pestañas:
 ### Firmar un documento
 
 1. En **Pendientes**, toca **Firmar** en el documento.
-2. Revisa el detalle: tipo, **quién lo solicitó**, **fecha límite** y los documentos
+2. **Revisa lo que vas a firmar**: tipo, **quién lo solicitó**, **fecha límite** y los documentos
    adjuntos. Usa **Ver documento** para leerlo antes de firmar.
-3. Escribe tu **PIN**, marca **Declaro haber leído conscientemente la solicitud de firma** y
-   toca **Confirmar firma**.
+3. **Confirma que lo revisaste**: marca **Declaro haber leído conscientemente la solicitud de
+   firma**. Recién entonces se habilita el PIN.
+4. **Firma con tu PIN** y toca **Confirmar firma**.
 
 La firma queda registrada con fecha, hora e identidad, y **no se puede deshacer**.
 
