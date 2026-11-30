@@ -59,7 +59,7 @@ configuración.
 | Editar vigilancia de salud | Sí | Sí | Sí |  |  |
 | Desvincular persona | Sí |  | Sí |  |  |
 | Restablecer PIN de firma | Sí |  |  |  |  |
-| Activar acceso | Sí | Sí |  |  |  |
+| Activar el acceso de personas nuevas | Sí | Sí |  |  |  |
 | **Repositorio** | | | | | |
 | Ver archivos | Sí | Sí | Sí | Sí |  |
 | Subir documento | Sí | Sí | Sí |  |  |

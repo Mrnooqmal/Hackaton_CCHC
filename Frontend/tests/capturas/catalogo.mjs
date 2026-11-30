@@ -24,6 +24,17 @@ const abrirAsistida = async (p) => {
     }
     await p.locator('.fa-doc-row').first().waitFor();
 };
+// El menú se cierra si la página se desplaza: primero se centra la tarjeta y se reintenta.
+const abrirMenuPersona = async (p) => {
+    const tarjeta = p.getByText('Ana Prueba').first();
+    for (let i = 0; i < 6; i++) {
+        await tarjeta.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await p.waitForTimeout(500);
+        await tarjeta.click();
+        await p.waitForTimeout(300);
+        if (await p.getByText(/Firmar asistido/).first().isVisible()) return;
+    }
+};
 const ficha = (clave) => (e) => `/personas/${encodeURIComponent(e.personas[clave].rut)}`;
 const obra = (e) => `/obras/${e.obras.lilas}`;
 const cumplimiento = clic(pestana(/Cumplimiento DS ?44/));
@@ -97,7 +108,7 @@ export const CAPTURAS = [
     { archivo: 'actividades/registrar-asistencia', quien: 'admin', ruta: '/activities', pasos: clic(boton('Registrar asistencia')), ver: 'Citados', marcar: boton(/con PIN/) },
     { archivo: 'actividades/detalle', quien: 'admin', ruta: '/activities', pasos: clic(texto('Charla diaria: orden y aseo en la faena')), ver: 'Asistencia', marcar: boton('Cerrar actividad') },
     { archivo: 'actividades/pendientes', quien: 'admin', ruta: '/activities', pasos: clic(boton('Ver pendientes')), ver: 'Quién falta por firmar', marcar: texto(/Toca a una persona/) },
-    { archivo: 'actividades/reporte', quien: 'admin', ruta: '/activities', pasos: seguidos(clic(texto('Charla diaria: orden y aseo en la faena')), clic(boton('Ver reporte'))), ver: 'Descargar', marcar: boton('Descargar') },
+    { archivo: 'actividades/reporte', quien: 'admin', ruta: '/activities', pasos: seguidos(clic(texto('Charla diaria: orden y aseo en la faena')), clic(boton('Ver reporte')), async (p) => { await p.waitForTimeout(3000); }), ver: 'Descargar', marcar: (p) => p.getByRole('button', { name: 'Descargar', exact: true }) },
 
     // Documentos
     { archivo: 'documentos/repositorio', quien: 'admin', ruta: '/documents-repository', ver: 'DS44 · Cumplimiento', marcar: pestana(/General/) },
@@ -113,7 +124,7 @@ export const CAPTURAS = [
     { archivo: 'obras/editar', quien: 'admin', ruta: obra, pasos: clic(boton('Editar obra')), ver: 'Guardar cambios', marcar: texto(/Faena compartida con/) },
     { archivo: 'obras/cumplimiento', quien: 'admin', ruta: obra, pasos: cumplimiento, ver: 'Requisitos de Planificar', marcar: boton('Registrar') },
     { archivo: 'obras/cargar', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(boton('Cargar'))), ver: 'Cargar documento', marcar: texto('Fecha del hecho') },
-    { archivo: 'obras/registrar-envio', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(boton('Registrar'))), ver: 'Destinatarios', marcar: texto('Destinatarios') },
+    { archivo: 'obras/registrar-envio', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(boton('Registrar'))), ver: 'Destinatarios', marcar: texto(/^Destinatarios$/i) },
     { archivo: 'obras/modulo-fase', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic((p) => p.getByText('Hacer', { exact: true }).first()), clic(texto('Registro de actividad preventiva'))), ver: 'Descargar expediente' },
     { archivo: 'estructura/acceso', quien: 'admin', ruta: obra, pasos: cumplimiento, ver: 'Estructura preventiva', marcar: texto('Estructura preventiva') },
     { archivo: 'estructura/constituir', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(texto('Estructura preventiva'))), ver: /Constituir/, marcar: boton(/Constituir/) },
@@ -133,7 +144,7 @@ export const CAPTURAS = [
     { archivo: 'personas/ficha', quien: 'admin', ruta: ficha('ana'), ver: 'Exportar ficha', marcar: boton('Exportar ficha') },
     { archivo: 'personas/entrega-epp', quien: 'admin', ruta: ficha('ana'), pasos: clic(boton(/Nueva entrega/)), ver: 'Nueva entrega de EPP', marcar: texto('Capacitación de uso realizada') },
     { archivo: 'personas/equipo-obra', quien: 'admin', ruta: '/personas', ver: 'Equipo de obra', marcar: texto('Personas de la empresa') },
-    { archivo: 'personas/menu-persona', quien: 'supervisor', ruta: '/personas', ver: /Firmar asistido|Firma asistida/, pasos: async (p) => { const c = p.getByText('Ana Prueba').first(); await c.evaluate((el) => el.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await c.click(); }, marcar: texto(/Firmar asistido|Firma asistida/) },
+    { archivo: 'personas/menu-persona', quien: 'supervisor', ruta: '/personas', ver: /Firmar asistido|Firma asistida/, pasos: abrirMenuPersona, marcar: texto(/Firmar asistido|Firma asistida/) },
 
     // Empresa
     { archivo: 'tenants/mi-empresa', ...miEmpresa(/Identidad/), ver: 'Representante legal', marcar: texto('Representante legal') },

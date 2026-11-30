@@ -64,7 +64,7 @@ tres pasos:
    archivo no crea a nadie todavía.**
 2. **Revisar y corregir** — ves cada fila marcada como **Listo**, **Con advertencia** o **Con
    error**. Con **Solo con problemas** te enfocas en lo que hay que arreglar. Si quieres, marca
-   **Enviar credenciales por email**.
+   **Enviar enlace de activación a quienes tienen correo**.
 3. **Resultado** — la carga se procesa por partes y muestra cuántas personas se **crearon**,
    cuántas están **pendientes** y cuántas **fallaron**, con el motivo. Lo que falló por un
    problema pasajero se puede reintentar; las filas con datos inválidos o duplicados se

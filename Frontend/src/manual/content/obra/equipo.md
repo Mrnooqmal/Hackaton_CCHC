@@ -21,8 +21,8 @@ equipo. Al sumarla eliges su **cargo en esta obra**: de él depende su onboardin
 tocar **Agregar personas** en la cuadrilla de un supervisor para sumar varias de una vez.
 
 Con **Seleccionar** marcas a varias personas y las mueves juntas de cuadrilla. **Activar accesos**,
-arriba, les da acceso a la plataforma a quienes todavía no entran (con el permiso **Activar
-acceso**).
+arriba, les da acceso a la plataforma a quienes todavía no entran (con el permiso **Activar el
+acceso de personas nuevas**).
 
 > Para armar cuadrillas, primero tiene que haber al menos un **Supervisor** en la obra.
 

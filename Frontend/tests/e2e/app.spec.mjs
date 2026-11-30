@@ -125,8 +125,15 @@ test('el progreso se lee una vez por sesión, aunque se cambie de pantalla', asy
     await expect(page.locator('[data-tour="global.boton-ayuda"]')).toBeVisible();
     await expect.poll(() => llamadas.progreso).toBe(1);
     await page.locator('[data-tour="global.boton-ayuda"]').click();
+    // El manual se abre en otra pestaña: la app se queda donde estaba.
+    const pestana = page.waitForEvent('popup');
     await page.getByRole('region', { name: 'Ayuda' }).getByRole('link').click();
-    await expect(page).toHaveURL(/\/manual\/empezar\/elegir-obra/);
+    const manual = await pestana;
+    await expect(manual).toHaveURL(/\/manual\/empezar\/elegir-obra/);
+    await expect(page).not.toHaveURL(/\/manual/);
+    await manual.close();
+    await page.evaluate(() => { history.pushState({}, '', '/my-signatures'); dispatchEvent(new PopStateEvent('popstate')); });
+    await expect(page).toHaveURL(/my-signatures/);
     await page.goBack();
     await expect(page.locator('[data-tour="global.boton-ayuda"]')).toBeVisible();
     await page.waitForTimeout(500);

@@ -63,7 +63,14 @@ for (const c of [...CAPTURAS].sort((a, b) => Number(Boolean(a.ultima)) - Number(
         if (c.marcar) {
             const marca = c.marcar(page).first();
             await expect(marca).toBeVisible();
-            await marca.evaluate((el) => { el.style.outline = '3px solid #e11d48'; el.style.outlineOffset = '5px'; el.style.borderRadius = '16px'; });
+            // El círculo va suelto sobre la página: así ningún contenedor lo recorta.
+            await page.waitForTimeout(400);
+            await marca.evaluate((el) => {
+                const b = el.getBoundingClientRect();
+                const c = document.createElement('div');
+                c.style.cssText = `position:fixed;left:${b.left - 8}px;top:${b.top - 8}px;width:${b.width + 16}px;height:${b.height + 16}px;border:3px solid #e11d48;border-radius:16px;box-sizing:border-box;pointer-events:none;z-index:2147483647`;
+                document.body.appendChild(c);
+            });
         }
         await page.waitForTimeout(400);
         await page.screenshot({ path: join(DESTINO, `${c.archivo}.png`), animations: 'disabled', caret: 'hide' });

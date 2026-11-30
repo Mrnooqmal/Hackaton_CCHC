@@ -35,8 +35,8 @@ export default function Footer() {
                 </div>
 
                 <nav className="ft-links" aria-label="Enlaces del pie">
-                    <Link to="/manual" className="ft-link">Manual de uso</Link>
-                    <Link to="/manual/empezar/ingresar#preguntas-frecuentes" className="ft-link">
+                    <Link to="/manual" target="_blank" rel="noopener" className="ft-link">Manual de uso</Link>
+                    <Link to="/manual/empezar/ingresar#preguntas-frecuentes" target="_blank" rel="noopener" className="ft-link">
                         Preguntas frecuentes
                     </Link>
                     <a href="/about" target="_blank" rel="noopener noreferrer" className="ft-link">
