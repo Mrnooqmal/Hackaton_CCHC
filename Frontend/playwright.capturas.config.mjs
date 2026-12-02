@@ -1,34 +1,43 @@
-// Capturas del manual, con la app real y la API simulada: sin backend, sin AWS y
-// sin datos de nadie. Salen en escritorio y a 360 px.
-//
-//   npm run capturas                          deja las imágenes en test-results/capturas
-//   CAPTURAS_PUBLICAR=1 npm run capturas      reemplaza las de public/manual-img
-//   npm run capturas -- -g firmas/firmar      solo una
-//
-// Qué se captura y cómo: tests/capturas/catalogo.mjs. No corre con `npm run
-// test:e2e` ni en el despliegue: se corre a mano cuando cambia una pantalla.
-
 import { defineConfig, devices } from '@playwright/test';
 
 const PUERTO = 5184;
+const PUERTO_API = Number(process.env.DEMO_PUERTO || 3011);
+const API = `http://localhost:${PUERTO_API}`;
 
 export default defineConfig({
     testDir: 'tests/capturas',
     testMatch: '*.spec.mjs',
     outputDir: 'test-results/capturas-trazas',
-    workers: 2,
+    workers: 1,
     reporter: 'list',
-    use: { baseURL: `http://localhost:${PUERTO}`, locale: 'es-CL', timezoneId: 'America/Santiago' },
-    projects: [
-        { name: 'escritorio', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
-        { name: '360', use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } },
-    ],
-    webServer: {
-        // VITE_API_URL fijo: la app nunca apunta a un ambiente real, aunque el
-        // equipo tenga un .env local.
-        command: `VITE_API_URL=http://localhost:3001 node ./node_modules/vite/bin/vite.js --port ${PUERTO} --strictPort`,
-        url: `http://localhost:${PUERTO}/`,
-        reuseExistingServer: false,
-        timeout: 60000,
+    timeout: 60000,
+    expect: { timeout: 12000 },
+    use: {
+        ...devices['Desktop Chrome'],
+        channel: process.env.CAPTURAS_CANAL || undefined,
+        baseURL: `http://localhost:${PUERTO}`,
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+        colorScheme: 'light',
+        locale: 'es-CL',
+        timezoneId: 'America/Santiago',
+        serviceWorkers: 'block',
+        actionTimeout: 12000,
     },
+    webServer: [
+        {
+            command: 'node ../Backend/scripts/demo-capturas/servidor.js',
+            env: { DEMO_PUERTO: String(PUERTO_API), CAPTURAS_PUERTO_FRONTEND: String(PUERTO) },
+            url: `${API}/__demo/estado`,
+            reuseExistingServer: false,
+            timeout: 120000,
+        },
+        {
+            command: `node ./node_modules/vite/bin/vite.js --port ${PUERTO} --strictPort`,
+            env: { VITE_API_URL: API },
+            url: `http://localhost:${PUERTO}/`,
+            reuseExistingServer: false,
+            timeout: 60000,
+        },
+    ],
 });

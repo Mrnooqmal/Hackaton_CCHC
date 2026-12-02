@@ -1,18 +1,7 @@
 # Imágenes del manual
 
-Capturas de pantalla del manual de usuario (Frontend/src/manual/content/**/*.md),
-organizadas por módulo. En los .md se referencian como `/img/<carpeta>/<archivo>.png`;
-el manual las sirve desde esta carpeta (public/manual-img).
+Capturas del manual de usuario (Frontend/src/manual/content/**/*.md), organizadas
+por módulo. En los .md se referencian como `/img/<carpeta>/<archivo>.png`.
 
-## Convenciones
-
-- PNG de 1440 x 900, tema claro.
-- Un óvalo rojo (#e11d48) marca lo que hay que apretar en esa pantalla.
-- Se toman contra el ambiente de dev, con una empresa de prueba: nunca con datos de
-  producción ni de personas reales.
-
-## Cómo reemplazar una captura
-
-Toma la captura nueva y guárdala con el mismo nombre de archivo que ya referencia el .md.
-Si agregas una nueva, agrega también su `![pie de foto](/img/...)` en el .md: mientras no
-exista el archivo, el manual muestra el pie de foto en su lugar.
+No se toman ni se editan a mano: se generan con `npm run capturas`, con datos
+inventados. Cómo hacerlo: docs/capturas-manual.md.

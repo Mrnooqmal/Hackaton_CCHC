@@ -83,7 +83,7 @@ export default function MenuAyuda() {
 
                     <div className="menu-ayuda__grupo" {...ancla('menu-ayuda.manual')}>
                         <h2 className="menu-ayuda__titulo">Manual de uso</h2>
-                        <Link className="menu-ayuda__item" to={manual} onClick={cerrarMenu}>
+                        <Link className="menu-ayuda__item" to={manual} target="_blank" rel="noopener" onClick={cerrarMenu}>
                             <FiBookOpen aria-hidden="true" />
                             <span>Abrir el manual de esta pantalla</span>
                         </Link>

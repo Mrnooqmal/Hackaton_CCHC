@@ -9,7 +9,7 @@ trabajadores. Hay dos formas:
 
 - **Registrar asistencia** (el relator o quien gestiona) — abre la lista **Citados a esta
   actividad**, donde quien ya firmó aparece como **Ya firmó**. Marca a los presentes (o
-  **Seleccionar todos**) y toca **Firmar N asistencia(s) con PIN**: cada trabajador firma con
+  **Seleccionar todos**) y toca **Firmar N asistencias con PIN**: cada trabajador firma con
   **su propio PIN**, uno por uno, en ese mismo equipo. Con **Saltar este trabajador** pasas a
   quien no esté presente. Cuando todos firmaron, verás *"Todos los convocados firmaron."*
 - **Firmar mi asistencia** (el propio trabajador) — cada persona confirma su asistencia con

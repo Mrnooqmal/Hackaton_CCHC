@@ -20,7 +20,7 @@ pueden constituir igual, como voluntarios.
 ## Dónde está
 
 - **En la obra**: **Detalle de obra → Cumplimiento DS 44 → Planificar → Estructura preventiva**.
-- **En la empresa**: **Mi Empresa → Identidad → Estructura preventiva**.
+- **En la empresa**: **Mi Empresa → DS44 → Estructura preventiva**.
 
 Cada órgano aparece con su estado: **Obligatorio · pendiente** si falta constituirlo, **No
 obligatorio**, o **Mandato vencido** si ya pasó su período.

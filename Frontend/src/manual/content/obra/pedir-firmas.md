@@ -3,7 +3,7 @@
 Las firmas se piden al **asignar** un documento a quienes deben firmarlo: en el requisito de
 la obra ([Cargar un documento y pedir las firmas](/obra/cumplimiento#cargar-un-documento-y-pedir-las-firmas))
 o en el [Repositorio](/obra/documentos). A cada persona le llega un aviso y el documento aparece en
-su **Mis firmas**. En **Solicitudes de firma** sigues quién firmó y quién falta.
+su **Mis firmas**. En el detalle del documento sigues quién firmó y quién falta.
 
 :::: solo obra.firma_asistida
 ## Firma asistida

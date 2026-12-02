@@ -1,7 +1,8 @@
 # Mi Empresa
 
-**Mi Empresa** es donde se configura la empresa: su identidad, quién la representa, sus roles y
-permisos, sus cargos, el catálogo de EPP, la ficha de salud y la gestión de los datos personales.
+**Mi Empresa** es donde se configura la empresa: su identidad, quién la representa, lo que el DS 44
+exige a la empresa, sus roles y permisos, sus cargos, el catálogo de EPP, la ficha de salud, la
+gestión de los datos personales y la auditoría.
 Normalmente la usa el **Administrador**.
 
 Cada empresa está **aislada**: sus obras, personas y documentos solo los ve ella.
@@ -10,6 +11,16 @@ Está en la **vista de empresa**: en el menú lateral, **Mi Empresa**. Arriba ha
 verás las que tu rol permite.
 
 ![Mi Empresa con sus pestañas](/img/tenants/mi-empresa.png)
+
+| Pestaña | Para qué |
+| --- | --- |
+| **Identidad** | Datos de la empresa, representante legal, logo y color. |
+| **DS44** | Organizaciones sindicales, Sistema de Gestión y estructura preventiva de la empresa. |
+| **Roles y permisos** | Ver [Roles y permisos](/empresa/roles). |
+| **Cargos** y **EPP** | Ver [Cargos, kits y catálogos](/empresa/cargos). |
+| **Ficha de salud** | Ver [Ficha Básica de Salud](/empresa/salud). |
+| **Datos personales** y **Supresiones** | Ver [Datos personales](/empresa/datos-personales). |
+| **Auditoría** | Quién hizo qué sobre los datos personales (ver más abajo). |
 
 ## Identidad
 
@@ -24,9 +35,13 @@ verás las que tu rol permite.
 
 ### Logo y color
 
-- **Logo** — reemplaza el nombre Build & Serve en la barra superior.
+- **Logo** — reemplaza el nombre Build & Serve en la barra superior. Puedes usar el mismo para el
+  modo claro y el oscuro, o desmarcar la casilla y subir uno para cada modo (PNG, JPG, SVG o WebP,
+  hasta 2 MB).
 - **Color principal** — se aplica a botones, enlaces y elementos activos. Elige uno de los
   sugeridos o uno propio.
+
+## DS44
 
 ### Organizaciones sindicales
 
@@ -51,10 +66,27 @@ aquí solo se enlazan (**Ver**).
 
 ### Estructura preventiva y cumplimiento
 
-Más abajo están la **Estructura preventiva** de la empresa (los órganos que le corresponden
+En la misma pestaña, más abajo, están la **Estructura preventiva** de la empresa (los órganos que le corresponden
 según su dotación; los de cada obra se gestionan en la obra) y el **Cumplimiento del Formulario
 Único de Fiscalización** de esos requisitos. Ver
 [Estructura preventiva](/obra/estructura).
+
+:::: solo empresa.auditoria
+## Auditoría
+
+La pestaña **Auditoría** muestra quién hizo qué sobre los datos personales: ingresos,
+consentimientos, solicitudes de los titulares, exportaciones, cambios de fichas y de roles, accesos a
+datos de salud y alertas. Puedes filtrar por tipo y por fechas (**Desde** y **Hasta**) y volver a
+cargar con **Actualizar**. Cada fila dice la fecha, la operación, quién, el resultado, el origen y su
+integridad.
+
+Los registros **no se pueden editar ni borrar**, no guardan contraseñas ni valores y se conservan
+entre uno y cinco años según su tipo. Consultar la auditoría también queda registrado.
+
+Necesita el permiso **Consultar la auditoría** (por defecto, solo el administrador).
+
+![Pestaña Auditoría con los registros de la empresa](/img/tenants/auditoria.png)
+::::
 
 ## Preguntas frecuentes
 

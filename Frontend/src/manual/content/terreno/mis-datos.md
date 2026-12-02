@@ -7,9 +7,10 @@ por encargo de él.
 Para entrar: en **Configuración** (toca tu nombre abajo en el menú lateral), toca
 **Mis datos y privacidad**.
 
-<!-- CAPTURA PENDIENTE (Benja): pantalla Mis datos y privacidad, pestaña Consentimientos. Archivo sugerido: /img/mis-datos/consentimientos.png -->
+![Mis datos y privacidad, pestaña Consentimientos](/img/mis-datos/consentimientos.png)
 
-La pantalla tiene tres partes: **Consentimientos**, **Descargar mis datos** y **Solicitudes**.
+La pantalla tiene cuatro pestañas: **Cómo se tratan** (qué datos se guardan, para qué y por cuánto
+tiempo), **Consentimientos**, **Descargar mis datos** y **Solicitudes**.
 
 ## Lo que autorizas
 

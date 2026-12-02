@@ -37,7 +37,7 @@ paso: [Registrar una entrega de EPP](#registrar-una-entrega-de-epp).
 La entrega de elementos de protección personal sigue el **Art. 13** del DS 44 y **no la declara
 el trabajador**:
 
-1. En la ficha, en **Elementos entregados**, toca **Nueva entrega** (requiere el permiso
+1. En la ficha, en **Historial de EPP**, toca **Nueva entrega** (requiere el permiso
    **Registrar entregas de EPP**).
 2. Elige los **elementos del catálogo** de la empresa, con su **cantidad** y **talla**.
 3. En **Condiciones de la entrega**, indica si **Es una reposición** (y el motivo: desgaste,

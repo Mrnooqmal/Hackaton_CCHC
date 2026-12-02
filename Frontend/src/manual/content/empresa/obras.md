@@ -32,7 +32,7 @@ Si todavía no hay obras, verás *"Sin obras registradas"* con un botón para cr
      **Región** y la **Comuna**; confírmalas.
    - **Características DS44** — marca lo que corresponda. **De esto depende qué requisitos del
      DS 44 se le exigen a la obra**:
-     - *Comparte sitio con otra(s) entidad(es) — faena compartida* (Art. 20).
+     - *Comparte sitio con otras entidades — faena compartida* (Art. 20).
      - *Hay máquinas/herramientas motrices* (Art. 10).
      - *Existen agentes físicos/químicos/biológicos* (Art. 2).
    - **Imagen de referencia** *(opcional)* — la foto que encabeza la obra y su tarjeta.

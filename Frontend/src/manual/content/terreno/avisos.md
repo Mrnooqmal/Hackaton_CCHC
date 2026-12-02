@@ -20,8 +20,8 @@ Los mensajes se ordenan en tres carpetas:
 - **Enviados** — lo que tú enviaste.
 - **Archivados** — lo que sacaste de Recibidos sin borrarlo.
 
-Con **Filtros** puedes ver solo los **No leídos**, filtrar por **Fecha** (hoy, semana, mes) o
-por **Prioridad**, y con el buscador encontrar un mensaje por asunto, remitente o contenido.
+Al costado están los filtros: **Estado** (todos o no leídos), **Fecha** (hoy, semana, mes) y
+**Prioridad**. Con el buscador puedes encontrar un mensaje por asunto, remitente o contenido.
 **Marcar todos como leídos** limpia los pendientes de una vez.
 
 ## Leer, archivar y eliminar

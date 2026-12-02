@@ -125,12 +125,29 @@ test('el progreso se lee una vez por sesión, aunque se cambie de pantalla', asy
     await expect(page.locator('[data-tour="global.boton-ayuda"]')).toBeVisible();
     await expect.poll(() => llamadas.progreso).toBe(1);
     await page.locator('[data-tour="global.boton-ayuda"]').click();
+    const pestana = page.waitForEvent('popup');
     await page.getByRole('region', { name: 'Ayuda' }).getByRole('link').click();
-    await expect(page).toHaveURL(/\/manual\/empezar\/elegir-obra/);
+    const manual = await pestana;
+    await expect(manual).toHaveURL(/\/manual\/empezar\/elegir-obra/);
+    await expect(page).not.toHaveURL(/\/manual/);
+    await manual.close();
+    await page.evaluate(() => { history.pushState({}, '', '/my-signatures'); dispatchEvent(new PopStateEvent('popstate')); });
+    await expect(page).toHaveURL(/my-signatures/);
     await page.goBack();
     await expect(page.locator('[data-tour="global.boton-ayuda"]')).toBeVisible();
     await page.waitForTimeout(500);
     expect(llamadas.progreso).toBe(1);
+});
+
+test('los enlaces del pie abren el manual en otra pestaña', async ({ page }) => {
+    await prepararApp(page);
+    await page.goto('/');
+    const pie = page.getByRole('navigation', { name: 'Enlaces del pie' });
+    for (const nombre of ['Manual de uso', 'Preguntas frecuentes']) {
+        const enlace = pie.getByRole('link', { name: nombre });
+        await expect(enlace).toHaveAttribute('target', '_blank');
+        await expect(enlace).toHaveAttribute('rel', /noopener/);
+    }
 });
 
 test('un pendiente que quedó en el equipo se envía al abrir la app, y uno de otra persona no', async ({ page }) => {

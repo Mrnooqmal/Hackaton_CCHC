@@ -17,7 +17,12 @@ Puedes verlo en **cuadrícula** o en **lista**, y buscar en el equipo.
 
 **Para sumar personas**, abajo en **Personas de la empresa** aparecen quienes están registrados
 en la empresa y no en esta obra. Arrástralas a una cuadrilla, o toca **Agregar** y elige su
-equipo. Al sumarla eliges su **cargo en esta obra**: de él depende su onboarding.
+equipo. Al sumarla eliges su **cargo en esta obra**: de él depende su onboarding. También puedes
+tocar **Agregar personas** en la cuadrilla de un supervisor para sumar varias de una vez.
+
+Con **Seleccionar** marcas a varias personas y las mueves juntas de cuadrilla. **Activar accesos**,
+arriba, les da acceso a la plataforma a quienes todavía no entran (con el permiso **Activar el
+acceso de personas nuevas**).
 
 > Para armar cuadrillas, primero tiene que haber al menos un **Supervisor** en la obra.
 

@@ -118,7 +118,7 @@ const partirNivelCero = (texto) => {
 };
 
 const fijarRuta = (item, ruta, valor, nombres) => {
-    const segs = ruta.split('.').map((s) => (s.startsWith('#') ? nombres[s] : s));
+    const segs = ruta.replace(/\[(\d+)\]/g, '.$1').split('.').map((s) => (s.startsWith('#') ? nombres[s] : s));
     let obj = item;
     for (const s of segs.slice(0, -1)) obj = obj[s];
     obj[segs[segs.length - 1]] = valor;

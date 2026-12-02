@@ -25,34 +25,37 @@ nada más.
 
 ### 1. Crear tu contraseña
 
-Cuando tu empresa te registra, entras la primera vez de una de estas formas:
+**Lo normal:** cuando tu empresa te registra, entras con tu **RUT** y, como contraseña, los
+**cuatro primeros dígitos de tu RUT** (si tu RUT es 12.345.678-5, la contraseña es *1234*). Sirve
+durante **7 días** desde que te registran. Si pasan los 7 días sin que entres, pide en la obra que
+**reactiven tu acceso**.
 
-- **Con los cuatro primeros dígitos de tu RUT**: entra con tu RUT y, como contraseña, los cuatro
-  primeros dígitos de tu RUT (si tu RUT es 12.345.678-5, la contraseña es *1234*). Sirve durante
-  **7 días** desde que te registran. Si pasan los 7 días sin que entres, pide en la obra que
-  **reactiven tu acceso**.
-- **En la obra**: alguien de tu empresa activa tu acceso y te muestra una **contraseña
-  temporal** (por ejemplo *K7MP-3QXR-9HTW*). Vence en **2 horas**: entra en ese momento desde tu
-  teléfono, con tu RUT y esa contraseña, con los guiones. Desde ese momento, los cuatro dígitos
-  dejan de servir.
-- **Por correo**, si tienes uno registrado: te llega un enlace **Activa tu cuenta** que vence en
+Hay otras dos maneras, que solo aplican en estos casos:
+
+- **Si alguien activa tu acceso contigo presente** (botón **Activar acceso** en tu ficha): la
+  plataforma le muestra una **contraseña temporal** de letras y números (por ejemplo
+  *K7MP-3QXR-9HTW*). Vence en **2 horas**: entra en ese momento desde tu teléfono, con tu RUT y esa
+  contraseña, con los guiones. Desde ese momento, **los cuatro dígitos dejan de servir**.
+- **Si tienes un correo registrado**: te llega además un enlace **Activa tu cuenta** que vence en
   72 horas. Ahí eliges tu contraseña directamente y te saltas este paso.
 
 Entra lo antes posible y cambia la contraseña: mientras no lo hagas, cualquiera que conozca tu
 RUT podría entrar como tú.
 
-Al entrar con los cuatro dígitos o con la contraseña temporal aparece **Crea tu contraseña**:
+Al entrar con los cuatro dígitos o con la contraseña temporal aparece **Crea tu contraseña**, con tu
+RUT ya escrito:
 
-1. Escribe tu **Nueva contraseña** (mínimo 8 caracteres, con letras y números).
-2. Repítela en **Confirmar nueva contraseña**.
-3. Toca **Cambiar contraseña**.
+1. Escribe tu **Contraseña** (8 caracteres o más, con al menos una letra y un número).
+2. Repítela en **Repite la contraseña**. Debajo ves qué condiciones ya cumples.
+3. Toca **Guardar contraseña**.
 
 ![Crea tu contraseña, en el primer ingreso](/img/guia-inicio/cambio-contrasena.png)
 
 ### 2. Crear tu PIN de firma
 
 Después viene **Crea tu firma digital**. Tu **PIN** son **4 dígitos que solo tú eliges** y
-con él firmarás documentos, actividades y encuestas. Es distinto de tu contraseña.
+con él firmarás documentos, actividades y encuestas. Es distinto de tu contraseña. En esa pantalla,
+**Cómo se tratan tus datos** te explica qué se guarda de ti y por qué.
 
 1. Toca **Comenzar**.
 

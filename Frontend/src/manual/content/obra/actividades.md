@@ -292,7 +292,7 @@ automáticamente del rango de planificación.
 
 **Un trabajador faltó a la capacitación. ¿Qué hago?**
 Si tiene un motivo (permiso, licencia, falta, vacaciones), **márcalo como ausente** en el
-panel *Pendientes de firmar hoy*: dejará de aparecer como pendiente y quedará registrado el
+panel *Quién falta por firmar* (botón **Ver pendientes**): dejará de aparecer como pendiente y quedará registrado el
 motivo. Si simplemente no asistió, no lo marques como asistente: quedará con **"No"** en el
 reporte y podrás reprogramarle la capacitación.
 

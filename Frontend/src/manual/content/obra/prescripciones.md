@@ -17,7 +17,11 @@ Cada prescripción muestra qué se ordenó, quién lo ordenó, su plazo y su est
 - **Vencida** — pasó el plazo sin implementarse.
 - **Implementada** — se registró la implementación con su evidencia.
 
-El estado **no se elige a mano**: sale del plazo y de la evidencia. Puedes filtrar por estado.
+El estado **no se elige a mano**: sale del plazo y de la evidencia. Arriba están las pestañas
+**Todas**, **Vencidas**, **Pendientes** e **Implementadas**; debajo puedes buscar por medida y
+filtrar por **Origen**. Se ordenan por urgencia, y si hay medidas vencidas un aviso lo dice, con
+**Ver vencidas**. El recuadro **Cómo se lleva una prescripción** resume los tres pasos y se puede
+ocultar.
 
 > Si no hay prescripciones registradas, el requisito correspondiente del formulario de
 > fiscalización (ítem 58) está **cumplido**: no hay nada pendiente de implementar.
@@ -25,15 +29,17 @@ El estado **no se elige a mano**: sale del plazo y de la evidencia. Puedes filtr
 :::: solo obras.crear empresa.ver
 ## Registrar una prescripción
 
-1. Toca **Registrar prescripción**.
+1. Toca **Registrar prescripción**. El formulario se abre en una pantalla completa.
 2. Completa:
-   - **Quién la ordenó**.
-   - **Medida prescrita** — qué se ordenó implementar.
-   - **Fecha de la prescripción**.
-   - **La prescripción indica un plazo** — márcalo e indica la fecha. Sin plazo, la medida
-     queda pendiente pero no vence.
-   - **Documento que la origina** *(opcional)* — el acta, el informe o la carta.
-3. Toca **Registrar**.
+   - **Quién la ordenó** — organismo fiscalizador, organismo administrador, departamento de
+     prevención o comité paritario.
+   - **Medida prescrita** *(obligatoria)* — qué se ordenó implementar y dónde, como aparece en el
+     documento.
+   - **Fecha de la prescripción** *(obligatoria)* — la que figura en el documento: hoy o antes.
+   - **¿Indica un plazo?** — elige **Sin plazo** o **Con plazo**, y en ese caso la fecha límite. Sin
+     plazo, la medida queda pendiente pero no vence.
+   - **Documento que la origina** *(opcional)* — el acta, el informe o la orden (PDF o imagen).
+3. Toca **Registrar prescripción**.
 
 ![Registrar prescripción](/img/prescripciones/registrar.png)
 ::::
@@ -42,9 +48,9 @@ El estado **no se elige a mano**: sale del plazo y de la evidencia. Puedes filtr
 ## Registrar la implementación
 
 1. En la prescripción, toca **Registrar implementación**.
-2. Indica la **fecha de implementación** y sube la **evidencia** (una foto, un acta, una
-   factura, lo que demuestre que se hizo).
-3. Guarda. La prescripción pasa a **Implementada**.
+2. Indica la **fecha de implementación** y sube la **evidencia** (PDF o imagen: fotos, un acta de
+   cierre, un informe o la factura).
+3. Toca **Marcar implementada**. La prescripción pasa a **Implementada**.
 
 > **Sin evidencia adjunta no se puede dar por implementada.** La plataforma guarda el respaldo;
 > que demuestre la implementación es responsabilidad de quien lo sube.

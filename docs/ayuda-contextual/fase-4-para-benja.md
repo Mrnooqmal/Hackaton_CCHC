@@ -96,56 +96,8 @@ Quedan para después:
 
 ## Capturas del manual: datos y cómo rehacerlas
 
-Las capturas las resuelves tú (decisión de Adrean, 8 de noviembre de 2026). Nadie las regeneró ni las
-reemplazó.
-
-### Posibles datos reales
-
-Algunas capturas publicadas muestran nombres y RUT que pueden ser de personas reales. No pude
-confirmar si lo son. El manual se abre sin sesión, así que conviene resolverlo antes de prod. Aquí
-van solo los archivos, para no repetir esos datos en el repositorio. Están en
-`Frontend/public/manual-img/`.
-
-| Imagen | Qué se ve |
-| --- | --- |
-| `firmas/firma-asistida.png` | Nombre completo y RUT de una persona |
-| `firmas/firma-asistida-pin.png` | Nombre de pila de esa misma persona, y el documento que firma |
-| `personas/menu-persona.png` | Tarjetas de varias personas, con nombre completo y RUT |
-| `guia-inicio/crear-pin-nuevo.png` | Nombre completo y RUT de quien está en sesión |
-| `firmas/firmar.png` | Nombre completo de quien solicita la firma |
-| `firmas/mis-firmas.png` | Nombre completo de quien solicita la firma y de quien está en sesión |
-
-**Hay que revisar las 88.** Solo abrí 8: las seis de arriba, `firmas/historial.png` y
-`guia-inicio/enrolamiento-pin.png`. En esas dos últimas no vi nombres ni RUT.
-
-### El script: `npm run capturas`
-
-Genera las capturas de firma y PIN con la app real y la API simulada: datos inventados y sin salir a
-internet, salvo las tipografías. Hace falta tener Chromium para Playwright, una vez por equipo:
-`./node_modules/.bin/playwright install chromium`.
-
-```bash
-cd Frontend
-npm run capturas                         # deja las imágenes en test-results/capturas
-npm run capturas -- -g firmas/firmar     # solo una
-CAPTURAS_PUBLICAR=1 npm run capturas     # reemplaza las de public/manual-img
-```
-
-- **Salida:** cada captura sale en escritorio (`<archivo>.png`, 1440x900) y a 360 px
-  (`<archivo>-360.png`). El manual muestra una sola imagen por captura, así que hay que decidir dónde
-  usar las de 360 px.
-- **Qué cubre:** solo lo que está en `Frontend/tests/capturas/catalogo.mjs`: cinco imágenes de
-  `firmas/` y tres de `guia-inicio/`, más tres nuevas. No cubre `personas/menu-persona.png` ni el
-  resto de las 88. Para sumar una, se agrega una entrada al catálogo; los datos están en
-  `api-simulada.mjs`.
-- **Las nuevas (`por-enviar`, `no-se-valido`, `en-revision`):** la firma sin conexión llegó a
-  `tours` el 10 de noviembre de 2026 (`6fe165a`), así que ya corren. Las imágenes nuevas no están
-  enlazadas en el manual todavía.
-- **Falla a propósito** si lo marcado en rojo está tapado o si la app da un error. Contra `pruebas`
-  (`8d95d6b`), `firmas/por-enviar` fallaba porque el encabezado de la página tapaba el aviso de firmas
-  por enviar en Mis Firmas y Actividades. La otra sesión lo corrigió en `6fe165a`; no lo volví a
-  comprobar con el script, porque las capturas quedan en tus manos.
-- **Mira las imágenes** antes de publicar: que la corrida pase no garantiza que la captura sirva.
+Resuelto el 30 de noviembre de 2026: se regeneraron todas con datos inventados. Ver
+`docs/capturas-manual.md`.
 
 ## Pendiente: "Firmar mi asistencia" según un permiso
 

@@ -43,8 +43,10 @@ persona recibe un aviso.
 
 Mientras tanto, cualquiera que conozca su RUT puede entrar como esa persona: pídeles que entren
 pronto. Si prefieres no esperar, con la persona presente toca **Activar acceso**: aparece una
-**contraseña temporal** que vence en **2 horas** y los cuatro dígitos dejan de servir. Si tiene
-correo, también le llega un enlace para elegir su contraseña (vence en 72 horas).
+**contraseña temporal** que vence en **2 horas** y los cuatro dígitos dejan de servir.
+
+Si la persona tiene correo, al crearla le llega además un enlace para elegir su contraseña (vence
+en 72 horas). Desde su ficha puedes volver a enviarlo con **Enviar enlace a su correo**.
 :::
 
 > **Rol ≠ Cargo.** El **rol** es el nivel de acceso en la plataforma. El **cargo** es su oficio
@@ -64,7 +66,7 @@ tres pasos:
    archivo no crea a nadie todavía.**
 2. **Revisar y corregir** — ves cada fila marcada como **Listo**, **Con advertencia** o **Con
    error**. Con **Solo con problemas** te enfocas en lo que hay que arreglar. Si quieres, marca
-   **Enviar credenciales por email**.
+   **Enviar enlace de activación a quienes tienen correo**.
 3. **Resultado** — la carga se procesa por partes y muestra cuántas personas se **crearon**,
    cuántas están **pendientes** y cuántas **fallaron**, con el motivo. Lo que falló por un
    problema pasajero se puede reintentar; las filas con datos inválidos o duplicados se
@@ -84,7 +86,9 @@ pestañas:
   **entregas de EPP**, su **acceso a la plataforma** (activarlo) y su **PIN de firma**.
 - **Asignaciones** — su **onboarding DS 44** (qué está completado, pendiente o no aplica), sus
   **obras** actuales y anteriores, el **historial de cumplimiento** con todas sus firmas, sus
-  **cursos y certificaciones** y sus **evidencias vigentes** (examen de altura, certificados).
+  **cursos y certificaciones**, sus **capacitaciones y actividades** y sus **evidencias vigentes**
+  (examen de altura, certificados). En **Asignar contenido** hay atajos para dirigirle un
+  **Documento**, una **Actividad** o una **Encuesta**.
 
 Arriba están **Editar** y **Exportar ficha**.
 
