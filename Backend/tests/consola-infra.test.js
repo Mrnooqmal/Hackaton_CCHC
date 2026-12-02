@@ -100,11 +100,14 @@ test('con dominio propio el TLS minimo es 1.2; sin dominio la distribucion no fi
 });
 
 test('quien llegue por cloudfront.net termina en el dominio propio', () => {
-    const f = recurso('Redireccion');
+    // Una sola funcion de borde: CloudFront admite una por tipo de evento, y la
+    // puerta y la redireccion pasan las dos en viewer-request. El detalle de la
+    // puerta se prueba corriendola, en tests/consola-puerta.test.js.
+    const f = recurso('Borde');
     assert.match(f, /statusCode: 301/);
-    assert.match(f, /if \(host === '\$\{Dominio\}'\) return req;/,
+    assert.match(f, /host !== DOMINIO\) return aDominio\(req\)/,
         'en el dominio propio no se redirige, para no entrar en un bucle');
-    assert.match(f, /'https:\/\/\$\{Dominio\}' \+ req\.uri/);
+    assert.match(f, /'https:\/\/' \+ DOMINIO \+ req\.uri/);
 });
 
 /* ─── Los dos roles de publicación no se tocan ───────────────────────────── */
@@ -176,4 +179,56 @@ test('el script descubre el certificado y no lo escribe a mano', () => {
 test('el script dice que registro hay que crear en Cloudflare, con la nube gris', () => {
     assert.match(script, /nube GRIS/);
     assert.match(script, /CNAME\s+\$\{DOMINIO%%\.\*\}\s+->\s+\$DESTINO/);
+});
+
+/* ─── Publicar: los datos reales no entran a una consola sin puerta ──────── */
+
+const publicar = leer('infra', 'publicar-consola.sh');
+
+test('publicar se niega a subir datos si el stack no exige clave', () => {
+    // Es la guarda que importa de verdad: un sitio estatico sin puerta entrega
+    // /datos/agregados.json a cualquiera que pida ese archivo, sin pasar por
+    // ninguna pantalla de la aplicacion.
+    assert.match(publicar, /PUERTA="\$\(salida TienePuerta\)"/,
+        'no lee del stack si hay puerta');
+    assert.match(publicar, /\[ -n "\$DATOS" \] && \[ "\$PUERTA" != "true" \]/,
+        'no corta cuando hay datos y no hay puerta');
+    const corte = publicar.slice(publicar.indexOf('"$PUERTA" != "true"'));
+    assert.match(corte.slice(0, 900), /exit 1/, 'avisa pero no se detiene');
+    // Y el stack tiene que exponer esa salida.
+    assert.match(yml, /TienePuerta:/);
+    assert.match(yml, /Value: !If \[ConAuth, 'true', 'false'\]/);
+});
+
+test('los datos salen de una carpeta del disco, no del repositorio', () => {
+    // Consola/public/datos/*.json esta en .gitignore y una prueba exige que siga
+    // fuera; el script no puede tomarlos de ahi por comodidad.
+    assert.match(publicar, /--datos/);
+    // Solo las lineas ejecutables: el encabezado SI menciona esa ruta, para
+    // explicar que los datos no estan ahi.
+    const codigo = publicar.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.ok(!/public\/datos/.test(codigo),
+        'el script toma los datos del repositorio en vez de --datos');
+    assert.match(codigo, /cp "\$f" "\$DIST\/datos\/"/,
+        'los datos se copian al build, no al repositorio');
+});
+
+test('publicar comprueba desde afuera que la puerta este cerrada', () => {
+    // Desplegar sin error no prueba que la puerta funcione: hay que pedir el
+    // archivo sin credenciales y ver un 401.
+    assert.match(publicar, /datos\/agregados\.json/);
+    assert.match(publicar, /\[ "\$COD" = "401" \]/);
+});
+
+test('publicar exige el mismo origen que la infraestructura de la consola', () => {
+    assert.match(publicar, /exigir_rama_del_ambiente "\$RAIZ" "\$SHA" prod/);
+    assert.match(publicar, /cmp -s "\$0"/, 'no comprueba que el script sea el del commit');
+});
+
+test('el despliegue valida los hashes y avisa si la consola queda sin puerta', () => {
+    assert.match(script, /\^\[0-9a-fA-F\]\{64\}\$/, 'no valida el formato de los hashes');
+    assert.match(script, /SIN PUERTA/, 'no avisa cuando queda sin puerta');
+    // El parametro no se queda en describe-stacks.
+    const p = yml.slice(yml.indexOf('HashesUsuarios:'), yml.indexOf('Publicadores:'));
+    assert.match(p, /NoEcho: true/);
 });

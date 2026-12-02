@@ -26,6 +26,27 @@ STACK="${STACK_CONSOLA:-BuildAndServe-consola}"
 DOMINIO="${DOMINIO_CONSOLA:-consola.buildandserve.cl}"
 WEB_ACL_ARN="${WEB_ACL_ARN:-}"
 EXIGIR_MFA="${EXIGIR_MFA_PUBLICADOR:-false}"
+
+# Quien puede abrir la consola: hashes SHA-256 de "usuario:clave", separados por
+# coma. NO son claves, asi que no abren nada por si mismos; los genera
+# `node Backend/scripts/consola-credenciales.js`. Si esta vacio, la consola
+# queda SIN PUERTA, y entonces infra/publicar-consola.sh se niega a subir datos.
+HASHES="${CONSOLA_HASHES:-}"
+if [ -n "$HASHES" ]; then
+    # Se valida aca y no en la plantilla porque un hash mal copiado no falla:
+    # la funcion lo descarta y el usuario simplemente no puede entrar, lo que
+    # parece un problema de clave y no de despliegue.
+    IFS=',' read -r -a _hs <<< "$HASHES"
+    for _h in "${_hs[@]}"; do
+        [[ "$_h" =~ ^[0-9a-fA-F]{64}$ ]] || {
+            echo "CONSOLA_HASHES: \"$_h\" no es un SHA-256 de 64 hex." >&2
+            echo "Genéralos con: node Backend/scripts/consola-credenciales.js" >&2
+            exit 1
+        }
+        case "$_h" in *[A-Z]*) echo "CONSOLA_HASHES: usa minúsculas en \"$_h\"." >&2; exit 1;; esac
+    done
+    echo "== Puerta: ${#_hs[@]} usuario(s) autorizado(s)"
+fi
 [[ "$EXIGIR_MFA" == "true" || "$EXIGIR_MFA" == "false" ]] || { echo "EXIGIR_MFA_PUBLICADOR inválido: $EXIGIR_MFA (true o false)." >&2; exit 1; }
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 
@@ -73,7 +94,7 @@ echo "== Desplegando $STACK desde $SHA"
 aws cloudformation deploy \
     --stack-name "$STACK" \
     --template-file "$TMP/wt/infra/consola.yml" \
-    --parameter-overrides "Dominio=$DOMINIO" "Certificado=$CERT" "WebAclArn=$WEB_ACL_ARN" "ExigirMfaPublicador=$EXIGIR_MFA" \
+    --parameter-overrides "Dominio=$DOMINIO" "Certificado=$CERT" "WebAclArn=$WEB_ACL_ARN" "ExigirMfaPublicador=$EXIGIR_MFA" "HashesUsuarios=$HASHES" \
     --capabilities CAPABILITY_NAMED_IAM \
     --no-fail-on-empty-changeset \
     --tags Proyecto=BuildAndServe Componente=consola Commit="$SHA"
@@ -92,4 +113,9 @@ else
 fi
 if [ "$EXIGIR_MFA" != "true" ]; then
     echo "== AVISO: el rol de publicación NO exige MFA todavía (punto 5 de la etapa siguiente)." >&2
+fi
+if [ -z "$HASHES" ]; then
+    echo "== AVISO: la consola quedó SIN PUERTA: cualquiera con la URL la abre." >&2
+    echo "==        Por eso publicar-consola.sh no va a subir datos. Para poner la puerta:" >&2
+    echo "==        node Backend/scripts/consola-credenciales.js  y volver a correr este script." >&2
 fi

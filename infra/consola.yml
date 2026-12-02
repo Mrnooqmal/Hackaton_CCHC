@@ -29,8 +29,10 @@ Parameters:
     Default: ''
     Description: >-
       Politica CSP. Vacia = la restrictiva de abajo, que es la que corresponde a
-      un sitio estatico sin API todavia. Cuando exista la autenticacion habra que
-      autorizar el dominio de Cognito y el de la API de la consola.
+      un sitio estatico que no habla con ninguna API: la puerta la pone
+      CloudFront (ver HashesUsuarios) y no una pantalla de la aplicacion. Cuando
+      la consola pase a leer sus numeros de una API autenticada habra que
+      autorizar ese origen en `connect-src`.
 
   WebAclArn:
     Type: String
@@ -41,6 +43,19 @@ Parameters:
       plantilla: un Web ACL cuesta del orden de US$5 al mes mas US$1 por regla,
       y la plataforma entera cuesta hoy US$0,11 (docs/poc-ebco.md), asi que es
       una decision de presupuesto y no de codigo.
+
+  HashesUsuarios:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: >-
+      Quien puede abrir la consola, como hashes SHA-256 de "usuario:clave"
+      separados por coma. NO lleva contraseñas: el hash es lo que se compara en
+      el borde, asi que quien pueda leer el codigo de la funcion (cualquiera con
+      cloudfront:GetFunction en la cuenta) ve hashes y no claves. Los genera
+      Backend/scripts/consola-credenciales.js, que imprime la clave una vez y no
+      la guarda en ninguna parte. Vacio = sin puerta, y entonces
+      infra/publicar-consola.sh se niega a subir datos.
 
   Publicadores:
     Type: CommaDelimitedList
@@ -61,6 +76,7 @@ Conditions:
   ConDominio: !Not [!Equals [!Ref Certificado, '']]
   ConCsp: !Not [!Equals [!Ref Csp, '']]
   ConWaf: !Not [!Equals [!Ref WebAclArn, '']]
+  ConAuth: !Not [!Equals [!Ref HashesUsuarios, '']]
   ExigeMfa: !Equals [!Ref ExigirMfaPublicador, 'true']
 
 Resources:
@@ -187,33 +203,103 @@ Resources:
   # Igual que en dev: quien llegue por la URL de cloudfront.net termina en el
   # dominio propio, para que no queden dos origenes vivos con sesiones distintas.
 
-  Redireccion:
+  # ─── La puerta, y la redireccion al dominio propio ─────────────────────────
+  #
+  # Una sola funcion porque CloudFront admite una por tipo de evento, y las dos
+  # cosas pasan en `viewer-request`. El orden importa: primero la redireccion,
+  # para no pedir la clave en un host del que el navegador va a salir igual (la
+  # autenticacion basica es por origen, asi que preguntaria dos veces).
+  #
+  # Va en `viewer-request` y no en `origin-request` a proposito: ahi corre ANTES
+  # de la cache, asi que tambien se autentica lo que CloudFront ya tiene
+  # guardado. En `origin-request`, un archivo en cache se entregaria sin clave.
+  #
+  # Lo que esta puerta SI resuelve: nadie baja `datos/agregados.json` con curl
+  # sin credenciales. Una pantalla de ingreso dentro de la aplicacion no lo
+  # resuelve, porque el archivo se pide igual y el bucket lo entrega.
+  #
+  # Lo que NO resuelve, y por eso es provisoria: no hay MFA, no hay rastro de
+  # quien entro mas alla de los registros de CloudFront, la clave se comparte
+  # entera (no hay sesion por persona) y rotarla es volver a desplegar. El
+  # destino es el ingreso de la propia aplicacion o SSO; ver docs/consola-infra.md.
+
+  Borde:
     Type: AWS::CloudFront::Function
-    Condition: ConDominio
     Properties:
-      Name: buildandserve-consola-a-dominio
+      Name: buildandserve-consola-borde
       AutoPublish: true
       FunctionConfig:
-        Comment: Redirige el dominio de CloudFront de la consola al dominio propio
+        Comment: Redirige al dominio propio y exige clave antes de entregar nada
         Runtime: cloudfront-js-2.0
-      FunctionCode: !Sub |
-        function handler(event) {
-          var req = event.request;
-          var host = req.headers.host ? req.headers.host.value.toLowerCase() : '';
-          if (host === '${Dominio}') return req;
-          function cod(x) { try { return encodeURIComponent(decodeURIComponent(x)); } catch (e) { return encodeURIComponent(x); } }
-          var qs = [];
-          for (var k in req.querystring) {
-            var v = req.querystring[k];
-            if (v.multiValue) { v.multiValue.forEach(function (m) { qs.push(cod(k) + '=' + cod(m.value)); }); }
-            else { qs.push(v.value === '' ? cod(k) : cod(k) + '=' + cod(v.value)); }
+      FunctionCode: !Sub
+        - |
+          var crypto = require('crypto');
+
+          var DOMINIO = '${Dominio}';
+          var CON_DOMINIO = ${ConDominioJs};
+          var HASHES = '${HashesUsuarios}'.split(',').map(function (h) {
+            return h.trim().toLowerCase();
+          }).filter(function (h) { return h.length === 64; });
+
+          /** Comparacion de largo fijo: no corta en el primer caracter distinto. */
+          function igual(a, b) {
+            if (a.length !== b.length) return false;
+            var d = 0;
+            for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+            return d === 0;
           }
-          return {
-            statusCode: 301,
-            statusDescription: 'Moved Permanently',
-            headers: { location: { value: 'https://${Dominio}' + req.uri + (qs.length ? '?' + qs.join('&') : '') } }
-          };
-        }
+
+          function pedirClave() {
+            return {
+              statusCode: 401,
+              statusDescription: 'Unauthorized',
+              headers: {
+                'www-authenticate': { value: 'Basic realm="Consola Build & Serve", charset="UTF-8"' },
+                'cache-control': { value: 'no-store' },
+                'x-robots-tag': { value: 'noindex, nofollow, noarchive' }
+              }
+            };
+          }
+
+          function aDominio(req) {
+            function cod(x) { try { return encodeURIComponent(decodeURIComponent(x)); } catch (e) { return encodeURIComponent(x); } }
+            var qs = [];
+            for (var k in req.querystring) {
+              var v = req.querystring[k];
+              if (v.multiValue) { v.multiValue.forEach(function (m) { qs.push(cod(k) + '=' + cod(m.value)); }); }
+              else { qs.push(v.value === '' ? cod(k) : cod(k) + '=' + cod(v.value)); }
+            }
+            return {
+              statusCode: 301,
+              statusDescription: 'Moved Permanently',
+              headers: { location: { value: 'https://' + DOMINIO + req.uri + (qs.length ? '?' + qs.join('&') : '') } }
+            };
+          }
+
+          function handler(event) {
+            var req = event.request;
+            var host = req.headers.host ? req.headers.host.value.toLowerCase() : '';
+
+            if (CON_DOMINIO && host !== DOMINIO) return aDominio(req);
+
+            // Sin hashes configurados no hay puerta, y el sitio va vacio:
+            // publicar-consola.sh se niega a subir datos en ese estado.
+            if (HASHES.length === 0) return req;
+
+            var cab = req.headers.authorization;
+            if (!cab || !cab.value) return pedirClave();
+            if (cab.value.substring(0, 6).toLowerCase() !== 'basic ') return pedirClave();
+
+            var plano;
+            try { plano = Buffer.from(cab.value.substring(6).trim(), 'base64').toString('utf8'); }
+            catch (e) { return pedirClave(); }
+            if (plano.indexOf(':') < 1) return pedirClave();
+
+            var h = crypto.createHash('sha256').update(plano).digest('hex');
+            for (var i = 0; i < HASHES.length; i++) if (igual(h, HASHES[i])) return req;
+            return pedirClave();
+          }
+        - ConDominioJs: !If [ConDominio, 'true', 'false']
 
   Distribucion:
     Type: AWS::CloudFront::Distribution
@@ -242,11 +328,10 @@ Resources:
           # CachingOptimized, el mismo de la aplicacion.
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
           ResponseHeadersPolicyId: !GetAtt CabecerasSeguridad.Id
-          FunctionAssociations: !If
-            - ConDominio
-            - - EventType: viewer-request
-                FunctionARN: !GetAtt Redireccion.FunctionMetadata.FunctionARN
-            - !Ref AWS::NoValue
+          # Siempre asociada: es la puerta, no solo la redireccion.
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt Borde.FunctionMetadata.FunctionARN
         CustomErrorResponses:
           # El enrutado lo hace la aplicacion en el navegador: una ruta que el
           # bucket no tiene devuelve index.html, no un error.
@@ -315,5 +400,12 @@ Outputs:
     Value: !Ref Bucket
   RolPublicador:
     Value: !GetAtt RolPublicador.Arn
+  TienePuerta:
+    Description: >-
+      'true' si la consola exige clave. Lo lee infra/publicar-consola.sh, que se
+      niega a subir datos cuando es 'false': sin puerta, los JSON se bajan con
+      curl y la consola ve a todas las constructoras.
+    Value: !If [ConAuth, 'true', 'false']
+
   ExigeMfaPublicador:
     Value: !Ref ExigirMfaPublicador
