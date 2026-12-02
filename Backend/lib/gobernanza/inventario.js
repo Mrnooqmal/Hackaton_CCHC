@@ -242,6 +242,21 @@ const FUENTES = [
         archivosDe: () => [],
     },
     {
+        tabla: 'AGREGADOS_TABLE',
+        contieneSalud: false,
+        claves: ['tenantId', 'calculadoEl'],
+        nombre: 'Agregados de la consola',
+        datos: 'Conteos por empresa: personas por rol, obras, cumplimiento, volumen de registros '
+            + 'por tabla y por mes, e indicadores de siniestralidad. Ninguna persona identificada.',
+        finalidad: 'Mostrar en la consola de administracion el uso y el cumplimiento de cada empresa.',
+        // No pertenece a una persona sino a la empresa: no vence por personas y
+        // queda fuera del proceso de retención (docs/consola-agregados.md).
+        clase: CLASE.CONVENIENCIA,
+        alVencer: AL_VENCER.EMPRESA,
+        personasDe: () => [],
+        archivosDe: () => [],
+    },
+    {
         tabla: 'SOPORTE_TABLE',
         // El texto lo escribe una persona y puede traer de todo: "no puedo
         // firmar el documento de Juan Pérez". Se marca con salud por eso: no

@@ -107,6 +107,7 @@ provider:
     INBOX_TABLE: ${self:service}-inbox-${self:provider.stage}
     SUGGESTIONS_TABLE: ${self:service}-sugerencias-${self:provider.stage}
     SOPORTE_TABLE: ${self:service}-soporte-${self:provider.stage}
+    AGREGADOS_TABLE: ${self:service}-agregados-${self:provider.stage}
     # Casilla que recibe los tickets: la misma que recibe las alarmas de
     # operacion. Fija, sin variable de entorno, por lo mismo que
     # custom.destinatarioAlertas: una variable mal puesta en el equipo de quien
@@ -797,6 +798,19 @@ functions:
     memorySize: 1024
     events:
       - schedule: cron(30 7 * * ? *)
+
+  # Agregados de la consola de administración: una pasada por empresa que deja
+  # solo conteos (docs/consola-agregados.md). Rol propio y mínimo: lee las tablas
+  # de la aplicación y escribe únicamente en la suya. Va 1h20 ANTES del plan de
+  # retención: si se alarga, lo que se retrasa es una cifra de la consola, no una
+  # obligación legal.
+  agregadosDiarios:
+    handler: handlers/consola/agregados.agregadosDiarios
+    role: RolAgregados
+    timeout: 600
+    memorySize: 1024
+    events:
+      - schedule: cron(10 6 * * ? *)
 
   # Documents (Documentos)
   listDocuments:
@@ -2246,6 +2260,31 @@ resources:
             Projection:
               ProjectionType: ALL
 
+    # Agregados de la consola. Una fila por empresa y por corrida, más la fila
+    # `#GLOBAL` con los totales entre empresas. No se sobrescribe la última: la
+    # serie es lo que permite ver un cumplimiento en el tiempo, y que una corrida
+    # no pasó.
+    AgregadosTable:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: ${self:custom.deletionPolicy}
+      UpdateReplacePolicy: ${self:custom.deletionPolicy}
+      Properties:
+        TableName: ${self:provider.environment.AGREGADOS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        SSESpecification: ${self:custom.cifradoTablas}
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
+        AttributeDefinitions:
+          - AttributeName: tenantId
+            AttributeType: S
+          - AttributeName: calculadoEl
+            AttributeType: S
+        KeySchema:
+          - AttributeName: tenantId
+            KeyType: HASH
+          - AttributeName: calculadoEl
+            KeyType: RANGE
+
     # Suggestions Table
     SuggestionsTable:
       Type: AWS::DynamoDB::Table
@@ -2415,6 +2454,37 @@ resources:
                 - Effect: Allow
                   Action: [s3:GetObjectRetention, s3:PutObjectRetention]
                   Resource: !Sub 'arn:aws:s3:::${self:custom.evidenciaBucketName}/*'
+
+    # Agregados de la consola: lee para contar, escribe solo conteos. Sin borrado
+    # en ninguna tabla, sin S3 y sin la clave de cifrado de campos: no descifra
+    # nada porque no necesita nada descifrado.
+    RolAgregados:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal: { Service: lambda.amazonaws.com }
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: consola-agregados
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:Scan]
+                  Resource:
+                    - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${self:service}-*-${self:provider.stage}'
+                    - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${self:service}-*-${self:provider.stage}/index/*'
+                - Effect: Allow
+                  Action: [dynamodb:PutItem]
+                  Resource: !GetAtt AgregadosTable.Arn
+                - Effect: Allow
+                  Action: [kms:Decrypt, kms:DescribeKey, kms:GenerateDataKey]
+                  Resource: !GetAtt ClaveDatos.Arn
 
     # ─── Colas de trabajo (D-24, D-25) ───────────────────────────────────────
     # Visibilidad = 6 veces el timeout del trabajador (60 s), como recomienda
