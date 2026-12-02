@@ -141,3 +141,30 @@ test('los datos reales estan fuera del repositorio y del build', () => {
     assert.deepEqual(seguidos, [], `hay datos reales commiteados: ${seguidos.join(', ')}`);
     assert.ok(commiteados.length >= 0);
 });
+
+/* ─── Ningun bloque de salud se cae de la pantalla ───────────────────────── */
+
+test('la pantalla de Salud no descarta los bloques que no conoce', () => {
+    // El script de salud puede agregar un bloque. Si la pantalla dibujara solo
+    // los de su lista, ese bloque se mediria y quedaria invisible: el mismo modo
+    // de falla que las alarmas sin suscriptor que esta pantalla existe para
+    // delatar. Se comprueba sobre el texto porque el sintoma es una ausencia, y
+    // una ausencia no se ve en el resultado.
+    const salud = fs.readFileSync(path.join(aqui, '..', 'src', 'pantallas', 'Salud.tsx'), 'utf8');
+
+    assert.ok(!/ORDEN_BLOQUES\s*\.filter\([^)]*\)\s*\.map/.test(salud),
+        'la pantalla volvio a dibujar solo los bloques de su lista');
+    assert.match(salud, /enOrden\(a\.bloques\)\.map/,
+        'los bloques se dibujan por enOrden(), que deja al final los desconocidos');
+
+    // enOrden se extrae y se corre: la lista no puede perder claves.
+    const cuerpo = salud.slice(salud.indexOf('const ORDEN_BLOQUES'), salud.indexOf('const TITULO'));
+    const enOrden = new Function(`${cuerpo.replace(/: Record<string, Bloque>|: string\[\]/g, '')}; return enOrden;`)();
+    // El fixture incluye `alarmas` a proposito: sin esa clave, la asercion de
+    // que la vigilancia va primero pasa aunque alguien invierta las dos en la
+    // lista, porque un bloque ausente se salta.
+    const bloques = { lambda: {}, alarmas: {}, vigilancia: {}, inventado: {}, techo: {} };
+    assert.deepEqual(enOrden(bloques).sort(), Object.keys(bloques).sort());
+    assert.equal(enOrden(bloques)[0], 'vigilancia', 'la vigilancia va primero');
+    assert.equal(enOrden(bloques).at(-1), 'inventado', 'lo desconocido va al final, no afuera');
+});
