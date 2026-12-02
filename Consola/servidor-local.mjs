@@ -46,12 +46,11 @@ if (!fs.existsSync(YML)) {
     process.exit(1);
 }
 
-let HASHES = (process.env.CONSOLA_HASHES || '').trim();
+// La puerta del borde queda APAGADA salvo que se pidan hashes a mano. La
+// puerta de la consola es su pantalla de ingreso; la del borde es una capa
+// extra para los archivos estaticos, no una segunda clave que recordar.
+const HASHES = (process.env.CONSOLA_HASHES || '').trim();
 let demo = null;
-if (!HASHES) {
-    demo = { usuario: 'prueba', clave: crypto.randomBytes(9).toString('base64url') };
-    HASHES = crypto.createHash('sha256').update(`${demo.usuario}:${demo.clave}`).digest('hex');
-}
 
 const plantilla = fs.readFileSync(YML, 'utf8');
 const desde = plantilla.indexOf('      FunctionCode: !Sub');
@@ -194,9 +193,10 @@ http.createServer((pedido, respuesta) => {
     if (demo) {
         console.log(`  Usuario de prueba:  ${demo.usuario}`);
         console.log(`  Clave:              ${demo.clave}`);
-        console.log('  (generada para esta corrida; para las reales, CONSOLA_HASHES)\n');
-    } else {
-        console.log('  Con los hashes de CONSOLA_HASHES: usá las claves reales.\n');
+        console.log('  (generada para esta corrida; para las reales, CONSOLA_USUARIOS)\n');
     }
+    console.log(HASHES
+        ? '  Puerta del borde: ACTIVA (pide clave básica antes de la pantalla).\n'
+        : '  Puerta del borde: apagada. La puerta es la pantalla de ingreso.\n');
     console.log(`  Datos: ${DATOS || 'ninguno (la consola lo explica en pantalla)'}\n`);
 });
