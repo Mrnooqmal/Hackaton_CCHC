@@ -40,11 +40,17 @@ No hay backend, no hay rol de IAM, no hay credenciales en el navegador. Si
 alguien compromete la consola, se lleva **conteos**. El razonamiento completo está
 en `docs/consola-agregados.md` §1.
 
-### Los datos reales no se publican todavía
+### Los datos reales no entran al repositorio, nunca
 
-Están en `.gitignore` y **no se suben a CloudFront mientras la consola no tenga
-autenticación**. Una consola sin login con los datos de todas las constructoras
-adentro es exactamente lo que este diseño evita.
+Están en `.gitignore` y una prueba exige que sigan fuera. Para publicarlos no se
+commitean: se pasan a `infra/publicar-consola.sh` con `--datos <carpeta>`, que
+los sube **detrás de la puerta** de la consola y se niega a subirlos si esa
+puerta no está puesta (`docs/consola-infra.md` §8).
+
+La puerta está en CloudFront y no en esta aplicación, y la razón importa: el
+sitio es estático, así que `datos/agregados.json` se pide directo y el bucket lo
+entrega sin pasar por una línea de este código. **Una pantalla de ingreso acá no
+protegería nada.**
 
 Sin esos archivos la consola **funciona y lo dice**: cada pantalla explica qué
 falta y con qué comando se genera. Distingue tres casos a propósito:
@@ -117,8 +123,8 @@ Por eso esta rama se apoya en la de los agregados: consume su formato.
 
 | Qué | Por qué todavía no |
 |---|---|
-| **Autenticación** | Cognito federado al IAM Identity Center. **Bloquea publicar datos reales**, y es el trabajo que queda más grande |
-| El endpoint que sirve los agregados | Hoy los JSON se ponen a mano. Necesita una API mínima autenticada, que va en su propio stack |
+| **Autenticación propia** | Hoy la puerta es autenticación básica en CloudFront, provisoria: sin MFA, sin sesión por persona y sin rotación que no sea redesplegar (`docs/consola-infra.md` §8). El destino es el ingreso de la propia aplicación, con los agregados servidos por una API autenticada y esta aplicación sin un dato adentro |
+| El endpoint que sirve los agregados | Hoy los JSON se vuelcan con `volcar-agregados.js` y se suben al publicar. Necesita una API mínima autenticada, que va en su propio stack |
 | Los tickets de soporte en la consola | Es la única parte que toca datos personales: lleva su propio plazo de conservación y su propio control de acceso (`docs/soporte-tickets.md` §13) |
 | Que la salud se calcule sola | Hoy el script se corre a mano. Lo natural es una tarea programada que publique el JSON y avise si el estado no es «Bien» |
 | MFA | Los usuarios IAM no tienen MFA registrada (`docs/consola-infra.md` §7) |
@@ -127,5 +133,6 @@ Por eso esta rama se apoya en la de los agregados: consume su formato.
 
 El stack se puede desplegar **sin dominio y sin certificado**: la distribución
 sirve en su URL de `cloudfront.net` y el script lo avisa (`docs/consola-infra.md`
-§4). Sirve para revisar la consola funcionando sin esperar ningún registro de DNS
-— con la consola vacía, que es como debe estar hasta que haya login.
+§4). Sirve para revisar la consola sin esperar ningún registro de DNS. Vacía no
+necesita clave; con datos, la puerta es obligatoria y el script de publicación la
+exige.
