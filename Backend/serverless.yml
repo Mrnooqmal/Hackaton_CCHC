@@ -190,6 +190,14 @@ provider:
       # crear el nuevo SIN dejar en ningún momento las rutas sin autorizador, que
       # era la alternativa. No lo vuelvas a llamar `sesion` sin comprobar antes que
       # no exista un autorizador huérfano con ese nombre en la API.
+      sesionConsola:
+        type: request
+        functionName: consolaAuthorizer
+        identitySource:
+          - $request.header.Authorization
+        resultTtlInSeconds: 0
+        enableSimpleResponses: true
+
       sesionUsuario:
         type: request
         functionName: sesionAuthorizer
@@ -422,6 +430,13 @@ functions:
   # handlers. No lleva eventos: lo invoca API Gateway, no una ruta.
   sesionAuthorizer:
     handler: handlers/auth/authorizer.autorizar
+
+  # El de la consola. Separado del de la aplicacion porque la consola no tiene
+  # tenantId: ver handlers/consola/autorizador.js.
+  consolaAuthorizer:
+    handler: handlers/consola/autorizador.autorizar
+    environment:
+      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
 
   # ========================================
   # TENANTS (Empresas / Multi-Tenant)
@@ -1424,6 +1439,28 @@ functions:
           authorizer:
             name: sesionUsuario
 
+  # ─── API de la consola de administracion ──────────────────────────────────
+  #
+  # Dos rutas en una funcion, y NINGUNA con el autorizador de la aplicacion: la
+  # consola tiene sus propias sesiones (lib/consola/sesion.js) porque quien
+  # entra a ella no es una persona de ninguna constructora. El enrutador
+  # comprueba la sesion propia en la ruta que no es publica.
+  consolaApi:
+    handler: handlers/consola/api.enrutar
+    role: RolConsolaApi
+    environment:
+      CONSOLA_USUARIOS: ${env:CONSOLA_USUARIOS, ''}
+      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+    events:
+      - httpApi:
+          path: /consola/ingresar
+          method: POST
+      - httpApi:
+          path: /consola/agregados
+          method: GET
+          authorizer:
+            name: sesionConsola
+
   # Suggestions (Sugerencias)
   createSuggestion:
     handler: handlers/suggestions/handler.create
@@ -1460,6 +1497,7 @@ resources:
       # falla con "Unable to find Route by key POST /onboarding/completar": un
       # límite de tasa no se puede declarar sobre una ruta que todavía no existe.
       DependsOn:
+        - HttpApiRoutePostConsolaIngresar
         - HttpApiRouteGetOnboardingLicenciaTokenVar
         - HttpApiRoutePostOnboardingCompletar
         - HttpApiRoutePostOnboardingDisponibilidad
@@ -1506,6 +1544,13 @@ resources:
           'POST /auth/select-tenant':
             ThrottlingBurstLimit: 40
             ThrottlingRateLimit: 20
+          # El ingreso a la consola: dos personas, no una obra entera. Mucho mas
+          # estricto que el de la aplicacion porque no hay ninguna razon
+          # legitima para pedirlo seguido, y porque son dos usuarios: una lista
+          # tan corta es justo lo que invita a probar claves.
+          'POST /consola/ingresar':
+            ThrottlingBurstLimit: 4
+            ThrottlingRateLimit: 2
           # Cada una manda un correo: que no sirva para hacer spam ni para gastar
           # la cuota de SES.
           'POST /auth/forgot-password':
@@ -2453,6 +2498,28 @@ resources:
     # Agregados de la consola: lee para contar, escribe solo conteos. Sin borrado
     # en ninguna tabla, sin S3 y sin la clave de cifrado de campos: no descifra
     # nada porque no necesita nada descifrado.
+    RolConsolaApi:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal: { Service: lambda.amazonaws.com }
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: consola-api
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion ni
+                # S3: si esta funcion se compromete, lo que entrega son numeros.
+                - Effect: Allow
+                  Action: [dynamodb:Scan]
+                  Resource: !GetAtt AgregadosTable.Arn
+
     RolAgregados:
       Type: AWS::IAM::Role
       Properties:
