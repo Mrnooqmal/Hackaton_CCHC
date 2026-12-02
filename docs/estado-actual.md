@@ -100,6 +100,17 @@ infra/desplegar-frontend.sh <commit> dev|prod
 infra/desplegar-infra-frontend.sh <commit>
 ```
 
+**Estado de salud, antes y después de cualquier despliegue** (solo lectura, no
+despliega nada):
+
+```bash
+AWS_PROFILE=adrean_cchc node Backend/scripts/salud-sistema.js
+```
+
+Nueve comprobaciones por ambiente, entre ellas cuántos recursos le quedan al
+stack antes del techo de 500 de CloudFormation. El detalle, en
+`docs/salud-sistema.md`.
+
 **Orden al cambiar el backend y el frontend:**
 1. `desplegar-backend.sh <commit> dev`
 2. `desplegar-frontend.sh <commit> dev`
@@ -146,10 +157,12 @@ Si falta Playwright en `Frontend/node_modules`, `npm ci` en `Frontend/` lo insta
 | Chequeo de suscriptores de las alarmas | **Hecho el 24 de noviembre de 2026** (rama `feat/vigilar-suscriptores-alarmas`), sin recursos nuevos en el stack. (1) Todos los días a las 13:00 UTC, la función que ya existía `checkEstructuraAlerts` lee `SubscriptionsConfirmed` del tópico de su ambiente (`lib/vigilanciaAlertas.js`, con permiso `sns:GetTopicAttributes` solo sobre ese tópico); si es 0, escribe por SES directo a `soporte@buildandserve.cl` con el tópico y los comandos para volver a suscribir. Un fallo del chequeo no detiene los avisos de estructura. (2) `desplegar-backend.sh` termina con error, después de desplegar, si el tópico quedó sin suscripciones confirmadas. Lo que no cubre: si la casilla está suprimida en SES, el aviso tampoco llega (queda en el log de la función). Pendiente aparte: volver a confirmar las dos suscripciones con `--authenticate-on-unsubscribe true`, para que el enlace «unsubscribe» de un correo deje de servir sin credenciales. |
 | **Dev vuelve a correr `pruebas` (cambio de plan del 22 de noviembre)** | Adrean decidió primero que dev corriera `sesion-cookie` hasta la visita del 3 de diciembre, y el mismo 22 de noviembre lo cambió: el equipo tiene que seguir desplegando en dev esta semana, así que dev corre `pruebas` y prod sigue saliendo de `alertas-soporte`. Los dominios, los scripts, `--solo-dev` y la paginación del Scan (b4d5a2b, e647107, f0a5f1a, 60e7ffb) llegaron a `pruebas` con cherry-pick; 60e7ffb chocó con 33644fb, que ya paginaba el Scan, y quedó la versión de 60e7ffb más las pruebas de la ficha sin RUT de 33644fb. El bucket `buildandserve-dictados-dev` quedó huérfano por un despliegue de `sesion-cookie` (18:16) después de uno de `pruebas` (17:50); antes de volver a desplegar `pruebas` en dev se vacía y se borra, para que el stack lo cree de nuevo. La cookie se termina en `sesion-cookie` y llega a `pruebas` con cherry-pick, no con rebase. |
 | **Credenciales de AWS por persona (después de la visita del 3)** | Hoy todos despliegan con la misma clave del usuario IAM `Adrean` (`AKIA3H2H…`): el 22 de noviembre, CloudTrail mostró despliegues a dev desde dos IP con esa clave, y no se puede saber quién hizo cada uno. Un usuario IAM o acceso por SSO (IAM Identity Center) por persona, con su MFA, y rotar la clave actual. Va junto con el 5 de la «Siguiente etapa» (`ExigirRolPublicador`). |
+| **Panel de estado de salud del sistema** | Rama `feat/panel-salud`, sin recursos nuevos en el stack: es un script de solo lectura (`Backend/scripts/salud-sistema.js`), no una pantalla, porque un panel que vive dentro del sistema que vigila se cae con él (`docs/salud-sistema.md` §1). Mira nueve cosas por ambiente y arma una página HTML. **La primera comprobación no son las alarmas sino si alguien se enteraría**, por lo de septiembre–noviembre. Cuatro estados, y el cuarto es «no se pudo medir»: una consulta que falla no queda en «bien». Trae también el **espacio del stack**: cuenta los recursos contra el techo de 500 de CloudFormation y avisa bajo 60 de margen (hoy prod 454 y dev 466, los dos en aviso). **Encontró el bug del aviso de plazos de la Ley 21.719** en su primera corrida. Se corre a mano con `AWS_PROFILE=adrean_cchc node Backend/scripts/salud-sistema.js`; pendiente que corra solo y publique el JSON. |
 | **Panorama de la empresa y lectura en voz, ocultos para la visita** | Decidido por Adrean el 22 de noviembre de 2026. `Frontend/src/config/funciones.ts` (`panoramaEmpresa` y `lecturaEnVoz` en `false`): en modo empresa el inicio vuelve a ser el de antes de be173d6 y «Gestionar la empresa» lleva a `/mi-empresa`; la lectura en voz (99c3d3c) no muestra el botón Escuchar ni el reproductor, y el manual de firmas ya no la menciona. El backend de las dos sigue desplegado. **El panorama** se oculta porque sin señal solo muestra el error. **La lectura en voz** se vuelve a encender si el equipo la prueba en dev el miércoles 25 y se acepta: `lecturaEnVoz: true` y devolver el párrafo de **Escuchar documento** a `manual/content/terreno/firmar.md` (lo exige `tests/funciones-ocultas.test.js`). |
 | «The Code Cookers» (`462b6bc5`) | Segunda empresa en prod, creada el 17 de septiembre de 2026, con su administrador en `pendiente` y sin enrolar. No se toca hasta después de la visita: se decide junto con TCC. |
 | **Protección de `main` y `pruebas` en el repositorio nuevo** | Esta semana el proyecto se cambia a un repositorio nuevo; la protección se configura ahí, no en el actual. En `main` y `pruebas`: no se borran y no aceptan push forzado; `pruebas` exige pull request con una aprobación de otra persona, que se pierde con cada commit nuevo y con el último push; `main` solo la actualiza quien publica en prod (con `git push origin <commit-probado>:main`, que solo avanza). Si el repositorio nuevo es privado en una cuenta personal, las reglas de rama piden un plan de pago. Las pruebas automáticas obligatorias (GitHub Actions) quedan para después de la visita. |
 | **Paso a prod del jueves 26 de noviembre** | Lista de pasos, verificaciones y vuelta atrás en `docs/despliegue-prod-2026-11-26.md`: `main` avanza al commit probado en dev el miércoles, backend, migración de D-41, CNAME de `api.buildandserve.cl`, infraestructura del frontend, frontend, humo, prueba de punta a punta y, al final del día, quitar el teléfono. |
+
 
 ### Siguiente etapa, en este orden
 
