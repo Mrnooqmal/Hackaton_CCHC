@@ -323,7 +323,48 @@ function version(stage) {
     };
 }
 
-/* ─── 9. ¿Responde? ─────────────────────────────────────────────────────── */
+/* ─── 9. Cuánto espacio le queda al stack ────────────────────────────────── */
+
+/** Recursos que CloudFormation acepta en un stack. No es configurable. */
+const TECHO_CFN = 500;
+
+/**
+ * El margen, y a partir de cuándo deja de ser una curiosidad.
+ *
+ * `mal` es 20 porque por debajo de eso ya no cabe una funcionalidad nueva: una
+ * función con su ruta y su tabla cuesta del orden de 7, y nunca llega sola.
+ * Separado del resto para poder probarlo sin hablar con AWS.
+ */
+function margenDelTecho(usados, limite = TECHO_CFN) {
+    const margen = limite - usados;
+    const estado = margen <= 20 ? MAL : margen <= 60 ? AVISO : BIEN;
+    return { usados, limite, margen, estado };
+}
+
+function techo(stage) {
+    const r = intentar(() => {
+        // Sin `--query length(...)`: esa expresión se aplica por página, así que
+        // con 454 recursos imprime «100 100 100 100 54» y la cuenta sale 100. El
+        // CLI pagina solo cuando se le pide el JSON completo; se cuenta acá.
+        const res = aws('cloudformation', 'list-stack-resources',
+            '--stack-name', `${SERVICIO}-${stage}`, '--query', 'StackResourceSummaries[].ResourceType');
+        const porTipo = {};
+        for (const t of res || []) porTipo[t] = (porTipo[t] || 0) + 1;
+        return { usados: (res || []).length, porTipo };
+    }, 'recursos del stack');
+    if (!r.ok) return { estado: NOSE, detalle: r.error };
+
+    const m = margenDelTecho(r.valor.usados);
+    const top = Object.entries(r.valor.porTipo).sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([t, n]) => `${n} ${t.replace('AWS::', '')}`).join(', ');
+    return {
+        ...m,
+        porTipo: r.valor.porTipo,
+        detalle: `${m.usados} de ${m.limite} recursos, quedan ${m.margen}` + (top ? ` · ${top}` : ''),
+    };
+}
+
+/* ─── 10. ¿Responde? ─────────────────────────────────────────────────────── */
 
 function responde(url, queEs) {
     if (!url) return { estado: NOSE, detalle: `${queEs}: sin URL` };
@@ -361,6 +402,7 @@ function informeDe(stage) {
         vigilancia: vigilancia(stage),
         alarmas: alarmas(stage),
         version: version(stage),
+        techo: techo(stage),
         api: responde(api ? `${api}/personas` : null, 'API'),
         nocturnos: nocturnos(stage),
         colas: colas(stage),
@@ -405,4 +447,6 @@ function main() {
     process.stderr.write(`\n  Panel: ${SALIDA}\n\n`);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { _interno: { margenDelTecho, peorDe, TECHO_CFN } };

@@ -59,6 +59,7 @@ bien durante esos dos meses. Así que el panel comprueba primero a los vigilante
 | **Procesos nocturnos** | ¿Corrieron en plazo? | Un proceso que deja de correr **no dispara ninguna alarma**: simplemente no pasa nada |
 | **Colas** | ¿Hay trabajo atascado o perdido? | Una cola de fallidos con mensajes es trabajo que se perdió |
 | **Incidencias propias** | `FallosDependencia`, `EventoSospechoso`, `ValesInvalidos`, `PinBloqueado` | Son los fallos que el sistema esconde a propósito hacia afuera (`lib/degradacion.js`) |
+| **Espacio del stack** | ¿Cuántos recursos le quedan antes del techo de CloudFormation? | Pasado el límite, CloudFormation no rechaza el recurso nuevo: aborta el cambio entero y lo revierte, a mitad de camino. Sección 7 |
 | **Errores de funciones** | ¿Alguna Lambda revienta? | Lo que encontró el bug de la sección 6 |
 | **Certificados** | ¿Cuántos días de holgura? | Un certificado vencido tumba el sitio entero y no dispara ninguna alarma del sistema |
 
@@ -102,7 +103,68 @@ Arreglado en `tests/permisos-scan-nocturnos.test.js` y el permiso correspondient
 Es el caso de uso del panel en una frase: **no mide lo que ya tiene alarma, mide
 lo que no la tiene.**
 
-## 7. Lo que falta
+## 7. El techo de CloudFormation
+
+Un stack no puede pasar de **500 recursos**, y el límite no se puede subir. Medido
+el 29-11-2026: **prod 454, dev 466**. El margen no es una curiosidad de capacidad,
+porque el modo de falla es malo: al pasarse, CloudFormation no rechaza el recurso
+nuevo —aborta el despliegue completo y lo revierte—, y eso ocurre en el peor
+momento posible, que es a mitad de un cambio.
+
+De qué está hecho el stack:
+
+```
+76 funciones  ×2 (función + grupo de logs)   ≈ 152
+105 rutas     ×2 (ruta + permiso)            ≈ 210
+57 recursos declarados a mano
+   (23 tablas, 6 alarmas, 3 roles, 3 colas…) ≈  57
+base (API, stage, bucket, rol compartido)    ≈  35
+```
+
+Son los números del stack **desplegado**. El módulo de soporte y los agregados
+nocturnos, que todavía no están arriba, suman 2 funciones, 2 rutas y 3 recursos
+declarados: unos 13 en total, que dejarían dev en 479.
+
+**Lo empuja la cantidad de funciones, no el tamaño del código.** Y dev llega
+primero: va 12 recursos por delante de prod.
+
+### Los umbrales están en recursos, no en porcentaje
+
+`mal` por debajo de **20** de margen, `aviso` por debajo de **60**. La razón es
+que lo que importa no es la proporción sino si cabe lo próximo: una función con
+su ruta y su tabla cuesta del orden de 7 recursos, y nunca llega sola. Con 20 de
+margen no entra una funcionalidad; con 60 entran unas ocho.
+
+Con los números de hoy el bloque informa **aviso** en los dos ambientes, lo cual
+es correcto: no hay nada roto y tampoco hay espacio para tranquilizarse. Una
+prueba (`tests/salud-techo.test.js`) exige que 454 y 466 **no** se informen como
+«bien», para que un ajuste de umbrales no termine tapando justo lo que el bloque
+mide.
+
+### Por qué el conteo no usa `length()`
+
+```
+--query 'length(StackResourceSummaries)'    ← cuenta por PÁGINA
+```
+
+`list-stack-resources` pagina de 100 en 100, y una expresión `length()` se
+aplica a cada página por separado: con 454 recursos imprime `100 100 100 100 54`
+y quien lo lea rápido concluye que el stack tiene 100. El error no se ve en el
+resultado —el número es plausible—, así que hay una prueba sobre el **texto** del
+script que exige que se pida la lista completa y se cuente en el proceso.
+
+### Qué hacer cuando avise
+
+Las opciones, de menos a más riesgo, están en `docs/estado-actual.md`. En
+resumen: lo nuevo que no necesite vivir en el stack de la aplicación va en su
+propio stack; después, juntar en un router las cinco familias que concentran 47
+de las 78 funciones (`documents`, `signatures`, `auth`, `activities`,
+`signature-requests`), que libera unos 84 recursos pero **cruza la frontera del
+autorizador** y es una decisión de seguridad, no un refactor; y al final, mover
+las tablas a su propio stack, que es el arreglo de fondo y el que puede perder
+datos si se hace con prisa.
+
+## 8. Lo que falta
 
 | Qué | Por qué todavía no |
 |---|---|
