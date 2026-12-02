@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { traer, peorDe, type Carga, type Salud as TSalud, type Bloque, type Estado } from '../datos';
+import { traer, peorDe, type Carga, type Salud as TSalud, type Bloque, type Estado, type PropsPantalla } from '../datos';
 import { Chip, Estado404, Frescura } from '../ui';
 
 /**
@@ -133,7 +133,7 @@ function Detalle({ clave, bloque }: { clave: string; bloque: Bloque }) {
     return null;
 }
 
-export default function Salud() {
+export default function Salud(_: PropsPantalla) {
     const [carga, setCarga] = useState<Carga<TSalud>>({ estado: 'cargando' });
 
     useEffect(() => { void traer<TSalud>('datos/salud.json').then(setCarga); }, []);

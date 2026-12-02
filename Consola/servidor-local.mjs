@@ -16,6 +16,7 @@
  */
 
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -25,6 +26,7 @@ const aqui = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.join(aqui, '..');
 const DIST = path.join(aqui, 'dist');
 
+const requerir = createRequire(import.meta.url);
 const arg = (n, pd) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : pd; };
 const PUERTO = Number(arg('--puerto', 8099));
 const DATOS = arg('--datos', null);
@@ -67,6 +69,73 @@ const puerta = new Function('require', 'Buffer', `${js}\nreturn handler;`)(
     Buffer,
 );
 
+/* ─── La API, con el handler de verdad ───────────────────────────────────── */
+//
+// El ingreso lo atiende el MISMO handler que corre en Lambda, con el mismo
+// scrypt: no hay un login de mentira para desarrollo. Lo unico local son los
+// agregados, porque su tabla todavia no existe en ningun ambiente.
+
+const RAIZ_BACK = path.join(RAIZ, 'Backend');
+let apiBackend = null;
+let sesionBackend = null;
+try {
+    apiBackend = requerir(path.join(RAIZ_BACK, 'handlers', 'consola', 'api.js'));
+    sesionBackend = requerir(path.join(RAIZ_BACK, 'lib', 'consola', 'sesion.js'));
+} catch (e) {
+    console.error(`No pude cargar el backend de la consola: ${e.message}`);
+    console.error('Vive en la rama feat/consola-agregados; este servidor necesita esa rama y la de la app.');
+    process.exit(1);
+}
+
+// Usuarios de prueba para el servidor local. Si CONSOLA_USUARIOS ya viene
+// puesto, se respeta: sirve para probar con los hashes reales.
+if (!process.env.CONSOLA_USUARIOS) {
+    const credenciales = requerir(path.join(RAIZ_BACK, 'lib', 'credenciales.js'));
+    const claveDemo = crypto.randomBytes(9).toString('base64url');
+    process.env.CONSOLA_USUARIOS = `prueba:${await credenciales.hashear(claveDemo, 'consola:prueba')}`;
+    demo = { usuario: 'prueba', clave: claveDemo };
+}
+process.env.CONSOLA_FIRMA = process.env.CONSOLA_FIRMA || crypto.randomBytes(32).toString('hex');
+
+const leerCuerpo = (pedido) => new Promise((res) => {
+    let b = ''; pedido.on('data', (c) => { b += c; }); pedido.on('end', () => res(b));
+});
+
+async function atenderApi(pedido, respuesta, uri) {
+    const evento = {
+        requestContext: { http: { method: pedido.method } },
+        rawPath: uri,
+        body: pedido.method === 'POST' ? await leerCuerpo(pedido) : undefined,
+        headers: Object.fromEntries(Object.entries(pedido.headers)
+            .map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : String(v)])),
+    };
+
+    // Los agregados: su tabla no existe todavia, asi que salen de --datos. La
+    // sesion SI se comprueba con el codigo real, para que la pantalla se
+    // comporte igual que contra la API desplegada.
+    if (uri === '/consola/agregados') {
+        const cab = evento.headers.authorization || '';
+        const { usuario } = cab.startsWith('Bearer ')
+            ? sesionBackend.leer(cab.slice(7).trim(), process.env.CONSOLA_FIRMA)
+            : { usuario: null };
+        if (!usuario) { json(respuesta, 401, { success: false, error: 'Sesión inválida.' }); return; }
+
+        const archivo = DATOS ? path.join(DATOS, 'agregados.json') : null;
+        if (!archivo || !fs.existsSync(archivo)) { json(respuesta, 200, { success: true, data: { global: null, empresas: [] } }); return; }
+        json(respuesta, 200, { success: true, data: JSON.parse(fs.readFileSync(archivo, 'utf8')) });
+        return;
+    }
+
+    const r = await apiBackend.enrutar(evento);
+    respuesta.writeHead(r.statusCode, { ...(r.headers || {}), 'content-type': 'application/json; charset=utf-8' });
+    respuesta.end(r.body || '');
+}
+
+const json = (respuesta, codigo, cuerpo) => {
+    respuesta.writeHead(codigo, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    respuesta.end(JSON.stringify(cuerpo));
+};
+
 /* ─── El servidor ────────────────────────────────────────────────────────── */
 
 const TIPO = {
@@ -96,7 +165,16 @@ http.createServer((pedido, respuesta) => {
         return;
     }
 
-    // Pasó la puerta: ahora sí, el archivo.
+    // Pasó la puerta. Las rutas de la API las atiende el backend de verdad.
+    if (uri.startsWith('/consola/')) {
+        void atenderApi(pedido, respuesta, uri).catch((e) => {
+            console.error(e);
+            json(respuesta, 500, { success: false, error: e.message });
+        });
+        console.log(`  api  ${pedido.method} ${uri}`);
+        return;
+    }
+
     let archivo = path.join(DIST, uri);
     if (DATOS && uri.startsWith('/datos/')) archivo = path.join(DATOS, path.basename(uri));
     if (!archivo.startsWith(DIST) && !(DATOS && archivo.startsWith(path.resolve(DATOS)))) {

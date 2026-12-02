@@ -210,3 +210,110 @@ small.aviso { color: #e8c968; }
     .cs-cuerpo { padding: 18px 14px 40px; }
     .cs-fila-barra { grid-template-columns: 110px 1fr 54px; }
 }
+
+/* ─── La pantalla de ingreso ──────────────────────────────────────────────── */
+
+.cs-ingreso {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+}
+
+.cs-ingreso-caja {
+    width: 100%;
+    max-width: 380px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 28px 26px 22px;
+    background: var(--surface-card);
+    border: 1px solid var(--borde);
+    border-radius: 14px;
+}
+
+.cs-ingreso-caja .cs-marca { margin-bottom: 2px; font-size: 1.05rem; }
+
+.cs-ingreso-sub {
+    margin: 0 0 14px;
+    color: var(--text-secondary);
+    font-size: 0.83rem;
+    line-height: 1.5;
+}
+.cs-ingreso-sub a { color: var(--accent); }
+
+.cs-ingreso-caja label {
+    margin-top: 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.cs-ingreso-caja input {
+    padding: 10px 12px;
+    font: inherit;
+    color: var(--text-primary);
+    background: var(--surface-bg);
+    border: 1px solid var(--borde);
+    border-radius: 8px;
+}
+.cs-ingreso-caja input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.cs-ingreso-caja input:disabled { opacity: 0.6; }
+
+.cs-ingreso-boton {
+    margin-top: 18px;
+    padding: 11px 14px;
+    font: inherit;
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.cs-ingreso-boton:disabled { opacity: 0.5; cursor: default; }
+
+/* El error va arriba del formulario y no al lado del campo: el servidor no
+   dice cuál de los dos está mal, así que señalar uno sería inventar. */
+.cs-ingreso-error {
+    margin: 0 0 6px;
+    padding: 10px 12px;
+    font-size: 0.86rem;
+    color: var(--mal);
+    background: var(--mal-tenue);
+    border: 1px solid rgba(244, 67, 54, 0.45);
+    border-radius: 8px;
+}
+
+.cs-ingreso-pie {
+    margin: 14px 0 0;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+/* ─── Quién está adentro ─────────────────────────────────────────────────── */
+
+.cs-sesion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+.cs-sesion button {
+    font: inherit;
+    color: var(--text-secondary);
+    background: none;
+    border: 1px solid var(--borde);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+.cs-sesion button:hover { color: var(--text-primary); border-color: var(--accent); }

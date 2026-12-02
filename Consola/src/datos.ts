@@ -4,6 +4,8 @@
 // las tablas de la aplicación ni con su API. Si alguien la compromete, se lleva
 // conteos.
 
+import { pedir, ErrorSesion, type Sesion } from './sesion';
+
 export type Estado = 'bien' | 'aviso' | 'mal' | 'nose';
 
 /* ─── Salud del sistema (scripts/salud-sistema.js --json) ────────────────── */
@@ -156,3 +158,35 @@ export const numero = (n: number | null | undefined) =>
 
 export const fechaHora = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+
+/* ─── Lo que llega de la API, con la sesión puesta ───────────────────────── */
+
+/**
+ * Trae algo de la API de la consola.
+ *
+ * Separa tres cosas que la pantalla dice distinto: todavía no hay corridas del
+ * proceso nocturno (`sin-datos`), la sesión venció (vuelve al ingreso) y
+ * cualquier otra falla (`error`, con el motivo a la vista).
+ */
+export async function traerDeApi<T extends { global: unknown }>(
+    ruta: string,
+    sesion: Sesion,
+    alCaducar: () => void,
+): Promise<Carga<T>> {
+    try {
+        const datos = await pedir<T>(ruta, sesion);
+        // El proceso nocturno todavía no corrió: no es un error, es que no hay
+        // nada que mostrar, y la pantalla explica cómo se genera.
+        if (!datos || datos.global === null) return { estado: 'sin-datos' };
+        return { estado: 'listo', datos };
+    } catch (err) {
+        if (err instanceof ErrorSesion) { alCaducar(); return { estado: 'sin-datos' }; }
+        return { estado: 'error', motivo: err instanceof Error ? err.message : 'No se pudo leer.' };
+    }
+}
+
+/** Lo que recibe cada pantalla. */
+export interface PropsPantalla {
+    sesion: Sesion;
+    alCaducar: () => void;
+}
