@@ -1,0 +1,158 @@
+// Lo que la consola lee. Ver docs/consola-app.md.
+//
+// Son dos archivos JSON del propio origen, y nada más: la consola no habla con
+// las tablas de la aplicación ni con su API. Si alguien la compromete, se lleva
+// conteos.
+
+export type Estado = 'bien' | 'aviso' | 'mal' | 'nose';
+
+/* ─── Salud del sistema (scripts/salud-sistema.js --json) ────────────────── */
+
+/** Genérico en `items` para que cada bloque tipe los suyos sin perderlos. */
+export interface Bloque<T = unknown> {
+    estado: Estado;
+    detalle: string;
+    items?: T[];
+    [k: string]: unknown;
+}
+
+export interface Frontend {
+    estado: Estado;
+    detalle: string;
+    codigo?: string;
+    ms?: number;
+    url?: string;
+}
+
+export interface Certificado {
+    nombres: string[];
+    estado: string;
+    dias: number | null;
+    salud: Estado;
+    enUso: boolean;
+}
+
+export interface Ambiente {
+    stage: string;
+    estado: Estado;
+    bloques: Record<string, Bloque>;
+}
+
+export interface Salud {
+    generadoEl: string;
+    estado: Estado;
+    ambientes: Ambiente[];
+    certificados: Bloque<Certificado>;
+    frontend: Record<string, Frontend>;
+}
+
+/* ─── Agregados (handlers/consola/agregados.js) ──────────────────────────── */
+
+export interface MasaLaboral {
+    valor: number | null;
+    origen: 'obras' | 'ficha' | 'ninguno';
+    aproximada: boolean;
+    obrasSinDeclarar: number;
+}
+
+export interface AgregadoEmpresa {
+    tenantId: string;
+    empresa: string | null;
+    calculadoEl: string;
+    personas: { total: number; activas: number; porRol: Record<string, number>; conAcceso: number; nuncaAccedieron: number; altasPorMes: Record<string, number> };
+    obras: { total: number; activas: number; conDotacion: number; sinDotacion: number; dotacionDeclarada: number };
+    masaLaboral: MasaLaboral;
+    cumplimiento: { consolidado: { cumplidos: number; exigibles: number; progreso: number | null }; obras: Record<string, { progreso: number | null; cumplidos: number; exigibles: number }> };
+    registros: { total: number; porTabla: Record<string, number>; porMes: Record<string, Record<string, number>> };
+    siniestralidad: { accidentes: number; diasPerdidos: number; masaLaboral: number | null; tasaAccidentabilidad: number | null; siniestralidad: number | null; tasaFrecuencia: number | null; porTipo: Record<string, number>; porGravedad: Record<string, number> };
+    actividad: { creadaEl: string | null; primerRegistro: string | null; ultimoRegistro: string | null; ultimoAcceso: string | null; firmasPorHora: Record<string, number> };
+}
+
+export interface AgregadoGlobal {
+    tenantId: string;
+    calculadoEl: string;
+    empresas: number;
+    personas: number;
+    personasConAcceso: number;
+    obras: number;
+    masaLaboral: { valor: number; aproximada: boolean };
+    cumplimiento: { cumplidos: number; exigibles: number; progreso: number | null };
+    siniestralidad: { accidentes: number; diasPerdidos: number; tasaAccidentabilidad: number | null; siniestralidad: number | null };
+    registros: { total: number; porTabla: Record<string, number> };
+}
+
+export interface Agregados {
+    global: AgregadoGlobal;
+    empresas: AgregadoEmpresa[];
+}
+
+/* ─── La carga ───────────────────────────────────────────────────────────── */
+
+export type Carga<T> =
+    | { estado: 'cargando' }
+    | { estado: 'listo'; datos: T }
+    | { estado: 'sin-datos' }
+    | { estado: 'error'; motivo: string };
+
+/**
+ * Trae un JSON del propio origen.
+ *
+ * Distingue «no está» de «falló», porque significan cosas distintas y la
+ * pantalla las dice distinto: mientras la consola no tenga autenticación, los
+ * datos reales NO se publican, así que «no está» es el caso normal y no un
+ * error que haya que arreglar.
+ */
+export async function traer<T>(ruta: string): Promise<Carga<T>> {
+    try {
+        const r = await fetch(ruta, { cache: 'no-store' });
+        if (r.status === 404) return { estado: 'sin-datos' };
+        if (!r.ok) return { estado: 'error', motivo: `El servidor respondió ${r.status}.` };
+        const texto = await r.text();
+        // Un index.html servido en lugar del JSON (el 404 → index.html que hace
+        // CloudFront para las rutas de la aplicación) no es un dato: es ausencia.
+        if (texto.trimStart().startsWith('<')) return { estado: 'sin-datos' };
+        return { estado: 'listo', datos: JSON.parse(texto) as T };
+    } catch (err) {
+        return { estado: 'error', motivo: err instanceof Error ? err.message : 'No se pudo leer el archivo.' };
+    }
+}
+
+/* ─── Frescura ───────────────────────────────────────────────────────────── */
+
+/**
+ * Horas desde que se calculó un dato.
+ *
+ * Importa más de lo que parece: estas cifras las produce un proceso nocturno. Si
+ * el proceso deja de correr, la consola seguiría mostrando los mismos números
+ * para siempre, y nadie lo notaría. Así que la pantalla dice siempre cuándo se
+ * calcularon, y avisa cuando ya no se pueden creer.
+ */
+export function frescura(iso: string | undefined, cadaHoras = 24) {
+    if (!iso) return { horas: null, estado: 'nose' as Estado, texto: 'sin fecha de cálculo' };
+    const h = (Date.now() - new Date(iso).getTime()) / 3600000;
+    if (Number.isNaN(h)) return { horas: null, estado: 'nose' as Estado, texto: 'fecha de cálculo ilegible' };
+    const texto = h < 1 ? 'hace menos de una hora'
+        : h < 48 ? `hace ${Math.round(h)} h`
+            : `hace ${Math.round(h / 24)} días`;
+    // 1,5 veces su período: con margen, pero sin tapar un proceso detenido.
+    const estado: Estado = h > cadaHoras * 3 ? 'mal' : h > cadaHoras * 1.5 ? 'aviso' : 'bien';
+    return { horas: h, estado, texto };
+}
+
+export const ETIQUETA_ESTADO: Record<Estado, string> = {
+    bien: 'Bien',
+    aviso: 'Con avisos',
+    mal: 'Con problemas',
+    nose: 'No se pudo medir',
+};
+
+/** El peor de varios estados: con un solo problema, nada dice «bien». */
+const ORDEN: Estado[] = ['bien', 'nose', 'aviso', 'mal'];
+export const peorDe = (lista: Estado[]): Estado =>
+    lista.reduce<Estado>((a, b) => (ORDEN.indexOf(b) > ORDEN.indexOf(a) ? b : a), 'bien');
+
+export const numero = (n: number | null | undefined) =>
+    n === null || n === undefined ? null : n.toLocaleString('es-CL');
+
+export const fechaHora = (iso: string | null | undefined) =>
+    iso ? new Date(iso).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';

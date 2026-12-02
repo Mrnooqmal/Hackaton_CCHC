@@ -1,0 +1,122 @@
+# La consola de administración
+
+Aplicación interna con tres pantallas: **Salud**, **Empresas** y **Uso**. Vive en
+`Consola/`, aparte del frontend de la aplicación.
+
+| | |
+|---|---|
+| Código | `Consola/` (Vite + React + TypeScript) |
+| Local | `cd Consola && npm install && npm run dev` |
+| Build | `npm run build` → `dist/` |
+| Pruebas | `npm test` (`tests/forma-datos.test.mjs`) |
+| Dónde se publica | El stack `BuildAndServe-consola` (`docs/consola-infra.md`) |
+| Qué lee | Dos JSON de su propio origen (sección 2) |
+
+---
+
+## 1. Salud va primero, y no por costumbre
+
+Es la pantalla que se abre al entrar, y dentro de ella «¿Alguien se enteraría?»
+va antes que las alarmas. La razón es un hecho de este sistema:
+
+> Entre el ~21 de septiembre y el 20 de noviembre de 2026 las alarmas no le
+> avisaban a nadie. La suscripción al tópico nunca se confirmó y SNS la borró a
+> los tres días. **Dos meses sin vigilancia, con las seis alarmas en `OK`.**
+
+Una pantalla que ordenara por el estado de las alarmas habría dicho que todo
+estaba bien durante esos dos meses. Así que primero se comprueban los vigilantes.
+
+Y las otras dos pantallas no significan nada si el sistema que produce sus cifras
+está caído: por eso Salud es la primera y no la última.
+
+## 2. La consola no consulta tablas: lee dos archivos
+
+```
+Consola/public/datos/salud.json       ← scripts/salud-sistema.js --json
+Consola/public/datos/agregados.json   ← el proceso nocturno agregadosDiarios
+```
+
+No hay backend, no hay rol de IAM, no hay credenciales en el navegador. Si
+alguien compromete la consola, se lleva **conteos**. El razonamiento completo está
+en `docs/consola-agregados.md` §1.
+
+### Los datos reales no se publican todavía
+
+Están en `.gitignore` y **no se suben a CloudFront mientras la consola no tenga
+autenticación**. Una consola sin login con los datos de todas las constructoras
+adentro es exactamente lo que este diseño evita.
+
+Sin esos archivos la consola **funciona y lo dice**: cada pantalla explica qué
+falta y con qué comando se genera. Distingue tres casos a propósito:
+
+| Caso | Qué muestra |
+|---|---|
+| El archivo no está (404) | «Todavía no hay datos publicados», con el motivo y el comando |
+| La petición falló | «No se pudo leer», con el error |
+| Llegó un `index.html` | Se trata como ausencia: es el 404→index.html de CloudFront, no un dato |
+
+## 3. Lo que la consola dice de sí misma
+
+### Siempre se ve cuándo se calculó el dato
+
+Las cifras las produce un proceso nocturno. Si el proceso se detuviera, la consola
+seguiría mostrando los mismos números para siempre y nadie lo notaría. Así que
+cada pantalla muestra «Calculado hace N h», y pasado 1,5 veces su período lo marca
+en amarillo; pasado el triple, en rojo.
+
+Es el mismo problema que los tickets de soporte resuelven no mostrando un estado
+que nadie va a mantener (`docs/soporte-tickets.md` §1): **un dato viejo que se
+presenta como fresco es peor que no mostrarlo.**
+
+### Hay cuatro estados, no tres
+
+`Bien` · `Con avisos` · `Con problemas` · **`No se pudo medir`**
+
+El cuarto importa: si una consulta falló, el bloque no queda en «bien», queda en
+«no se sabe». Y el estado general es el **peor** de todos los bloques. Un panel
+que confunde «no medí» con «está bien» da una tranquilidad que no corresponde.
+
+`INSUFFICIENT_DATA` en una alarma se informa como «no se pudo medir» y no como
+problema: esas alarmas vigilan cosas que casi nunca pasan.
+
+### Lo que falta se dice, nunca se rellena con cero
+
+Donde el agregado trae `null` —cumplimiento sin exigibles, tasa sin masa laboral,
+dotación sin declarar— la pantalla escribe «sin datos». Un `0` en una tabla de
+cumplimiento se lee como «no cumple», que es una acusación.
+
+## 4. Sin enrutador
+
+Tres pantallas y un `useState`. Una librería de rutas sería más código que el que
+ahorra; si crece, se agrega. La consecuencia conocida es que no hay enlace directo
+a una pantalla, y con tres se vive bien.
+
+## 5. La guarda que ata la consola al agregador
+
+`tests/forma-datos.test.mjs` construye un agregado con **el mismo código que corre
+en la Lambda** y comprueba que cada campo que las pantallas dibujan existe.
+
+Existe por un riesgo propio de leer un JSON en vez de consultar una API: si el
+agregador renombra un campo, la consola **no falla** — dibuja un hueco, o un
+`undefined` donde iba una cifra de cumplimiento, y nadie se entera hasta que
+alguien mira y no entiende. La prueba también fija que lo que no se sabe llegue
+como `null` y no como `0`, y que el documento no traiga datos personales.
+
+Por eso esta rama se apoya en la de los agregados: consume su formato.
+
+## 6. Lo que falta
+
+| Qué | Por qué todavía no |
+|---|---|
+| **Autenticación** | Cognito federado al IAM Identity Center. **Bloquea publicar datos reales**, y es el trabajo que queda más grande |
+| El endpoint que sirve los agregados | Hoy los JSON se ponen a mano. Necesita una API mínima autenticada, que va en su propio stack |
+| Los tickets de soporte en la consola | Es la única parte que toca datos personales: lleva su propio plazo de conservación y su propio control de acceso (`docs/soporte-tickets.md` §13) |
+| Que la salud se calcule sola | Hoy el script se corre a mano. Lo natural es una tarea programada que publique el JSON y avise si el estado no es «Bien» |
+| MFA | Los usuarios IAM no tienen MFA registrada (`docs/consola-infra.md` §7) |
+
+### Se puede ver antes de todo eso
+
+El stack se puede desplegar **sin dominio y sin certificado**: la distribución
+sirve en su URL de `cloudfront.net` y el script lo avisa (`docs/consola-infra.md`
+§4). Sirve para revisar la consola funcionando sin esperar ningún registro de DNS
+— con la consola vacía, que es como debe estar hasta que haya login.

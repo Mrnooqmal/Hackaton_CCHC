@@ -1,0 +1,212 @@
+/* Tokens tomados de Frontend/src/css/index.css para que la consola no se vea
+   como otra cosa. Se copian y no se importan porque es otra aplicación y otro
+   despliegue: compartir el archivo ataría los dos builds. */
+
+:root {
+    --surface-bg: #131d2a;
+    --surface-card: #19232f;
+    --surface-elevated: #1a2533;
+    --surface-hover: #212d3c;
+    --borde: #273444;
+    --text-primary: #ffffff;
+    --text-secondary: #9aa8bd;
+    --text-muted: #6b7a90;
+
+    --accent: #4d9fff;
+    --accent-text: #8cc4ff;
+    --accent-tint: rgba(77, 159, 255, 0.16);
+    --logo-build: #e8eefb;
+    --logo-serve: #4d9fff;
+
+    --bien: #22c55e;
+    --bien-tenue: rgba(34, 197, 94, 0.14);
+    --aviso: #eab308;
+    --aviso-tenue: rgba(234, 179, 8, 0.14);
+    --mal: #f44336;
+    --mal-tenue: rgba(244, 67, 54, 0.14);
+    --nose: #6b7a90;
+    --nose-tenue: rgba(107, 122, 144, 0.16);
+
+    --font-ui: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --r: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--surface-bg);
+    color: var(--text-primary);
+    font: 15px/1.55 var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ─── Estructura ─────────────────────────────────────────────────────────── */
+
+.cs-cabecera {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 0 20px;
+    height: 58px;
+    background: var(--surface-elevated);
+    border-bottom: 1px solid var(--borde);
+}
+
+.cs-marca { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.cs-marca b { color: var(--logo-build); font-weight: 600; }
+.cs-marca i { color: var(--logo-serve); font-style: normal; font-weight: 600; }
+.cs-marca span { color: var(--text-muted); font-weight: 400; margin-left: 8px; font-size: 13px; }
+
+.cs-nav { display: flex; gap: 2px; margin-left: auto; }
+.cs-nav button {
+    appearance: none;
+    background: none;
+    border: 0;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 14px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.cs-nav button:hover { background: var(--surface-hover); color: var(--text-primary); }
+.cs-nav button[aria-current='page'] { background: var(--accent-tint); color: var(--accent-text); font-weight: 500; }
+
+.cs-cuerpo { max-width: 1240px; margin: 0 auto; padding: 24px 20px 56px; }
+.cs-titulo { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+.cs-sub { color: var(--text-secondary); font-size: 13.5px; margin: 0 0 22px; }
+
+/* ─── Estados ────────────────────────────────────────────────────────────── */
+
+.cs-chip {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.cs-chip.bien { background: var(--bien-tenue); color: #6ddc9f; }
+.cs-chip.aviso { background: var(--aviso-tenue); color: #e8c968; }
+.cs-chip.mal { background: var(--mal-tenue); color: #f09a97; }
+.cs-chip.nose { background: var(--nose-tenue); color: #9aa6b5; }
+
+.cs-general {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface-card);
+    border: 1px solid var(--borde);
+    border-left: 4px solid var(--nose);
+    border-radius: var(--r);
+    padding: 16px 20px;
+    margin: 0 0 22px;
+}
+.cs-general.bien { border-left-color: var(--bien); }
+.cs-general.aviso { border-left-color: var(--aviso); }
+.cs-general.mal { border-left-color: var(--mal); }
+.cs-general strong { font-size: 17px; }
+.cs-general p { margin: 2px 0 0; color: var(--text-secondary); font-size: 13px; }
+
+/* ─── Tarjetas ───────────────────────────────────────────────────────────── */
+
+.cs-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+.cs-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(158px, 1fr)); gap: 12px; margin: 0 0 22px; }
+
+.cs-tarjeta {
+    background: var(--surface-card);
+    border: 1px solid var(--borde);
+    border-radius: var(--r);
+    padding: 15px 16px;
+    overflow-x: auto;
+}
+.cs-tarjeta.bien { border-left: 3px solid var(--bien); }
+.cs-tarjeta.aviso { border-left: 3px solid var(--aviso); }
+.cs-tarjeta.mal { border-left: 3px solid var(--mal); }
+.cs-tarjeta.nose { border-left: 3px solid var(--nose); }
+
+.cs-tarjeta header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.cs-tarjeta h3 { font-size: 13.5px; margin: 0; font-weight: 600; }
+.cs-det { margin: 0 0 10px; color: var(--text-secondary); font-size: 12.5px; }
+
+.cs-kpi b { display: block; font-size: 25px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cs-kpi span { color: var(--text-secondary); font-size: 12px; }
+.cs-kpi .cs-nd { font-size: 15px; font-weight: 500; }
+
+.cs-ambiente { margin: 0 0 26px; }
+.cs-ambiente h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 10px; }
+
+/* ─── Tablas ─────────────────────────────────────────────────────────────── */
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th {
+    text-align: left;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.045em;
+    padding: 0 10px 7px 0;
+    white-space: nowrap;
+}
+td { padding: 9px 10px 9px 0; border-top: 1px solid var(--borde); vertical-align: top; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+td.n.resalta { color: #e8c968; font-weight: 600; }
+tbody tr:hover { background: var(--surface-hover); }
+
+small { display: block; color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+small.aviso { color: #e8c968; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.cs-nd { color: var(--text-muted); font-style: italic; font-size: 12.5px; }
+
+/* ─── Barra de progreso ──────────────────────────────────────────────────── */
+
+.cs-prog { min-width: 136px; }
+.cs-barra { height: 6px; background: #22303f; border-radius: 3px; overflow: hidden; margin-bottom: 3px; }
+.cs-barra i { display: block; height: 100%; border-radius: 3px; }
+.cs-barra i.alto { background: var(--bien); }
+.cs-barra i.medio { background: var(--aviso); }
+.cs-barra i.bajo { background: var(--mal); }
+.cs-prog b { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* ─── Barras horizontales ────────────────────────────────────────────────── */
+
+.cs-fila-barra { display: grid; grid-template-columns: 148px 1fr 62px; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 12.5px; }
+.cs-fila-barra i { display: block; height: 13px; background: var(--accent); border-radius: 3px; min-width: 2px; }
+.cs-fila-barra span:last-child { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.cs-horas { display: flex; gap: 3px; align-items: flex-end; height: 74px; }
+.cs-horas div { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 2px; }
+.cs-horas div.cero { background: #22303f; }
+.cs-horas-et { display: flex; gap: 3px; margin-top: 5px; }
+.cs-horas-et span { flex: 1; text-align: center; font-size: 9px; color: var(--text-muted); }
+
+/* ─── Avisos y vacíos ────────────────────────────────────────────────────── */
+
+.cs-nota {
+    background: var(--surface-card);
+    border: 1px solid var(--borde);
+    border-left: 4px solid var(--aviso);
+    border-radius: var(--r);
+    padding: 16px 20px;
+    margin: 0 0 22px;
+}
+.cs-nota h3 { margin: 0 0 6px; font-size: 14px; }
+.cs-nota p { margin: 0 0 8px; color: var(--text-secondary); font-size: 13px; }
+.cs-nota p:last-child { margin-bottom: 0; }
+.cs-nota code { background: var(--surface-elevated); padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+
+.cs-pie { color: var(--text-muted); font-size: 12px; border-top: 1px solid var(--borde); padding-top: 14px; margin-top: 26px; }
+.cs-pie p { margin: 0 0 7px; }
+
+@media (max-width: 640px) {
+    .cs-cabecera { height: auto; flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+    .cs-nav { margin-left: 0; width: 100%; overflow-x: auto; }
+    .cs-cuerpo { padding: 18px 14px 40px; }
+    .cs-fila-barra { grid-template-columns: 110px 1fr 54px; }
+}

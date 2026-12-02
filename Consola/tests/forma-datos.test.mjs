@@ -1,0 +1,143 @@
+// La consola y el agregador tienen que hablar del mismo documento.
+//
+// La consola no consulta tablas: lee un JSON. Eso la hace barata y segura, pero
+// deja un riesgo nuevo — si el agregador renombra un campo, la consola no falla:
+// dibuja un hueco, o peor, un `undefined` donde iba una cifra de cumplimiento, y
+// nadie se entera hasta que alguien mira y no entiende.
+//
+// Esta prueba construye un agregado con el MISMO código que corre en la Lambda y
+// comprueba que cada campo que las pantallas leen existe de verdad.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const agregados = require(path.join(aqui, '..', '..', 'Backend', 'lib', 'consola', 'agregados.js'));
+
+/** Un agregado realista, armado con el código de producción. */
+function agregadoDeEjemplo() {
+    return agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't-1', nombre: 'EBCO', cantidadTrabajadores: '29', createdAt: '2026-06-22T14:00:00Z' },
+        personas: [{ rol: 'trabajador', estado: 'activo', createdAt: '2026-06-22T15:00:00Z', ultimoAcceso: '2026-09-03T14:00:00Z' }],
+        obras: [{ obraId: 'o-1', estado: 'activa', dotacionDeclarada: 134 }],
+        registros: { SIGNATURES_TABLE: [{ createdAt: '2026-08-01T11:00:00Z' }] },
+        incidentes: [{ tipo: 'accidente', gravedad: 'leve', diasPerdidos: 2 }],
+        cumplimiento: { empresa: { cumplidos: 10, exigibles: 12 }, obras: { 'o-1': { cumplidos: 40, exigibles: 100, progreso: 40 } } },
+        calculadoEl: '2026-11-29T06:10:00Z',
+    });
+}
+
+/** Sigue una ruta tipo `a.b.c` y falla diciendo dónde se cortó. */
+function enRuta(objeto, ruta) {
+    let actual = objeto;
+    for (const paso of ruta.split('.')) {
+        assert.ok(actual !== null && actual !== undefined && typeof actual === 'object',
+            `${ruta}: se cortó antes de "${paso}"`);
+        assert.ok(paso in actual, `${ruta}: falta "${paso}"`);
+        actual = actual[paso];
+    }
+    return actual;
+}
+
+/* ─── Lo que lee la pantalla de Empresas ─────────────────────────────────── */
+
+const CAMPOS_EMPRESA = [
+    'tenantId', 'empresa', 'calculadoEl',
+    'personas.total', 'personas.conAcceso',
+    'obras.total', 'obras.sinDotacion',
+    'masaLaboral.valor', 'masaLaboral.origen', 'masaLaboral.aproximada',
+    'cumplimiento.consolidado.progreso', 'cumplimiento.consolidado.cumplidos', 'cumplimiento.consolidado.exigibles',
+    'siniestralidad.accidentes', 'siniestralidad.tasaAccidentabilidad',
+    'registros.total', 'registros.porTabla', 'registros.porMes',
+    'actividad.ultimoRegistro', 'actividad.firmasPorHora',
+];
+
+test('el agregado trae todos los campos que la pantalla de Empresas dibuja', () => {
+    const a = agregadoDeEjemplo();
+    for (const ruta of CAMPOS_EMPRESA) enRuta(a, ruta);
+});
+
+test('el global trae todos los campos de los indicadores de arriba', () => {
+    const g = agregados.agregadoGlobal([agregadoDeEjemplo()], '2026-11-29T06:10:00Z');
+    for (const ruta of [
+        'calculadoEl', 'empresas', 'personas', 'personasConAcceso', 'obras',
+        'masaLaboral.valor', 'masaLaboral.aproximada',
+        'cumplimiento.progreso', 'cumplimiento.cumplidos', 'cumplimiento.exigibles',
+        'siniestralidad.accidentes', 'siniestralidad.diasPerdidos',
+        'registros.total', 'registros.porTabla',
+    ]) enRuta(g, ruta);
+});
+
+/* ─── Los valores que pueden faltar, faltan como null ────────────────────── */
+
+test('lo que no se sabe llega como null, no como 0 ni undefined', () => {
+    // La consola distingue «sin datos» de un 0, y para eso necesita null. Un
+    // `undefined` se dibujaría como un hueco sin explicación.
+    const vacio = agregados.agregadoDeEmpresa({ empresa: { tenantId: 't-vacio' } });
+
+    assert.equal(vacio.cumplimiento.consolidado.progreso, null);
+    assert.equal(vacio.siniestralidad.tasaAccidentabilidad, null);
+    assert.equal(vacio.masaLaboral.valor, null);
+    assert.equal(vacio.actividad.ultimoRegistro, null);
+
+    for (const ruta of ['cumplimiento.consolidado.progreso', 'masaLaboral.valor']) {
+        assert.notEqual(enRuta(vacio, ruta), undefined, `${ruta} llega undefined`);
+    }
+});
+
+test('el origen de la masa laboral es uno de los tres que la pantalla sabe mostrar', () => {
+    // Empresas.tsx tiene un texto por origen; uno nuevo saldría en blanco.
+    const conObras = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't' }, obras: [{ obraId: 'o', dotacionDeclarada: 10 }],
+    });
+    const conFicha = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't', cantidadTrabajadores: 10 }, obras: [{ obraId: 'o', dotacionDeclarada: null }],
+    });
+    const sinNada = agregados.agregadoDeEmpresa({ empresa: { tenantId: 't' } });
+
+    assert.deepEqual(
+        [conObras.masaLaboral.origen, conFicha.masaLaboral.origen, sinNada.masaLaboral.origen],
+        ['obras', 'ficha', 'ninguno'],
+    );
+});
+
+/* ─── Lo que la consola NO debe recibir ──────────────────────────────────── */
+
+test('el documento que llega a la consola no trae ningun dato personal', () => {
+    const a = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't-1', nombre: 'EBCO' },
+        personas: [{
+            rol: 'trabajador', estado: 'activo',
+            nombre: 'Juana', apellido: 'Pérez', rutCifrado: 'xxx', rutHmac: 'yyy',
+            email: 'juana@ejemplo.cl', personaId: 'p-1', vigilanciaSalud: 'cifrado',
+        }],
+    });
+    const texto = JSON.stringify(a);
+    for (const prohibido of ['Juana', 'Pérez', 'rutCifrado', 'rutHmac', 'xxx', 'yyy',
+        'juana@ejemplo.cl', 'personaId', 'p-1', 'vigilanciaSalud']) {
+        assert.ok(!texto.includes(prohibido), `el documento filtró "${prohibido}"`);
+    }
+});
+
+/* ─── Los datos reales nunca se publican ─────────────────────────────────── */
+
+test('los datos reales estan fuera del repositorio y del build', () => {
+    const ignore = fs.readFileSync(path.join(aqui, '..', '.gitignore'), 'utf8');
+    assert.match(ignore, /public\/datos\/\*\.json/,
+        'una consola sin autenticación con los datos de todas las constructoras adentro es lo que este diseño evita');
+
+    const datos = path.join(aqui, '..', 'public', 'datos');
+    const commiteados = fs.readdirSync(datos).filter((f) => f.endsWith('.json'));
+    // Si hay volcados locales, están ignorados; lo que no puede haber es uno
+    // seguido por git. Se comprueba con git, no mirando la carpeta.
+    const { execFileSync } = require('child_process');
+    const seguidos = execFileSync('git', ['ls-files', 'public/datos'], { cwd: path.join(aqui, '..'), encoding: 'utf8' })
+        .split('\n').filter((l) => l.endsWith('.json'));
+    assert.deepEqual(seguidos, [], `hay datos reales commiteados: ${seguidos.join(', ')}`);
+    assert.ok(commiteados.length >= 0);
+});
