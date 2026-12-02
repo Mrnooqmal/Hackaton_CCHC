@@ -1,0 +1,164 @@
+# Infraestructura de la consola de administración
+
+El sitio de la consola interna: `consola.buildandserve.cl`, servido desde un
+bucket privado por CloudFront, en un stack propio.
+
+| | |
+|---|---|
+| Plantilla | `infra/consola.yml` |
+| Despliegue | `infra/desplegar-infra-consola.sh <commit>` |
+| Stack | `BuildAndServe-consola` |
+| Rama | Solo desde `main` (es parte de producción) |
+| Pruebas | `Backend/tests/consola-infra.test.js` |
+
+---
+
+## 1. Por qué un stack aparte
+
+No es una excepción: en esta cuenta ya hay tres stacks (`BuildAndServe-prod`,
+`BuildAndServe-dev` y `BuildAndServe-frontend`). La consola es el cuarto, con el
+mismo criterio.
+
+Lo que lo decidió fue una pieza del propio repositorio. El equipo construyó
+`infra/cambios-solo-dev.js` y una prueba que **rechaza un change set de dev si
+toca algún recurso que no sea de dev**: existe porque meter dos ambientes en un
+stack hace que desplegar uno ponga en riesgo al otro. Meter la consola en
+`infra/frontend.yml` obligaría a inventar un tercer modo en esa máquina.
+
+Con stack propio:
+
+- Desplegar la consola **nunca** puede tocar el CDN que les sirve a las
+  constructoras.
+- No arrastra la maquinaria de CSP con hashes del build de la aplicación, que la
+  consola no necesita.
+- Su rol de publicación alcanza solo lo suyo, y el de la aplicación solo lo de
+  la aplicación.
+
+Lo que cuesta: un script de despliegue más (con el chequeo de versión que exige
+`dominios-propios.test.js`), un OAC propio —en `frontend.yml` prod y dev
+comparten el suyo— y un orden de despliegue que documentar.
+
+**En esta etapa no hay acoplamiento ninguno**: un sitio estático no necesita nada
+del stack de la aplicación. El acoplamiento aparece cuando la consola tenga que
+leer `AGREGADOS_TABLE`: ahí habrá una referencia `${cf:...}` como la que ya usa
+`Backend/serverless.yml:48`, y con ella un orden de despliegue obligatorio.
+
+## 2. Por qué subdominio propio y no una ruta de `buildandserve.cl`
+
+Mismo dominio significa **cookies y `localStorage` compartidos**. Una sesión de
+consola y una de trabajador conviviendo en el mismo origen es exactamente el tipo
+de cosa que después nadie entiende cómo se filtró.
+
+Con subdominio propio hay CSP propia, sesión propia y despliegue independiente. Y
+quien llegue por la URL de `cloudfront.net` es redirigido con 301 al dominio
+propio, para que no queden dos orígenes vivos con sesiones distintas.
+
+### El nombre
+
+`consola.buildandserve.cl`. Se descartó `admin.` porque es lo primero que prueba
+cualquiera, y `soporte.` porque la consola es más que soporte: también son
+estadísticas y uso.
+
+El nombre no es un control de seguridad —la autenticación lo es— pero sin lista
+de IP no hay razón para regalar el más adivinable.
+
+## 3. Lo que este sitio tiene y el de la aplicación no
+
+### `X-Robots-Tag: noindex, nofollow, noarchive`
+
+La consola no se indexa nunca. Un buscador que la indexe convierte el nombre del
+subdominio en público: la autenticación sigue en pie, pero deja de haber ninguna
+fricción para llegar a la puerta.
+
+La aplicación **no** lleva esta cabecera, y hay una prueba que lo exige en los dos
+sentidos: si algún día aparece en `frontend.yml`, es que alguien copió de acá sin
+mirar.
+
+### Una CSP más estricta
+
+Sin `unsafe-inline`, sin `unsafe-eval` y sin ningún origen externo:
+
+```
+default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';
+connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';
+object-src 'none'
+```
+
+La consola la escribimos nosotros y no carga nada de terceros. La de la
+aplicación tiene que permitir más porque sirve a navegadores en obra.
+
+Cuando exista la autenticación habrá que autorizar el dominio de Cognito y el de
+la API de la consola en `connect-src`. Es el parámetro `Csp`.
+
+## 4. El certificado se descubre, no se escribe
+
+El script busca entre los certificados **emitidos** de ACM uno cuyos nombres
+incluyan el dominio, con coincidencia exacta (`grep -qx`, no por prefijo). Es el
+mismo mecanismo de `desplegar-infra-frontend.sh`.
+
+Si no existe, **el despliegue sigue**: la distribución se crea y sirve en
+`cloudfront.net`, y el script lo avisa. Así pedir el certificado y aplicar la
+infraestructura no tienen que coincidir en el tiempo. Si hay uno pendiente de
+validación, el script imprime el CNAME que falta.
+
+> Sin certificado, CloudFront no permite subir el TLS mínimo: queda en TLSv1
+> (es el mismo caso de D-14). Con certificado, TLSv1.2_2021.
+
+## 5. Los dos registros de Cloudflare
+
+El DNS está en **Cloudflare con nube gris** (sin proxy): `buildandserve.cl`
+resuelve directo a IPs de CloudFront, y no hay ninguna zona en Route 53.
+
+Hacen falta **dos** registros, y los dos los crea quien tiene acceso a Cloudflare:
+
+| Cuándo | Registro |
+|---|---|
+| Al pedir el certificado | El `CNAME` de validación que imprime ACM |
+| Después de desplegar | `CNAME  consola  →  <dominio de la distribución>` |
+
+El script imprime el segundo al terminar. **Hasta que exista, el dominio no
+resuelve**, aunque el stack esté desplegado y el certificado emitido.
+
+## 6. El WAF no se crea acá
+
+Se pasa su ARN con `WEB_ACL_ARN` si existe; vacío, la distribución va sin WAF.
+
+Está como parámetro y no dentro de la plantilla porque es una **decisión de
+presupuesto**: un Web ACL cuesta del orden de US$5 al mes más ~US$1 por regla, y
+operar la plataforma entera cuesta hoy **US$0,11 al mes** (`docs/poc-ebco.md`).
+Es unas cincuenta veces el gasto actual.
+
+Se quitó la lista de IP a pedido del equipo, así que el WAF queda haciendo todo
+el trabajo de filtrado perimetral. La alternativa barata es dejar solo Cognito
+con MFA obligatoria y sumar el WAF cuando haya algo que valga la pena atacar.
+
+## 7. La publicación y la MFA
+
+Rol propio, `BuildAndServe-publicador-consola`, que alcanza **solo** el bucket y
+la distribución de la consola.
+
+`ExigirMfaPublicador` queda en `false`. No es un descuido: hoy **ningún usuario
+IAM tiene MFA registrada** —comprobado con la CLI: `Adrean` 0 dispositivos,
+`Benjamin` 0, `eiri-vercel-s3` 0—, y con `true` sin MFA nadie podría publicar. El
+script lo avisa en cada corrida, para que no se quede así por olvido.
+
+Se pasa a `true` el mismo día que se registre. Es el punto 5 de la etapa siguiente
+en `docs/estado-actual.md`.
+
+> El acceso de las personas a AWS es por **IAM Identity Center** (SSO), y ahí la
+> MFA puede estar activa; eso solo se ve en la consola de Identity Center, no hay
+> API que lo responda. Lo que está comprobado es que los usuarios IAM, que son los
+> que asumen este rol, no la tienen.
+
+## 8. Orden para levantarlo
+
+1. Pedir el certificado: `aws acm request-certificate --domain-name
+   consola.buildandserve.cl --validation-method DNS`
+2. Crear en Cloudflare el CNAME de validación que devuelve ACM. Esperar
+   `ISSUED`.
+3. `infra/desplegar-infra-consola.sh <commit en main>`
+4. Crear en Cloudflare el `CNAME consola → <distribución>` que imprime el script.
+5. Publicar el contenido de la consola (todavía no existe: es la fase D).
+
+Los pasos 3 y 4 se pueden hacer antes del 2; la distribución queda en
+`cloudfront.net` mientras tanto.

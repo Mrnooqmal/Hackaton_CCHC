@@ -1,0 +1,179 @@
+// La infraestructura de la consola de administración: docs/consola-infra.md.
+//
+// La consola ve los agregados de TODAS las constructoras, así que su sitio tiene
+// dos exigencias que el frontend de la aplicación no tiene:
+//
+//   1. No se indexa. Un buscador que la indexe convierte el nombre del
+//      subdominio en público; la autenticación sigue en pie, pero deja de haber
+//      ninguna friccion para llegar a la puerta.
+//   2. Su rol de publicación no alcanza nada de la aplicación, y el de la
+//      aplicación no alcanza nada de la consola. Publicar una cosa no puede dar
+//      acceso a la otra.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+
+const RAIZ = path.join(__dirname, '..', '..');
+const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8');
+
+const yml = leer('infra', 'consola.yml');
+const script = leer('infra', 'desplegar-infra-consola.sh');
+const ymlApp = leer('infra', 'frontend.yml');
+
+/** El bloque de un recurso, desde su nombre hasta el siguiente de igual sangría. */
+function recurso(nombre) {
+    const inicio = yml.indexOf(`\n  ${nombre}:\n`);
+    assert.ok(inicio > 0, `existe el recurso ${nombre}`);
+    const resto = yml.slice(inicio + 1);
+    const fin = resto.slice(1).search(/\n {2}\w+:\n/);
+    return fin < 0 ? resto : resto.slice(0, fin + 1);
+}
+
+/* ─── El sitio no se indexa ──────────────────────────────────────────────── */
+
+test('la consola manda X-Robots-Tag noindex en toda respuesta', () => {
+    const cabeceras = recurso('CabecerasSeguridad');
+    assert.match(cabeceras, /Header: X-Robots-Tag/);
+    assert.match(cabeceras, /Value: 'noindex, nofollow, noarchive'/);
+    assert.match(cabeceras, /Override: true/);
+});
+
+test('el frontend de la aplicacion NO lleva esa cabecera: ahi seria un error', () => {
+    // La aplicación sí se busca por su nombre; la consola no.
+    assert.ok(!/X-Robots-Tag/.test(ymlApp),
+        'si la aplicación empieza a mandar noindex, se cayó por copiar de acá');
+});
+
+/* ─── El bucket ──────────────────────────────────────────────────────────── */
+
+test('el bucket de la consola esta cerrado al publico por las cuatro vias', () => {
+    const b = recurso('Bucket');
+    for (const clave of ['BlockPublicAcls', 'BlockPublicPolicy', 'IgnorePublicAcls', 'RestrictPublicBuckets']) {
+        assert.match(b, new RegExp(`${clave}: true`), clave);
+    }
+    assert.match(b, /ObjectOwnership: BucketOwnerEnforced/, 'sin ACLs');
+    assert.match(b, /SSEAlgorithm: AES256/, 'cifrado en reposo');
+});
+
+test('borrar el stack no borra el sitio', () => {
+    const b = recurso('Bucket');
+    assert.match(b, /DeletionPolicy: Retain/);
+    assert.match(b, /UpdateReplacePolicy: Retain/);
+});
+
+test('solo esta distribucion lee el bucket, y nunca sin TLS', () => {
+    const p = recurso('PoliticaBucket');
+    assert.match(p, /Principal: \{ Service: cloudfront\.amazonaws\.com \}/);
+    assert.match(p, /AWS:SourceArn: !Sub 'arn:aws:cloudfront::\$\{AWS::AccountId\}:distribution\/\$\{Distribucion\}'/,
+        'la condición ata la lectura a ESTA distribución, no a cualquiera de la cuenta');
+    assert.match(p, /aws:SecureTransport: 'false'/);
+    assert.match(p, /Sid: SinTls[\s\S]*?Effect: Deny/);
+});
+
+/* ─── La CSP ─────────────────────────────────────────────────────────────── */
+
+test('la CSP por omision no permite scripts en linea ni origenes externos', () => {
+    const cabeceras = recurso('CabecerasSeguridad');
+    // La política por omisión es la última rama del !If, escrita entre comillas.
+    const porOmision = /- "(default-src[^"]+)"/.exec(cabeceras);
+    assert.ok(porOmision, 'hay una CSP por omisión escrita en la plantilla');
+    const csp = porOmision[1];
+
+    assert.ok(!csp.includes('unsafe-inline'), 'la consola la escribimos nosotros: no necesita inline');
+    assert.ok(!csp.includes('unsafe-eval'));
+    assert.ok(!/https?:\/\//.test(csp), 'ningún origen externo autorizado');
+    for (const d of ["default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"]) {
+        assert.ok(csp.includes(d), `falta ${d}`);
+    }
+});
+
+/* ─── TLS y dominio ──────────────────────────────────────────────────────── */
+
+test('con dominio propio el TLS minimo es 1.2; sin dominio la distribucion no finge tenerlo', () => {
+    const d = recurso('Distribucion');
+    assert.match(d, /AcmCertificateArn: !Ref Certificado[\s\S]*?MinimumProtocolVersion: TLSv1\.2_2021/);
+    // Sin certificado, CloudFront no permite subir el mínimo: queda TLSv1 y la
+    // distribución sirve solo en cloudfront.net. Es el mismo caso de D-14.
+    assert.match(d, /CloudFrontDefaultCertificate: true[\s\S]*?MinimumProtocolVersion: TLSv1\b/);
+});
+
+test('quien llegue por cloudfront.net termina en el dominio propio', () => {
+    const f = recurso('Redireccion');
+    assert.match(f, /statusCode: 301/);
+    assert.match(f, /if \(host === '\$\{Dominio\}'\) return req;/,
+        'en el dominio propio no se redirige, para no entrar en un bucle');
+    assert.match(f, /'https:\/\/\$\{Dominio\}' \+ req\.uri/);
+});
+
+/* ─── Los dos roles de publicación no se tocan ───────────────────────────── */
+
+test('el publicador de la consola no alcanza los buckets de la aplicacion', () => {
+    const rol = recurso('RolPublicador');
+    assert.match(rol, /RoleName: BuildAndServe-publicador-consola/);
+    // Solo su bucket, por el parámetro, y solo su distribución.
+    assert.ok(!rol.includes('NombreBucketDev'), 'alcanza el bucket de dev de la aplicación');
+    assert.ok(!/buildandserve-frontend/.test(rol), 'alcanza el frontend de la aplicación');
+    assert.match(rol, /Resource: !Sub 'arn:aws:s3:::\$\{NombreBucket\}\/\*'/);
+    assert.match(rol, /distribution\/\$\{Distribucion\}'/);
+});
+
+test('el publicador de la aplicacion no alcanza el bucket de la consola', () => {
+    // Están en stacks distintos, así que esto no puede romperse por accidente;
+    // se comprueba igual porque es la garantía que justifica el stack aparte.
+    assert.ok(!/buildandserve-consola/.test(ymlApp),
+        'el stack de la aplicación menciona el bucket de la consola');
+});
+
+test('el rol de publicacion exige MFA cuando se le pide, y avisa cuando no', () => {
+    const rol = recurso('RolPublicador');
+    assert.match(rol, /Condition: !If\s*\n\s*- ExigeMfa\s*\n\s*- Bool: \{ aws:MultiFactorAuthPresent: 'true' \}/);
+    // Queda en false porque hoy ningún usuario IAM tiene MFA registrada: con
+    // true y sin MFA, nadie podría publicar.
+    assert.match(yml, /ExigirMfaPublicador:[\s\S]*?Default: 'false'/);
+    assert.match(script, /el rol de publicación NO exige MFA todavía/,
+        'el script tiene que decirlo cada vez, no dejarlo pasar en silencio');
+});
+
+/* ─── El WAF no aparece de sorpresa en la factura ────────────────────────── */
+
+test('el WAF es un parametro vacio por omision', () => {
+    assert.match(yml, /WebAclArn:[\s\S]*?Default: ''/);
+    assert.match(recurso('Distribucion'), /WebACLId: !If \[ConWaf, !Ref WebAclArn, !Ref AWS::NoValue\]/);
+    // Un Web ACL cuesta ~US$5 al mes y la plataforma entera cuesta US$0,11.
+    assert.match(yml, /US\$5 al mes/, 'la plantilla dice lo que cuesta');
+});
+
+/* ─── El script ──────────────────────────────────────────────────────────── */
+
+test('la consola se despliega solo desde main', () => {
+    assert.match(script, /exigir_rama_del_ambiente "\$RAIZ" "\$SHA" prod/);
+});
+
+test('el script rechaza cualquier opcion en vez de desplegar', () => {
+    const { spawnSync } = require('child_process');
+    for (const opcion of ['--solo-dev', '--dev', 'algo']) {
+        const r = spawnSync('bash', [path.join(RAIZ, 'infra', 'desplegar-infra-consola.sh'), 'HEAD', opcion], {
+            encoding: 'utf8', env: { PATH: '/usr/bin:/bin' },
+        });
+        assert.equal(r.status, 1, opcion);
+        assert.match(r.stderr, /Opción desconocida/, opcion);
+    }
+});
+
+test('el script descubre el certificado y no lo escribe a mano', () => {
+    assert.match(script, /--certificate-statuses ISSUED/);
+    assert.match(script, /grep -qx "\$DOMINIO"/, 'el nombre tiene que coincidir exacto, no por prefijo');
+    // Sin certificado no se detiene: la distribución se crea y sirve en
+    // cloudfront.net, para que pedir el certificado y aplicar la infra no tengan
+    // que coincidir en el tiempo.
+    assert.match(script, /AVISO: no hay certificado EMITIDO/);
+    assert.ok(!/exit 1/.test(script.slice(script.indexOf('AVISO: no hay certificado EMITIDO'), script.indexOf('Desplegando'))),
+        'la falta de certificado no puede abortar el despliegue');
+});
+
+test('el script dice que registro hay que crear en Cloudflare, con la nube gris', () => {
+    assert.match(script, /nube GRIS/);
+    assert.match(script, /CNAME\s+\$\{DOMINIO%%\.\*\}\s+->\s+\$DESTINO/);
+});

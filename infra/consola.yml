@@ -1,0 +1,319 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Build & Serve - consola de administracion: bucket privado, acceso de CloudFront
+  (OAC), cabeceras de seguridad y distribucion en consola.buildandserve.cl.
+  Stack aparte del frontend de la aplicacion: ver docs/consola-infra.md.
+
+Parameters:
+  NombreBucket:
+    Type: String
+    Default: buildandserve-consola
+    Description: >-
+      Bucket privado con el sitio de la consola. Nunca publico: solo CloudFront
+      lo lee, firmando con el OAC.
+
+  Dominio:
+    Type: String
+    Default: consola.buildandserve.cl
+
+  Certificado:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN del certificado de ACM (us-east-1) que cubre el dominio. Vacio = la
+      distribucion queda solo en cloudfront.net, sin dominio propio. Lo descubre
+      y lo pasa infra/desplegar-infra-consola.sh cuando esta emitido.
+
+  Csp:
+    Type: String
+    Default: ''
+    Description: >-
+      Politica CSP. Vacia = la restrictiva de abajo, que es la que corresponde a
+      un sitio estatico sin API todavia. Cuando exista la autenticacion habra que
+      autorizar el dominio de Cognito y el de la API de la consola.
+
+  WebAclArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN del Web ACL de AWS WAF (scope CLOUDFRONT) que protege la consola.
+      Vacio = sin WAF. Se deja como parametro para poder sumarlo sin editar la
+      plantilla: un Web ACL cuesta del orden de US$5 al mes mas US$1 por regla,
+      y la plataforma entera cuesta hoy US$0,11 (docs/poc-ebco.md), asi que es
+      una decision de presupuesto y no de codigo.
+
+  Publicadores:
+    Type: CommaDelimitedList
+    Default: 'arn:aws:iam::772706200162:user/Adrean,arn:aws:iam::772706200162:user/Benjamin'
+    Description: Quienes pueden asumir el rol que publica la consola.
+
+  ExigirMfaPublicador:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      'true' exige MFA para asumir el rol de publicacion. Queda en 'false'
+      mientras ningun usuario IAM tenga MFA registrada (punto 5 de la etapa
+      siguiente en docs/estado-actual.md): con 'true' y sin MFA, nadie podria
+      publicar. Se pasa a 'true' el mismo dia que se registre.
+
+Conditions:
+  ConDominio: !Not [!Equals [!Ref Certificado, '']]
+  ConCsp: !Not [!Equals [!Ref Csp, '']]
+  ConWaf: !Not [!Equals [!Ref WebAclArn, '']]
+  ExigeMfa: !Equals [!Ref ExigirMfaPublicador, 'true']
+
+Resources:
+
+  # ─── El bucket ─────────────────────────────────────────────────────────────
+  #
+  # `Retain` como en el stack del frontend: borrar el stack no borra el sitio.
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref NombreBucket
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  PoliticaBucket:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # Solo esta distribucion lee el bucket.
+          - Sid: SoloCloudFront
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub 'arn:aws:s3:::${NombreBucket}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribucion}'
+          # Sin TLS no se habla con el bucket.
+          - Sid: SinTls
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !Sub 'arn:aws:s3:::${NombreBucket}'
+              - !Sub 'arn:aws:s3:::${NombreBucket}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          # Escribir el sitio es solo del rol de publicacion.
+          - Sid: SoloElPublicadorEscribe
+            Effect: Deny
+            Principal: '*'
+            Action: [s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion]
+            Resource: !Sub 'arn:aws:s3:::${NombreBucket}/*'
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt RolPublicador.Arn
+
+  AccesoOrigen:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: buildandserve-consola-oac
+        Description: Firma las peticiones de CloudFront al bucket de la consola.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # ─── Cabeceras ─────────────────────────────────────────────────────────────
+  #
+  # Mas estrictas que las de la aplicacion, por dos razones que solo valen aca:
+  #
+  #   `X-Robots-Tag: noindex, nofollow` — la consola no se indexa nunca. Un
+  #   buscador que la indexe convierte el nombre del subdominio en publico, y
+  #   aunque la autenticacion siga en pie, deja de haber ninguna friccion para
+  #   llegar a la puerta.
+  #
+  #   CSP sin `unsafe-inline` ni CDN externos: la consola la escribimos nosotros
+  #   y no necesita cargar nada de terceros. La de la aplicacion tiene que
+  #   permitir mas porque sirve a navegadores en obra.
+
+  CabecerasSeguridad:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: buildandserve-cabeceras-consola
+        Comment: Cabeceras de la consola de administracion; no se indexa.
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            Override: true
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            Override: true
+            FrameOption: DENY
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !If
+              - ConCsp
+              - !Ref Csp
+              - "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+          ReferrerPolicy:
+            Override: true
+            ReferrerPolicy: strict-origin-when-cross-origin
+        CustomHeadersConfig:
+          Items:
+            - Header: X-Robots-Tag
+              Value: 'noindex, nofollow, noarchive'
+              Override: true
+
+  # ─── La redireccion al dominio propio ──────────────────────────────────────
+  #
+  # Igual que en dev: quien llegue por la URL de cloudfront.net termina en el
+  # dominio propio, para que no queden dos origenes vivos con sesiones distintas.
+
+  Redireccion:
+    Type: AWS::CloudFront::Function
+    Condition: ConDominio
+    Properties:
+      Name: buildandserve-consola-a-dominio
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Redirige el dominio de CloudFront de la consola al dominio propio
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        function handler(event) {
+          var req = event.request;
+          var host = req.headers.host ? req.headers.host.value.toLowerCase() : '';
+          if (host === '${Dominio}') return req;
+          function cod(x) { try { return encodeURIComponent(decodeURIComponent(x)); } catch (e) { return encodeURIComponent(x); } }
+          var qs = [];
+          for (var k in req.querystring) {
+            var v = req.querystring[k];
+            if (v.multiValue) { v.multiValue.forEach(function (m) { qs.push(cod(k) + '=' + cod(m.value)); }); }
+            else { qs.push(v.value === '' ? cod(k) : cod(k) + '=' + cod(v.value)); }
+          }
+          return {
+            statusCode: 301,
+            statusDescription: 'Moved Permanently',
+            headers: { location: { value: 'https://${Dominio}' + req.uri + (qs.length ? '?' + qs.join('&') : '') } }
+          };
+        }
+
+  Distribucion:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: CF for buildandserve-consola (administracion)
+        Aliases: !If [ConDominio, [!Ref Dominio], !Ref AWS::NoValue]
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        WebACLId: !If [ConWaf, !Ref WebAclArn, !Ref AWS::NoValue]
+        Origins:
+          - Id: S3-buildandserve-consola
+            DomainName: !Sub '${NombreBucket}.s3.${AWS::Region}.amazonaws.com'
+            OriginAccessControlId: !GetAtt AccesoOrigen.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: S3-buildandserve-consola
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [HEAD, GET]
+          CachedMethods: [HEAD, GET]
+          Compress: true
+          # CachingOptimized, el mismo de la aplicacion.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !GetAtt CabecerasSeguridad.Id
+          FunctionAssociations: !If
+            - ConDominio
+            - - EventType: viewer-request
+                FunctionARN: !GetAtt Redireccion.FunctionMetadata.FunctionARN
+            - !Ref AWS::NoValue
+        CustomErrorResponses:
+          # El enrutado lo hace la aplicacion en el navegador: una ruta que el
+          # bucket no tiene devuelve index.html, no un error.
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 10
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 10
+        ViewerCertificate: !If
+          - ConDominio
+          - AcmCertificateArn: !Ref Certificado
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+            MinimumProtocolVersion: TLSv1
+
+  # ─── Publicacion ───────────────────────────────────────────────────────────
+  #
+  # Rol propio, que solo alcanza al bucket y a la distribucion de la consola: el
+  # de la aplicacion (BuildAndServe-publicador-frontend) no los toca, y este no
+  # toca los de la aplicacion. Publicar una cosa no puede dar acceso a la otra.
+
+  RolPublicador:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: BuildAndServe-publicador-consola
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref Publicadores
+            Action: sts:AssumeRole
+            Condition: !If
+              - ExigeMfa
+              - Bool: { aws:MultiFactorAuthPresent: 'true' }
+              - !Ref AWS::NoValue
+      Policies:
+        - PolicyName: publicar-consola
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !Sub 'arn:aws:s3:::${NombreBucket}'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub 'arn:aws:s3:::${NombreBucket}/*'
+              - Effect: Allow
+                Action: [cloudfront:CreateInvalidation, cloudfront:GetInvalidation]
+                Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribucion}'
+
+Outputs:
+  DominioDistribucion:
+    Description: Dominio de cloudfront.net de la consola (destino del CNAME en Cloudflare).
+    Value: !GetAtt Distribucion.DomainName
+  IdDistribucion:
+    Value: !Ref Distribucion
+  Dominio:
+    Value: !Ref Dominio
+  Bucket:
+    Value: !Ref Bucket
+  RolPublicador:
+    Value: !GetAtt RolPublicador.Arn
+  ExigeMfaPublicador:
+    Value: !Ref ExigirMfaPublicador
