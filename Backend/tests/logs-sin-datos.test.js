@@ -87,6 +87,8 @@ test('ningún log serializa una entidad o una carga completa', () => {
         /\[retencion-diaria\]', JSON\.stringify\(resultado\)/,
         // Conteos del aviso de plazos: `{ solicitudes, avisos, fallidos }`.
         /\[alertas-derechos\]', JSON\.stringify\(resultado\)/,
+        // Conteos de los agregados de la consola: `{ empresas, calculadas, fallidas }`.
+        /\[consola-agregados\]', JSON\.stringify\(resultado\)/,
         // Ruta, método y parámetros de la consulta del buzón (identificadores).
         /Inbox Handler Event:', JSON\.stringify\(\{/,
         // Métricas embebidas (EMF): se arman campo a campo en `degradacion` y `limitePin`.
