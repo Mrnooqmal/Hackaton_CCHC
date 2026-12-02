@@ -98,6 +98,14 @@ infra/desplegar-frontend.sh <commit> dev|prod
 # Infraestructura del frontend (distribuciones, certificado, cabeceras, CSP de
 # cada ambiente, rol de publicación). Casi nunca cambia.
 infra/desplegar-infra-frontend.sh <commit>
+
+# Sitio de la consola de administración: su propio stack `BuildAndServe-consola`,
+# con bucket, distribución, cabeceras y rol de publicación propios. No toca el
+# stack del backend ni el del frontend, y no consume sus 500 recursos.
+# Si todavía no hay certificado para el dominio, sirve en su URL de
+# cloudfront.net y el script lo avisa; imprime el CNAME que hay que crear en
+# Cloudflare (nube gris).
+infra/desplegar-infra-consola.sh <commit>
 ```
 
 **Orden al cambiar el backend y el frontend:**
@@ -148,8 +156,10 @@ Si falta Playwright en `Frontend/node_modules`, `npm ci` en `Frontend/` lo insta
 | **Credenciales de AWS por persona (después de la visita del 3)** | Hoy todos despliegan con la misma clave del usuario IAM `Adrean` (`AKIA3H2H…`): el 22 de noviembre, CloudTrail mostró despliegues a dev desde dos IP con esa clave, y no se puede saber quién hizo cada uno. Un usuario IAM o acceso por SSO (IAM Identity Center) por persona, con su MFA, y rotar la clave actual. Va junto con el 5 de la «Siguiente etapa» (`ExigirRolPublicador`). |
 | **Panorama de la empresa y lectura en voz, ocultos para la visita** | Decidido por Adrean el 22 de noviembre de 2026. `Frontend/src/config/funciones.ts` (`panoramaEmpresa` y `lecturaEnVoz` en `false`): en modo empresa el inicio vuelve a ser el de antes de be173d6 y «Gestionar la empresa» lleva a `/mi-empresa`; la lectura en voz (99c3d3c) no muestra el botón Escuchar ni el reproductor, y el manual de firmas ya no la menciona. El backend de las dos sigue desplegado. **El panorama** se oculta porque sin señal solo muestra el error. **La lectura en voz** se vuelve a encender si el equipo la prueba en dev el miércoles 25 y se acepta: `lecturaEnVoz: true` y devolver el párrafo de **Escuchar documento** a `manual/content/terreno/firmar.md` (lo exige `tests/funciones-ocultas.test.js`). |
 | «The Code Cookers» (`462b6bc5`) | Segunda empresa en prod, creada el 17 de septiembre de 2026, con su administrador en `pendiente` y sin enrolar. No se toca hasta después de la visita: se decide junto con TCC. |
+| **Sitio de la consola de administración** | Rama `feat/consola-infra`, **no desplegado**. Stack propio `BuildAndServe-consola` (`infra/consola.yml`, `docs/consola-infra.md`): bucket con borrado retenido, control de acceso al origen, distribución, política de cabeceras con `X-Robots-Tag: noindex, nofollow, noarchive` y una CSP restrictiva, y un rol de publicación propio (`BuildAndServe-publicador-consola`) con MFA exigible por parámetro. **Es un stack aparte a propósito, no un camino de la distribución de la aplicación:** la consola ve a todas las constructoras, y compartir origen con la app de un cliente dejaría que un XSS en esa app alcanzara la consola; además separa quién puede publicar cada cosa y acota el radio de un cambio mal hecho. Se despliega sin dominio ni certificado y sirve en su URL de `cloudfront.net`, así que **se puede revisar sin tocar el DNS**. Pendiente: el CNAME de validación del certificado de `consola.buildandserve.cl` en Cloudflare, y la decisión del WAF (cuesta). **No se publican datos reales mientras no haya autenticación.** |
 | **Protección de `main` y `pruebas` en el repositorio nuevo** | Esta semana el proyecto se cambia a un repositorio nuevo; la protección se configura ahí, no en el actual. En `main` y `pruebas`: no se borran y no aceptan push forzado; `pruebas` exige pull request con una aprobación de otra persona, que se pierde con cada commit nuevo y con el último push; `main` solo la actualiza quien publica en prod (con `git push origin <commit-probado>:main`, que solo avanza). Si el repositorio nuevo es privado en una cuenta personal, las reglas de rama piden un plan de pago. Las pruebas automáticas obligatorias (GitHub Actions) quedan para después de la visita. |
 | **Paso a prod del jueves 26 de noviembre** | Lista de pasos, verificaciones y vuelta atrás en `docs/despliegue-prod-2026-11-26.md`: `main` avanza al commit probado en dev el miércoles, backend, migración de D-41, CNAME de `api.buildandserve.cl`, infraestructura del frontend, frontend, humo, prueba de punta a punta y, al final del día, quitar el teléfono. |
+
 
 ### Siguiente etapa, en este orden
 
