@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Backend en memoria para las capturas del manual. Ver docs/capturas-manual.md.
 
 const http = require('http');
 const fs = require('fs');
@@ -7,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PUERTO = Number(process.env.DEMO_PUERTO || 3011);
+const PUERTO_FRONTEND = Number(process.env.CAPTURAS_PUERTO_FRONTEND || 5184);
 const BASE = `http://localhost:${PUERTO}`;
 const RAIZ = path.join(__dirname, '..', '..');
 
@@ -17,7 +17,7 @@ Object.assign(process.env, {
     CREDENCIAL_PEPPER: 'pimienta-de-capturas',
     PIN_SALT: 'sal-de-capturas',
     CREDENCIAL_SCRYPT_LN: '12',
-    FRONTEND_URL: 'http://localhost:5184',
+    FRONTEND_URL: `http://localhost:${PUERTO_FRONTEND}`,
     EVIDENCIA_BUCKET: 'evidencia',
     TRABAJO_BUCKET: 'trabajo',
     DICTADOS_BUCKET: 'dictados',
@@ -30,8 +30,6 @@ const esquemas = prepararEntorno();
 const { pdfDeUnaPagina } = require(path.join(RAIZ, 'scripts', 'e2e', 'pdf-minimo'));
 
 const desde = (m) => require(require.resolve(m, { paths: [RAIZ] }));
-
-// ─── S3 en memoria ───────────────────────────────────────────────────────────
 
 const objetos = new Map();
 const idDe = (Bucket, Key) => `${Bucket || 'trabajo'}/${Key}`;
@@ -86,19 +84,15 @@ require.cache[rutaPresigner].exports = {
     getSignedUrl: async (_c, cmd) => `${BASE}/__s3/${cmd.input.Bucket || 'trabajo'}/${cmd.input.Key.split('/').map(encodeURIComponent).join('/')}`,
 };
 
-// ─── DynamoDB en memoria y servicios que no hacen nada ───────────────────────
-
 const { docClient } = require(path.join(RAIZ, 'lib', 'clients', 'dynamodb'));
-const doble = crearDobleTablas(docClient, esquemas);
+crearDobleTablas(docClient, esquemas);
 const { DynamoDBDocumentClient } = desde('@aws-sdk/lib-dynamodb');
 const enMemoria = docClient.send.bind(docClient);
 DynamoDBDocumentClient.prototype.send = enMemoria;
+globalThis.DEMO_CAPTURAS_EN_MEMORIA = true;
 
-const correos = [];
-desde('@aws-sdk/client-ses').SESClient.prototype.send = async (cmd) => { correos.push(cmd.input); return { MessageId: crypto.randomUUID() }; };
+desde('@aws-sdk/client-ses').SESClient.prototype.send = async () => ({ MessageId: crypto.randomUUID() });
 desde('@aws-sdk/client-sns').SNSClient.prototype.send = async () => ({});
-
-// ─── Rutas de serverless.yml ─────────────────────────────────────────────────
 
 function leerRutas() {
     const lineas = fs.readFileSync(path.join(RAIZ, 'serverless.yml'), 'utf8').split(/\r?\n/);
@@ -192,8 +186,10 @@ async function atender(req, res) {
         res.writeHead(200, { 'Content-Type': o.tipo, 'Content-Length': o.cuerpo.length });
         return res.end(o.cuerpo);
     }
-    if (url.pathname === '/__demo/correos') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(correos)); }
-    if (url.pathname === '/__demo/estado') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(module.exports.estado || null)); }
+    if (url.pathname === '/__demo/estado') {
+        res.writeHead(estadoSembrado ? 200 : 503, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(estadoSembrado));
+    }
 
     const hallada = buscar(req.method, url.pathname);
     if (!hallada) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end('{"message":"Not Found"}'); }
@@ -211,6 +207,8 @@ async function atender(req, res) {
     res.end(r?.isBase64Encoded ? Buffer.from(r.body, 'base64') : (typeof r?.body === 'string' ? r.body : JSON.stringify(r?.body ?? r)));
 }
 
+let estadoSembrado = null;
+
 const servidor = http.createServer((req, res) => {
     atender(req, res).catch((e) => {
         console.error(`500 ${req.method} ${req.url}: ${e.stack}`);
@@ -219,12 +217,12 @@ const servidor = http.createServer((req, res) => {
     });
 });
 
-module.exports = { BASE, doble, objetos, correos, estado: null };
-
-if (require.main === module) {
-    servidor.listen(PUERTO, 'localhost', async () => {
-        const { sembrar } = require('./semilla');
-        module.exports.estado = await sembrar(BASE);
+servidor.listen(PUERTO, 'localhost', async () => {
+    try {
+        estadoSembrado = await require('./semilla').sembrar(BASE);
         console.log(`Backend de capturas listo en ${BASE}`);
-    });
-}
+    } catch (e) {
+        console.error(`No se pudo sembrar: ${e.message}`);
+        process.exit(1);
+    }
+});

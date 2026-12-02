@@ -1,5 +1,3 @@
-// Genera las imágenes de catalogo.mjs. Ver docs/capturas-manual.md.
-
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,16 +6,13 @@ import { RECORRIDOS } from '../../src/ayuda/recorridos.ts';
 
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url));
 const DESTINO = process.env.CAPTURAS_PUBLICAR ? join(RAIZ, 'public', 'manual-img') : join(RAIZ, 'test-results', 'capturas');
-const API = 'http://localhost:3011';
+const API = `http://localhost:${process.env.DEMO_PUERTO || 3011}`;
 
 let estado;
 const sesiones = {};
 
 test.beforeAll(async ({ request }) => {
-    await expect.poll(async () => {
-        estado = await (await request.get(`${API}/__demo/estado`)).json();
-        return Boolean(estado);
-    }, { timeout: 120000 }).toBe(true);
+    estado = await (await request.get(`${API}/__demo/estado`)).json();
 });
 
 async function sesionDe(request, clave) {
@@ -33,7 +28,6 @@ async function sesionDe(request, clave) {
     return token;
 }
 
-// El que completa el enrolamiento cambia a la persona: va al final.
 for (const c of [...CAPTURAS].sort((a, b) => Number(Boolean(a.ultima)) - Number(Boolean(b.ultima)))) {
     test(c.archivo, async ({ page, request }) => {
         const errores = [];
@@ -49,7 +43,6 @@ for (const c of [...CAPTURAS].sort((a, b) => Number(Boolean(a.ultima)) - Number(
             if (d.ambito) localStorage.setItem('obraScope', d.ambito);
             if (d.ambito === 'obra') localStorage.setItem('selectedObraId', d.obraId);
         }, { token, ambito, tenantId: estado.tenantId, obraId: estado.obras.lilas });
-        // Sin recorridos guiados encima de la captura y sin salir del equipo.
         const progreso = RECORRIDOS.map((d) => ({ recorridoId: d.id, version: d.version, estado: 'completado', ultimoPaso: d.pasos.length, cierres: 0, actualizadoEn: new Date().toISOString() }));
         await page.route(`${API}/ayuda/progreso**`, (ruta) => ruta.fulfill({ json: { success: true, data: ruta.request().method() === 'GET' ? { progreso, registrar: false } : {} } }));
         await page.route(/^https?:\/\/(?!localhost[:/]|fonts\.googleapis\.com|fonts\.gstatic\.com)/, (ruta) => ruta.abort());
@@ -63,7 +56,6 @@ for (const c of [...CAPTURAS].sort((a, b) => Number(Boolean(a.ultima)) - Number(
         if (c.marcar) {
             const marca = c.marcar(page).first();
             await expect(marca).toBeVisible();
-            // El círculo va suelto sobre la página: así ningún contenedor lo recorta.
             await page.waitForTimeout(400);
             await marca.evaluate((el) => {
                 const b = el.getBoundingClientRect();

@@ -1,6 +1,3 @@
-// Empresa y personas inventadas para las capturas del manual. Solo corre contra
-// el backend en memoria de servidor.js.
-
 const path = require('path');
 const crypto = require('crypto');
 const { pdfDeUnaPagina } = require('../e2e/pdf-minimo');
@@ -17,6 +14,8 @@ const dv = (n) => {
 };
 const rut = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}-${dv(n)}`;
 
+const fechaChile = (dias) => new Date(Date.now() + dias * 86400e3).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+
 const EMPRESA = { nombre: 'Constructora Ejemplo', rutEmpresa: rut(76111111) };
 const SEGUNDA = { nombre: 'Montajes de Prueba', rutEmpresa: rut(77222222) };
 
@@ -32,12 +31,21 @@ const PERSONAS = [
     { clave: 'nueva', rut: rut(19191919), nombre: 'Rosa', apellidoPaterno: 'Ensayo', apellidoMaterno: 'Mora', rol: 'trabajador', cargos: ['CARPINTERO'], sinEnrolar: true },
 ];
 
+const TEXTOS = {
+    empresa: EMPRESA.nombre,
+    charla: 'Charla diaria: orden y aseo en la faena',
+    mensaje: 'Revisión de andamios',
+    encuesta: 'Percepción de riesgos',
+    motivoPin: 'Lo olvidó y lo pidió en persona en la obra',
+};
+
 const OBRAS = [
     { clave: 'lilas', nombre: 'Edificio Las Lilas', codigo: 'LL-001', comuna: 'Valdivia', region: 'Los Ríos', mandante: 'Inmobiliaria Ficticia SpA', dotacionDeclarada: 42, tieneMaquinaria: true, faenaCompartida: false },
     { clave: 'roble', nombre: 'Condominio El Roble', codigo: 'ER-002', comuna: 'La Serena', region: 'Coquimbo', mandante: 'Mandante de Ejemplo Ltda.', dotacionDeclarada: 18, tieneMaquinaria: false, faenaCompartida: true },
 ];
 
 async function sembrar(api) {
+    if (!globalThis.DEMO_CAPTURAS_EN_MEMORIA) throw new Error('La siembra solo corre sobre el backend en memoria de servidor.js.');
     const { TenantService } = require(path.join(RAIZ, 'lib', 'services', 'TenantService'));
     const { PersonaService } = require(path.join(RAIZ, 'lib', 'services', 'PersonaService'));
     const avisos = [];
@@ -50,7 +58,7 @@ async function sembrar(api) {
         });
         const texto = await r.text();
         let json = null;
-        try { json = JSON.parse(texto); } catch { /* respuesta sin JSON */ }
+        try { json = JSON.parse(texto); } catch { json = null; }
         if (r.status >= 400) avisos.push(`${r.status} ${metodo} ${ruta} ${texto.slice(0, 200)}`);
         return { status: r.status, data: json?.data ?? json };
     };
@@ -128,10 +136,10 @@ async function sembrar(api) {
         [{ descripcion: 'Guantes anticorte nivel 5', cantidad: 2 }],
     ]) await pedir('POST', `/personas/${personas.ana.personaId}/epp`, { token: admin, cuerpo: { obraId: obras.lilas, itemsEntregados: items, esReposicion: false } });
 
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = fechaChile(0);
     const actividades = [];
     for (const a of [
-        { tipo: 'CHARLA_5MIN', titulo: 'Charla diaria: orden y aseo en la faena', planificacion: { tema: { otro: 'Orden y aseo del puesto de trabajo' }, tipoTrabajo: 'interior', condicionClimatica: 'despejado' } },
+        { tipo: 'CHARLA_5MIN', titulo: TEXTOS.charla, planificacion: { tema: { otro: 'Orden y aseo del puesto de trabajo' }, tipoTrabajo: 'interior', condicionClimatica: 'despejado' } },
         { tipo: 'ART', titulo: 'Análisis de riesgos: trabajo en altura', planificacion: { tema: { otro: 'Trabajo en altura sobre andamio' }, tipoTrabajo: 'exterior', condicionClimatica: 'parcial', protectorSolar: true } },
         { tipo: 'INSPECCION', titulo: 'Inspección de andamios y plataformas' },
     ]) {
@@ -159,10 +167,8 @@ async function sembrar(api) {
         [25, 'DepartamentoPrevencion', 'Actualizar el procedimiento de trabajo en altura.'],
         [60, 'OrganismoAdministrador', 'Reponer los extintores de la bodega de materiales.'],
     ]) {
-        const fecha = (d) => new Date(Date.now() + d * 86400e3).toISOString().slice(0, 10);
-        await pedir('POST', `/estructura/prescripciones?tenantId=${empresa.tenantId}`, { token: admin, cuerpo: { obraId: obras.lilas, origen, fechaPrescripcion: fecha(Math.min(dias - 30, -5)), descripcion, plazoImplementacion: fecha(dias) } });
+        await pedir('POST', `/estructura/prescripciones?tenantId=${empresa.tenantId}`, { token: admin, cuerpo: { obraId: obras.lilas, origen, fechaPrescripcion: fechaChile(Math.min(dias - 30, -5)), descripcion, plazoImplementacion: fechaChile(dias) } });
     }
-
 
     const { LicenciaService } = require(path.join(RAIZ, 'lib', 'services', 'LicenciaService'));
     const licencia = await LicenciaService.emitir({ email: 'correo@example.com', prellenado: {}, emitidaPor: 'capturas' });
@@ -183,7 +189,7 @@ async function sembrar(api) {
         return r.data?.survey?.surveyId || r.data?.surveyId;
     };
     const encuestas = [
-        await encuesta('Percepción de riesgos', 'Cómo se vive la seguridad en la obra.', [personas.admin.rut, personas.ana.rut]),
+        await encuesta(TEXTOS.encuesta, 'Cómo se vive la seguridad en la obra.', [personas.admin.rut, personas.ana.rut]),
         await encuesta('Evaluación de la inducción', 'Tu opinión sobre la inducción.', [personas.admin.rut, personas.luis.rut]),
     ];
     const detalle = await pedir('GET', `/surveys/${encuestas[1]}`, { token: admin });
@@ -191,17 +197,17 @@ async function sembrar(api) {
     await pedir('POST', `/surveys/${encuestas[1]}/responses/${personas.admin.personaId}`, { token: admin, cuerpo: { estado: 'respondida', pin: PIN, responses: preguntas.map((q) => ({ questionId: q.questionId, value: 'Sí' })) } });
 
     const mes = hoy.slice(0, 7);
-    await pedir('POST', '/activities/plan', { token: admin, cuerpo: { obraId: obras.lilas, rangoDesde: `${mes}-01`, rangoHasta: new Date(Date.now() + 18 * 86400e3).toISOString().slice(0, 10), items: [{ tipo: 'CHARLA_5MIN', periodicidad: 'diaria', horaInicio: '09:00', responsables: [personas.prevencion.personaId] }] } });
+    await pedir('POST', '/activities/plan', { token: admin, cuerpo: { obraId: obras.lilas, rangoDesde: `${mes}-01`, rangoHasta: fechaChile(18), items: [{ tipo: 'CHARLA_5MIN', periodicidad: 'diaria', horaInicio: '09:00', responsables: [personas.prevencion.personaId] }] } });
 
-    await pedir('POST', '/inbox/send', { token: personas.prevencion.token, cuerpo: { senderId: personas.prevencion.personaId, senderName: 'Paula Ficticia', senderRol: 'prevencionista', recipientIds: [personas.admin.personaId], subject: 'Revisión de andamios', content: 'Mañana a las 8:00 revisamos los andamios de la fachada norte.', type: 'message', priority: 'normal', obraId: obras.lilas } });
+    await pedir('POST', '/inbox/send', { token: personas.prevencion.token, cuerpo: { senderId: personas.prevencion.personaId, senderName: 'Paula Ficticia', senderRol: 'prevencionista', recipientIds: [personas.admin.personaId], subject: TEXTOS.mensaje, content: 'Mañana a las 8:00 revisamos los andamios de la fachada norte.', type: 'message', priority: 'normal', obraId: obras.lilas } });
 
     for (const e of [['Casco de seguridad clase B', 'Casco con barbiquejo'], ['Arnés de cuerpo completo', 'Con doble cabo de vida']]) {
         await pedir('POST', `/tenants/${empresa.tenantId}/epp`, { token: admin, cuerpo: { nombre: e[0], descripcion: e[1] } });
     }
-    await pedir('POST', `/personas/${personas.diego.personaId}/restablecer-pin`, { token: admin, cuerpo: { motivo: 'Lo olvidó y lo pidió en persona en la obra' } });
+    await pedir('POST', `/personas/${personas.diego.personaId}/restablecer-pin`, { token: admin, cuerpo: { motivo: TEXTOS.motivoPin } });
     personas.diego.token = await ingresar('diego');
 
-    for (const a of avisos) console.log('semilla:', a);
+    if (avisos.length) throw new Error(`La siembra tuvo errores: ${avisos.join(' | ')}`);
     return {
         password: PASSWORD,
         pin: PIN,
@@ -213,9 +219,10 @@ async function sembrar(api) {
         encuestas,
         licencia: licencia.token,
         temporal: sesionTemporal.data?.token,
-        selecciones: { admin: PERSONAS[0].rut },
-        avisos,
     };
 }
 
-module.exports = { sembrar, PASSWORD, PIN };
+TEXTOS.obraSegunda = OBRAS[1].nombre;
+TEXTOS.personaAsistida = `${PERSONAS.find((p) => p.clave === 'ana').nombre} ${PERSONAS.find((p) => p.clave === 'ana').apellidoPaterno}`;
+
+module.exports = { sembrar, PASSWORD, PIN, TEXTOS };

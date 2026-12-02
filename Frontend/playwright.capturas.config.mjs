@@ -1,9 +1,8 @@
-// Capturas del manual: la app real contra un backend en memoria con datos
-// inventados. Ver docs/capturas-manual.md.
-
 import { defineConfig, devices } from '@playwright/test';
 
 const PUERTO = 5184;
+const PUERTO_API = Number(process.env.DEMO_PUERTO || 3011);
+const API = `http://localhost:${PUERTO_API}`;
 
 export default defineConfig({
     testDir: 'tests/capturas',
@@ -26,10 +25,16 @@ export default defineConfig({
         actionTimeout: 12000,
     },
     webServer: [
-        { command: 'node ../Backend/scripts/demo-capturas/servidor.js', url: 'http://localhost:3011/__demo/estado', reuseExistingServer: false, timeout: 120000 },
+        {
+            command: 'node ../Backend/scripts/demo-capturas/servidor.js',
+            env: { DEMO_PUERTO: String(PUERTO_API), CAPTURAS_PUERTO_FRONTEND: String(PUERTO) },
+            url: `${API}/__demo/estado`,
+            reuseExistingServer: false,
+            timeout: 120000,
+        },
         {
             command: `node ./node_modules/vite/bin/vite.js --port ${PUERTO} --strictPort`,
-            env: { VITE_API_URL: 'http://localhost:3011' },
+            env: { VITE_API_URL: API },
             url: `http://localhost:${PUERTO}/`,
             reuseExistingServer: false,
             timeout: 60000,
