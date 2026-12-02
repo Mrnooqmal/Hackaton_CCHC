@@ -2,6 +2,8 @@ import { useState } from 'react';
 import Salud from './pantallas/Salud';
 import Empresas from './pantallas/Empresas';
 import Uso from './pantallas/Uso';
+import Ingresar from './pantallas/Ingresar';
+import { guardada, salir, type Sesion } from './sesion';
 
 /**
  * Consola de administración.
@@ -20,7 +22,12 @@ const PANTALLAS = [
 
 export default function App() {
     const [actual, setActual] = useState<string>(PANTALLAS[0].id);
+    // La sesión se lee una vez al arrancar: si hay una guardada y vigente, no
+    // se vuelve a pedir la clave al recargar la página.
+    const [sesion, setSesion] = useState<Sesion | null>(() => guardada());
     const Componente = (PANTALLAS.find((p) => p.id === actual) ?? PANTALLAS[0]).Componente;
+
+    if (!sesion) return <Ingresar onEntra={setSesion} />;
 
     return (
         <>
@@ -40,9 +47,13 @@ export default function App() {
                         </button>
                     ))}
                 </nav>
+                <div className="cs-sesion">
+                    <span>{sesion.usuario}</span>
+                    <button type="button" onClick={() => { salir(); setSesion(null); }}>Salir</button>
+                </div>
             </header>
             <main className="cs-cuerpo">
-                <Componente />
+                <Componente sesion={sesion} alCaducar={() => setSesion(null)} />
             </main>
         </>
     );

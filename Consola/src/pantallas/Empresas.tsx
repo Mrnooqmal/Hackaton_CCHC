@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { traer, fechaHora, type Agregados, type Carga } from '../datos';
+import { traerDeApi, fechaHora, type Agregados, type Carga, type PropsPantalla } from '../datos';
 import { Estado404, Frescura, Kpi, Numero, Progreso } from '../ui';
 
-export default function Empresas() {
+export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
     const [carga, setCarga] = useState<Carga<Agregados>>({ estado: 'cargando' });
 
-    useEffect(() => { void traer<Agregados>('datos/agregados.json').then(setCarga); }, []);
+    useEffect(() => { void traerDeApi<Agregados>('/consola/agregados', sesion, alCaducar).then(setCarga); }, [sesion, alCaducar]);
 
     if (carga.estado !== 'listo') {
         return (

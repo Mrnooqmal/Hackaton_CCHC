@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { traer, type Agregados, type Carga } from '../datos';
+import { traerDeApi, type Agregados, type Carga, type PropsPantalla } from '../datos';
 import { Barras, Estado404, Frescura, Kpi } from '../ui';
 
 const FRANJAS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const tabla = (t: string) => t.replace('_TABLE', '').toLowerCase();
 
-export default function Uso() {
+export default function Uso({ sesion, alCaducar }: PropsPantalla) {
     const [carga, setCarga] = useState<Carga<Agregados>>({ estado: 'cargando' });
 
-    useEffect(() => { void traer<Agregados>('datos/agregados.json').then(setCarga); }, []);
+    useEffect(() => { void traerDeApi<Agregados>('/consola/agregados', sesion, alCaducar).then(setCarga); }, [sesion, alCaducar]);
 
     if (carga.estado !== 'listo') {
         return (
