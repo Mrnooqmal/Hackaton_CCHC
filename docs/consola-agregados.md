@@ -170,3 +170,32 @@ sin recalcular nada, y lo que deja ver que una corrida no pasó.
 - **No lee los tickets de soporte.** Esos sí traen datos personales en texto
   libre, así que la consola los lee por su propio camino, con su propio control de
   acceso (ver `docs/soporte-tickets.md` §13).
+
+## Volcar la tabla al JSON que lee la consola
+
+```bash
+node Backend/scripts/volcar-agregados.js --stage dev
+```
+
+Solo lee. Toma **la corrida más reciente de cada empresa**: la tabla guarda una
+fila por empresa y por corrida (`tenantId` + `calculadoEl`), así que sin elegir
+el documento mezclaría corridas de días distintos — el cumplimiento de ayer de
+una constructora al lado del de la semana pasada de otra, sin que nada lo
+dijera. Un Scan tampoco garantiza orden, así que la elección no puede depender
+de en qué orden llegan las filas (`tests/volcar-agregados.test.js`).
+
+Pagina el Scan, que devuelve 1 MB por vez. Sin paginar el documento saldría
+incompleto **y plausible**, que es la peor combinación.
+
+**El archivo no va al repositorio.** Se escribe en el directorio temporal y se
+pasa a `infra/publicar-consola.sh` con `--datos`, que lo sube detrás de la
+puerta de la consola (`docs/consola-infra.md` §8) y se niega a subirlo si esa
+puerta no está puesta.
+
+Si la tabla está vacía —el proceso nocturno todavía no corrió— el script lo dice
+y muestra cómo forzar una corrida:
+
+```bash
+aws lambda invoke --function-name BuildAndServe-dev-agregadosDiarios /dev/stdout
+```
+
