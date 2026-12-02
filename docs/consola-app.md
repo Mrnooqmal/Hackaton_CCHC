@@ -100,13 +100,35 @@ Donde el agregado trae `null` —cumplimiento sin exigibles, tasa sin masa labor
 dotación sin declarar— la pantalla escribe «sin datos». Un `0` en una tabla de
 cumplimiento se lee como «no cumple», que es una acusación.
 
-## 4. Sin enrutador
+## 4. Verla en local, detrás de la misma puerta
+
+```bash
+cd Consola && npm run local            # build + servidor en :8099
+```
+
+El servidor **no simula la autenticación**: saca el código de la función de borde
+de `infra/consola.yml` y lo corre tal cual en cada petición. Si la puerta se
+rompiera, se rompe acá también. Sin `CONSOLA_HASHES` genera un usuario de prueba
+y lo imprime.
+
+Para verla con datos, sin copiarlos al repositorio:
+
+```bash
+node Backend/scripts/volcar-agregados.js --stage dev --salida /tmp/datos/agregados.json
+node Consola/servidor-local.mjs --datos /tmp/datos
+```
+
+> Necesita `infra/consola.yml`, que vive en la rama `feat/consola-infra`. Hasta
+> que las dos ramas estén en `pruebas`, el servidor lo dice y explica por qué.
+> Para ver la consola sin la puerta, `npm run dev` de Vite sigue sirviendo.
+
+## 5. Sin enrutador
 
 Tres pantallas y un `useState`. Una librería de rutas sería más código que el que
 ahorra; si crece, se agrega. La consecuencia conocida es que no hay enlace directo
 a una pantalla, y con tres se vive bien.
 
-## 5. La guarda que ata la consola al agregador
+## 6. La guarda que ata la consola al agregador
 
 `tests/forma-datos.test.mjs` construye un agregado con **el mismo código que corre
 en la Lambda** y comprueba que cada campo que las pantallas dibujan existe.
@@ -119,7 +141,7 @@ como `null` y no como `0`, y que el documento no traiga datos personales.
 
 Por eso esta rama se apoya en la de los agregados: consume su formato.
 
-## 6. Lo que falta
+## 7. Lo que falta
 
 | Qué | Por qué todavía no |
 |---|---|
