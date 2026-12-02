@@ -2,6 +2,35 @@ import { useEffect, useState } from 'react';
 import { traerDeApi, fechaHora, type Agregados, type Carga, type PropsPantalla } from '../datos';
 import { Estado404, Frescura, Kpi, Numero, Progreso } from '../ui';
 
+/** Días sin que nadie de la empresa entre. 14 = dos semanas hábiles. */
+const DIAS_CALLADA = 14;
+
+/**
+ * Una empresa que dejó de entrar.
+ *
+ * El último *registro* y el último *acceso* no son lo mismo: una empresa puede
+ * tener registros recientes cargados por nosotros y hace semanas que nadie de
+ * ella abre la aplicación. Nada más en el sistema delata eso.
+ */
+function callada(ultimoAcceso: string | null) {
+    if (!ultimoAcceso) return true;
+    const dias = (Date.now() - new Date(ultimoAcceso).getTime()) / 86400000;
+    return Number.isFinite(dias) && dias > DIAS_CALLADA;
+}
+
+/**
+ * La obra con menor cumplimiento, de las que tienen exigibles.
+ *
+ * El consolidado de una empresa puede verse bien y esconder una obra en 20%:
+ * es la suma de los ítems, así que una obra chica con todo pendiente se diluye
+ * entre las grandes. El número accionable es cuál arrastra al resto.
+ */
+function peorObra(obras: Agregados['empresas'][number]['cumplimiento']['obras']) {
+    const conExigibles = Object.entries(obras).filter(([, o]) => o.exigibles > 0 && o.progreso !== null);
+    if (conExigibles.length < 2) return null;   // con una sola obra, el consolidado ya es esa obra
+    return conExigibles.reduce((a, b) => ((b[1].progreso ?? 100) < (a[1].progreso ?? 100) ? b : a));
+}
+
 export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
     const [carga, setCarga] = useState<Carga<Agregados>>({ estado: 'cargando' });
 
@@ -27,14 +56,23 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
 
     const { global: g, empresas } = carga.datos;
 
+    // El global no trae este conteo: se suma acá. Es el número que contesta
+    // «¿lo están usando?», que es otra pregunta que «¿cuántos hay?».
+    const nuncaEntraron = empresas.reduce((a, e) => a + e.personas.nuncaAccedieron, 0);
+    const calladas = empresas.filter((e) => callada(e.actividad.ultimoAcceso)).length;
+
     return (
         <>
             <h1 className="cs-titulo">Empresas</h1>
-            <p className="cs-sub"><Frescura iso={g.calculadoEl} /> · {g.empresas} constructoras</p>
+            <p className="cs-sub">
+                <Frescura iso={g.calculadoEl} /> · {g.empresas} constructoras
+                {calladas > 0 && <> · <span className="aviso">{calladas} sin entrar hace más de {DIAS_CALLADA} días</span></>}
+            </p>
 
             <div className="cs-kpis">
                 <Kpi valor={g.empresas} etiqueta="empresas" />
                 <Kpi valor={g.personas} etiqueta={`personas · ${g.personasConAcceso} accedieron`} />
+                <Kpi valor={nuncaEntraron} etiqueta="con acceso y nunca entraron" />
                 <Kpi valor={g.obras} etiqueta="obras" />
                 <Kpi valor={g.masaLaboral.valor} etiqueta={`masa laboral${g.masaLaboral.aproximada ? ' (aproximada)' : ''}`} />
                 <Kpi valor={g.cumplimiento.progreso} etiqueta={`cumplimiento · ${g.cumplimiento.cumplidos} de ${g.cumplimiento.exigibles}`} sufijo="%" />
@@ -47,12 +85,14 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                         <tr>
                             <th>Empresa</th>
                             <th className="n">Personas</th>
+                            <th className="n">Nunca entraron</th>
                             <th className="n">Obras</th>
                             <th className="n">Masa laboral</th>
                             <th>Cumplimiento FUF</th>
                             <th className="n">Accidentes</th>
                             <th className="n">Registros</th>
                             <th>Último registro</th>
+                            <th>Último acceso</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -70,6 +110,16 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                         <small>{e.personas.conAcceso} con acceso</small>
                                     </td>
                                     <td className="n">
+                                        {e.personas.nuncaAccedieron > 0
+                                            ? <span className="aviso">{e.personas.nuncaAccedieron}</span>
+                                            : '—'}
+                                        <small>
+                                            {e.personas.conAcceso > 0
+                                                ? `${Math.round((e.personas.nuncaAccedieron / (e.personas.conAcceso + e.personas.nuncaAccedieron)) * 100)}% de los habilitados`
+                                                : 'sin accesos dados'}
+                                        </small>
+                                    </td>
+                                    <td className="n">
                                         {e.obras.total}
                                         {e.obras.sinDotacion > 0 && <small className="aviso">{e.obras.sinDotacion} sin dotación</small>}
                                     </td>
@@ -81,13 +131,30 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                                     : 'sin declarar'}
                                         </small>
                                     </td>
-                                    <td><Progreso progreso={c.progreso} pie={`${c.cumplidos} de ${c.exigibles} ítems`} /></td>
+                                    <td>
+                                        <Progreso progreso={c.progreso} pie={`${c.cumplidos} de ${c.exigibles} ítems`} />
+                                        {(() => {
+                                            const peor = peorObra(e.cumplimiento.obras);
+                                            if (!peor || peor[1].progreso === null) return null;
+                                            const brecha = (c.progreso ?? 0) - peor[1].progreso;
+                                            return (
+                                                <small className={brecha >= 15 ? 'aviso' : undefined}>
+                                                    peor obra {peor[1].progreso}%
+                                                </small>
+                                            );
+                                        })()}
+                                    </td>
                                     <td className="n">
                                         {e.siniestralidad.accidentes}
                                         <small>tasa {e.siniestralidad.tasaAccidentabilidad ?? '—'}</small>
                                     </td>
                                     <td className="n">{e.registros.total.toLocaleString('es-CL')}</td>
                                     <td><small>{fechaHora(e.actividad.ultimoRegistro)}</small></td>
+                                    <td>
+                                        <small className={callada(e.actividad.ultimoAcceso) ? 'aviso' : undefined}>
+                                            {fechaHora(e.actividad.ultimoAcceso)}
+                                        </small>
+                                    </td>
                                 </tr>
                             );
                         })}
@@ -96,6 +163,13 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
             </article>
 
             <footer className="cs-pie">
+                <p>
+                    <strong>«Nunca entraron» son personas con acceso web que no lo usaron una sola vez.</strong>
+                    {' '}No es lo mismo que no tener acceso: a esas se les dio una cuenta y no sirvió de nada.
+                    {' '}Y el <strong>último acceso</strong> no es el último registro: una empresa puede tener
+                    registros recientes cargados por nosotros y hace semanas que nadie de ella abre la
+                    aplicación. Nada más en el sistema delata eso.
+                </p>
                 <p>
                     <strong>El cumplimiento consolidado es la suma de los ítems</strong> de la
                     entidad y de cada obra, no el promedio de los porcentajes: promediar le daría a

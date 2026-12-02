@@ -48,13 +48,14 @@ function enRuta(objeto, ruta) {
 
 const CAMPOS_EMPRESA = [
     'tenantId', 'empresa', 'calculadoEl',
-    'personas.total', 'personas.conAcceso',
+    'personas.total', 'personas.conAcceso', 'personas.nuncaAccedieron',
     'obras.total', 'obras.sinDotacion',
     'masaLaboral.valor', 'masaLaboral.origen', 'masaLaboral.aproximada',
     'cumplimiento.consolidado.progreso', 'cumplimiento.consolidado.cumplidos', 'cumplimiento.consolidado.exigibles',
     'siniestralidad.accidentes', 'siniestralidad.tasaAccidentabilidad',
     'registros.total', 'registros.porTabla', 'registros.porMes',
-    'actividad.ultimoRegistro', 'actividad.firmasPorHora',
+    'actividad.ultimoRegistro', 'actividad.ultimoAcceso', 'actividad.firmasPorHora',
+    'cumplimiento.obras',
 ];
 
 test('el agregado trae todos los campos que la pantalla de Empresas dibuja', () => {
@@ -167,4 +168,57 @@ test('la pantalla de Salud no descarta los bloques que no conoce', () => {
     assert.deepEqual(enOrden(bloques).sort(), Object.keys(bloques).sort());
     assert.equal(enOrden(bloques)[0], 'vigilancia', 'la vigilancia va primero');
     assert.equal(enOrden(bloques).at(-1), 'inventado', 'lo desconocido va al final, no afuera');
+});
+
+/* ─── Los tres datos que la pantalla saca del consolidado ────────────────── */
+
+test('el agregado distingue quien tiene acceso de quien nunca lo uso', () => {
+    // Es la pregunta de la marcha blanca: a esas personas se les dio una cuenta
+    // y no sirvió de nada. Sumar los dos daría «habilitados», que es otra cosa.
+    const a = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't' },
+        personas: [
+            { rol: 'trabajador', estado: 'activo', ultimoAcceso: '2026-11-20T10:00:00Z' },
+            { rol: 'trabajador', estado: 'activo', ultimoAcceso: null },
+            { rol: 'trabajador', estado: 'activo', ultimoAcceso: null },
+        ],
+    });
+    assert.equal(a.personas.conAcceso, 1);
+    assert.equal(a.personas.nuncaAccedieron, 2);
+});
+
+test('el ultimo acceso y el ultimo registro son campos distintos', () => {
+    // La pantalla marca en amarillo una empresa que hace semanas no entra,
+    // aunque tenga registros recientes: si fueran el mismo campo, una carga
+    // hecha por nosotros taparía que la empresa dejó de usar el sistema.
+    const a = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't' },
+        personas: [{ rol: 'trabajador', estado: 'activo', ultimoAcceso: '2026-09-01T10:00:00Z' }],
+        registros: { SIGNATURES_TABLE: [{ createdAt: '2026-11-28T10:00:00Z' }] },
+    });
+    assert.equal(a.actividad.ultimoAcceso, '2026-09-01T10:00:00Z');
+    assert.equal(a.actividad.ultimoRegistro, '2026-11-28T10:00:00Z');
+    assert.notEqual(a.actividad.ultimoAcceso, a.actividad.ultimoRegistro);
+});
+
+test('el cumplimiento viene obra por obra y no solo consolidado', () => {
+    // El consolidado suma ítems, así que una obra chica con todo pendiente se
+    // diluye entre las grandes. La pantalla muestra la peor por eso.
+    const a = agregados.agregadoDeEmpresa({
+        empresa: { tenantId: 't' },
+        obras: [{ obraId: 'grande' }, { obraId: 'chica' }],
+        cumplimiento: {
+            empresa: { cumplidos: 0, exigibles: 0 },
+            obras: {
+                grande: { cumplidos: 95, exigibles: 100, progreso: 95 },
+                chica: { cumplidos: 2, exigibles: 10, progreso: 20 },
+            },
+        },
+    });
+    const obras = Object.entries(a.cumplimiento.obras);
+    assert.equal(obras.length, 2);
+    const peor = obras.reduce((x, y) => (y[1].progreso < x[1].progreso ? y : x));
+    assert.equal(peor[0], 'chica');
+    assert.ok(a.cumplimiento.consolidado.progreso > 80,
+        'el consolidado se ve bien y esconde la obra en 20%: por eso se muestra la peor');
 });
