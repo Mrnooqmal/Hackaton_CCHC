@@ -37,6 +37,7 @@ export const MANUAL_SECTIONS: NavSection[] = [
             { text: 'Cómo ingresar', link: 'empezar/ingresar' },
             { text: 'Elegir obra y moverte', link: 'empezar/elegir-obra' },
             { text: 'Ayuda en cada pantalla', link: 'empezar/ayuda' },
+            { text: 'Pedir ayuda', link: 'empezar/pedir-ayuda' },
             { text: 'Tu cuenta', link: 'empezar/mi-cuenta' },
         ],
     },
