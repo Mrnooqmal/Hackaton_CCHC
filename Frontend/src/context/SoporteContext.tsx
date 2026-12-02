@@ -1,24 +1,13 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import SoporteModal from '../components/soporte/SoporteModal';
 
-/**
- * Abre el formulario de ayuda SIN salir de la pantalla en la que se está.
- *
- * El contexto existe por una razón concreta: el formulario captura la pantalla
- * donde ocurrió el problema (`window.location.pathname`), y si para pedir ayuda
- * hubiera que navegar a una página de soporte, lo primero que se perdería es
- * justo ese dato. Así, el modal se monta una sola vez sobre el layout y
- * cualquier pantalla puede abrirlo quedándose donde está.
- */
+// Abre el formulario de ayuda sin salir de la pantalla actual, para que capture
+// cuál era: docs/soporte-tickets.md §5.
 
 interface SoporteContextValor {
     /** Abre el formulario encima de la pantalla actual. */
     abrirSoporte: () => void;
-    /**
-     * Sube de uno cada vez que se envía un ticket. La lista de reportes la
-     * observa para recargarse: como el formulario vive sobre el layout y no
-     * dentro de la página, no puede avisarle de otra forma.
-     */
+    /** Sube de uno con cada ticket enviado; la lista lo observa para recargarse. */
     ticketsEnviados: number;
 }
 
@@ -44,8 +33,7 @@ export function SoporteProvider({ children }: { children: ReactNode }) {
 
 export function useSoporte(): SoporteContextValor {
     const ctx = useContext(SoporteContext);
-    // Sin proveedor, pedir ayuda no puede romper la pantalla: se avisa en la
-    // consola y el botón queda inerte.
+    // Sin proveedor, pedir ayuda no puede romper la pantalla: el botón queda inerte.
     if (!ctx) return { abrirSoporte: () => console.warn('SoporteProvider no está montado'), ticketsEnviados: 0 };
     return ctx;
 }

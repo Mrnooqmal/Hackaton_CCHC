@@ -12,22 +12,7 @@ import {
     type Alcance, type Bloqueo, type Prioridad, type TicketCreado,
 } from '../../api/soporte.api';
 
-/**
- * Formulario de soporte.
- *
- * ── Quien reporta no elige la prioridad ──────────────────────────────────────
- *
- * Responde dos preguntas y el servidor la deriva. Si se pudiera elegir, todo
- * sería P1 y la tabla de plazos no significaría nada. La pantalla muestra la
- * prioridad que salió **después** de enviar, junto con el plazo comprometido.
- *
- * ── El P1 de verdad no llega por acá ─────────────────────────────────────────
- *
- * Un formulario dentro de la aplicación no sirve para avisar que la aplicación
- * no abre. Por eso, cuando alguien marca "nadie puede trabajar", antes de enviar
- * se le muestran los canales directos: ese es el camino que funciona cuando el
- * sistema no.
- */
+// Formulario de soporte: docs/soporte-tickets.md.
 
 const CANAL_CORREO = 'soporte@buildandserve.cl';
 const CANAL_WHATSAPP = '+56 9 4977 1376';
@@ -45,7 +30,7 @@ const ALCANCES: Array<{ valor: Alcance; titulo: string }> = [
     { valor: 'solo_yo', titulo: 'Solo a mí' },
 ];
 
-/** Las dos respuestas que hacen falta preguntar por el alcance. */
+/** Las dos respuestas tras las que hace falta preguntar por el alcance. */
 const pideAlcance = (b: Bloqueo | null) => b === 'nadie_trabaja' || b === 'funcion_caida';
 
 export interface SoporteModalProps {
@@ -70,7 +55,7 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
     const faltaAlcance = pideAlcance(bloqueo) && !alcance;
     const puedeEnviar = Boolean(mensaje.trim() && bloqueo && !faltaAlcance && !enviando);
 
-    /** Lo que el sistema captura solo. Vale más que cualquier pregunta. */
+    /** Lo que el sistema captura solo. */
     const contexto = useMemo(() => ({
         ruta: window.location.pathname,
         obraId: modoEmpresa ? null : (selectedObra?.obraId ?? null),

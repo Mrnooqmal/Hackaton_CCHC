@@ -1,13 +1,7 @@
 import { apiRequest } from './client';
 
-/**
- * Tickets de soporte de la marcha blanca.
- *
- * El cliente NO manda la prioridad ni la empresa: las dos las pone el servidor.
- * La prioridad se deriva de las dos preguntas (si la eligiera quien reporta,
- * todo sería P1) y la empresa sale de la sesión (si viniera de acá, cualquiera
- * abriría tickets a nombre de otra constructora).
- */
+// Tickets de soporte. El cliente no manda la prioridad ni la empresa: las pone
+// el servidor (docs/soporte-tickets.md §3 y §9).
 
 /** "¿Puedes seguir trabajando?" */
 export type Bloqueo = 'nadie_trabaja' | 'funcion_caida' | 'con_rodeo' | 'sin_falla';
@@ -21,12 +15,12 @@ export interface TicketNuevo {
     mensaje: string;
     bloqueo: Bloqueo;
     alcance?: Alcance | null;
-    /** Contexto que ahorra preguntar. Lo arma la pantalla, no la persona. */
+    /** Contexto que arma la pantalla, no la persona. */
     ruta?: string;
     obraId?: string | null;
     version?: string;
     conSenal?: boolean;
-    /** Nombres para el correo. El servidor igual usa los identificadores de la sesión. */
+    /** Nombres para el correo; el servidor usa los identificadores de la sesión. */
     empresaNombre?: string | null;
     obraNombre?: string | null;
     personaNombre?: string | null;

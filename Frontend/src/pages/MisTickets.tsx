@@ -5,22 +5,8 @@ import { useSoporte } from '../context/SoporteContext';
 import { mensajeDeError } from '../api/client';
 import { soporteApi, PRIORIDAD_LABEL, type Prioridad, type Ticket } from '../api/soporte.api';
 
-/**
- * Los reportes de soporte que la persona puede ver: los suyos, y si administra
- * la empresa, los de su empresa.
- *
- * ── Por qué no hay una columna de estado ─────────────────────────────────────
- *
- * Durante la marcha blanca el soporte se atiende por correo, y nadie va a volver
- * acá a mover un estado. Un ticket que dice "en curso" tres semanas después es
- * peor que no decir nada: quien lo abrió concluye que nadie lo leyó y deja de
- * usar el canal. Así que esta pantalla muestra solo lo que el sistema sabe de
- * verdad y seguirá siendo cierto: cuándo se recibió, con qué prioridad y hasta
- * cuándo nos comprometimos a responder.
- *
- * El estado llega cuando exista la consola de soporte, que es la que lo puede
- * mantener al día.
- */
+// Los reportes de la persona, y de su empresa si la administra. Sin columna de
+// estado, a propósito: docs/soporte-tickets.md §1.
 
 const variante = (p: Prioridad) => (p === 'P1' ? 'danger' : p === 'P2' ? 'warning' : p === 'P3' ? 'info' : 'neutral');
 
@@ -47,8 +33,7 @@ export default function MisTickets() {
         }
     }, []);
 
-    // Se recarga también cuando se envía un ticket desde el formulario, que
-    // vive sobre el layout y no dentro de esta página.
+    // Se recarga también al enviar un ticket, que ocurre fuera de esta página.
     useEffect(() => { void cargar(); }, [cargar, ticketsEnviados]);
 
     return (

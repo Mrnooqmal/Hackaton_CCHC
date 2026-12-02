@@ -188,8 +188,7 @@ function AppContent() {
           son trabajos distintos, como ya lo dice el menú (NAV_EMPRESA declaraba
           un "Inicio" que caía en el inicio de obra). */}
       <Route path="/" element={<ProtectedRoute><Inicio /></ProtectedRoute>} />
-      {/* Soporte: cualquiera con sesión puede pedir ayuda. No lleva permiso
-          porque quien no puede trabajar es justo quien necesita reportarlo. */}
+      {/* Sin permiso: quien no puede trabajar es justo quien necesita reportarlo. */}
       <Route path="/soporte" element={<ProtectedRoute><MisTickets /></ProtectedRoute>} />
       <Route path="/personas" element={<ProtectedRoute requiredPermission={PERMISSIONS.PERSONAS_VER}><PersonasManagement /></ProtectedRoute>} />
       <Route path="/personas/nueva" element={<ProtectedRoute requiredPermission={PERMISSIONS.PERSONAS_CREAR}><PersonaNueva /></ProtectedRoute>} />
@@ -334,9 +333,7 @@ function AppContent() {
     </div>
   );
 
-  // El formulario de ayuda se monta sobre el layout, no dentro de una ruta: así
-  // se abre encima de la pantalla donde está el problema y puede registrar cuál
-  // era. Sin sesión no hay a quién atribuir un ticket, así que no se monta.
+  // El formulario de ayuda va sobre el layout, no en una ruta: docs/soporte-tickets.md
   return user ? <SoporteProvider>{layout}</SoporteProvider> : layout;
 }
 

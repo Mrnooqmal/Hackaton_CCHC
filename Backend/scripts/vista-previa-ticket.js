@@ -1,24 +1,9 @@
 #!/usr/bin/env node
 /**
- * Vista previa de los correos de soporte, sin mandarlos.
- *
- * Arma tickets de ejemplo con el MISMO código que corre en producción —el
- * cálculo de prioridad, los plazos en horas hábiles con feriados, y el armado
- * del correo— y los escribe como archivos HTML. Lo que se ve acá es lo que va a
- * llegar.
- *
- * Existe por dos razones: ajustar cómo se lee un ticket no debería costar un
- * envío real cada vez, y no siempre hay credenciales de AWS a mano.
+ * Vista previa de los correos de soporte. Ver docs/soporte-tickets.md §11.
  *
  *   node scripts/vista-previa-ticket.js [carpeta]
- *
- * Para mandarlos de verdad hace falta AWS: el envío pasa por la lista de
- * suprimidas (D-21), que lee parámetros de SSM, así que el script toma el
- * entorno de la Lambda del ambiente igual que el resto de los scripts de
- * operación. Sin eso falla con "Falta CAMPO_HMAC_KEY_PARAM".
- *
- *   AWS_PROFILE=... SOPORTE_EMAIL=alguien@ejemplo.cl \
- *       node scripts/vista-previa-ticket.js --enviar --stage dev
+ *   AWS_PROFILE=... SOPORTE_EMAIL=... node scripts/vista-previa-ticket.js --enviar --stage dev
  */
 
 const fs = require('fs');
@@ -34,10 +19,7 @@ const stage = args[args.indexOf('--stage') + 1];
 // La carpeta es el primer suelto que no sea el valor de --stage.
 const carpeta = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--stage') || '/tmp';
 
-/**
- * Tres casos que cubren lo que de verdad va a llegar en la marcha blanca: el
- * que detiene una obra, el más común, y la duda que no es una falla.
- */
+/** El que detiene una obra, el más común, y la duda que no es una falla. */
 const EJEMPLOS = [
     {
         mensaje: 'No podemos firmar ninguna charla desde la mañana. Probamos con tres teléfonos '
@@ -106,8 +88,7 @@ function armar(ej) {
 }
 
 async function main() {
-    // El envío real necesita el entorno de la Lambda del ambiente (tablas,
-    // parámetros de SSM y remitente). La vista previa no toca AWS.
+    // El envío real necesita el entorno de la Lambda; la vista previa no toca AWS.
     if (enviar) {
         if (!['dev', 'prod'].includes(stage)) {
             console.error('\n  Para enviar hace falta --stage dev|prod.\n');
@@ -137,8 +118,7 @@ async function main() {
             console.log(`      ${r.enviado ? `enviado a ${para}` : `no enviado: ${r.suprimida}`}`);
         } else {
             const archivo = path.join(carpeta, `ticket-${ticket.prioridad}.html`);
-            // Envoltorio mínimo: el correo va sin <html>, y el navegador lo
-            // necesita para mostrarlo con los acentos correctos.
+            // El correo va sin <html>; el navegador lo necesita para los acentos.
             fs.writeFileSync(archivo,
                 `<!doctype html><meta charset="utf-8"><title>${asunto}</title>`
                 + `<div style="background:#eef1f5;padding:24px">`

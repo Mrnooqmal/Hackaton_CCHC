@@ -426,11 +426,6 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
                                                 <FiSettings />
                                                 <span>Configurar mi perfil</span>
                                             </button>
-                                            {/* Soporte va acá y no en el menú de
-                                                trabajo: pedir ayuda no es un
-                                                módulo, es una acción sobre la
-                                                propia sesión, como configurar el
-                                                perfil o cambiar de obra. */}
                                             <button
                                                 type="button"
                                                 role="menuitem"

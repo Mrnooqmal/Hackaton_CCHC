@@ -5,14 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import borradoresRecorridos from './vite-borradores.ts'
 import manualPendiente from './vite-manual-pendiente.ts'
 
-/**
- * Commit del build, para que un ticket de soporte diga contra qué versión se
- * reportó la falla. Sin esto, "no puedo firmar" obliga a preguntar qué versión
- * tenía la persona, que es justo lo que el ticket viene a evitar.
- *
- * Si `git` no está disponible (un build desde un paquete sin repositorio), queda
- * vacío: no vale la pena romper el build por un dato de diagnóstico.
- */
+/** Commit del build, para que un ticket diga contra qué versión se reportó. */
 function commitDelBuild(): string {
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
