@@ -1154,6 +1154,9 @@ functions:
       - httpApi:
           path: /gobernanza/{proxy+}
           method: options
+      - httpApi:
+          path: /consola/{proxy+}
+          method: options
 
   # Habilita la firma sin conexión: la persona valida su PIN una vez, con red, y
   # recibe vales de un solo uso. Ver lib/services/ValeFirmaService.js.
@@ -1456,13 +1459,18 @@ functions:
     environment:
       CONSOLA_USUARIOS: ${env:CONSOLA_USUARIOS, ''}
       CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+    timeout: 29
     events:
       - httpApi:
           path: /consola/ingresar
           method: POST
+      # Una sola ruta para TODO lo autenticado de la consola: agregados y
+      # tickets, y lo que venga. API Gateway prefiere la ruta exacta sobre el
+      # comodin, asi que `POST /consola/ingresar` sigue sin autorizador. Cada
+      # ruta cuesta 2 recursos del stack y el margen esta en ~12 (docs/salud).
       - httpApi:
-          path: /consola/agregados
-          method: GET
+          path: /consola/{proxy+}
+          method: ANY
           authorizer:
             name: sesionConsola
 
@@ -2524,6 +2532,20 @@ resources:
                 - Effect: Allow
                   Action: [dynamodb:Scan]
                   Resource: !GetAtt AgregadosTable.Arn
+                # Los tickets: leer y cambiarles el estado. NO borrar — de eso
+                # se encarga el proceso de retencion con su propio rol.
+                - Effect: Allow
+                  Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:UpdateItem]
+                  Resource: !GetAtt SoporteTable.Arn
+                # La traza de quien leyo un ticket. Solo escribe: la consola no
+                # lee la auditoria de nadie.
+                - Effect: Allow
+                  Action: [dynamodb:PutItem]
+                  Resource: !GetAtt AuditoriaAccesosTable.Arn
+                # El texto del ticket viaja cifrado con la clave de la cuenta.
+                - Effect: Allow
+                  Action: [kms:Decrypt, kms:GenerateDataKey]
+                  Resource: !GetAtt ClaveDatos.Arn
 
     RolAgregados:
       Type: AWS::IAM::Role

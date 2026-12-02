@@ -187,14 +187,35 @@ test('los agregados no se entregan sin sesión', async () => {
     }
 });
 
-test('la ruta de datos declara su autorizador, y el ingreso no', () => {
-    // Dos llaves: el autorizador de API Gateway y la comprobación del handler.
+test('todo lo que no es el ingreso pasa por el autorizador', () => {
+    // Una sola ruta comodín para lo autenticado: cada ruta cuesta 2 recursos y
+    // el margen del stack está en ~12. API Gateway prefiere la ruta exacta
+    // sobre el comodín, así que el ingreso sigue siendo el único sin
+    // autorizador.
     const bloque = YML.slice(YML.indexOf('  consolaApi:'), YML.indexOf('# Suggestions'));
-    const ingresar = bloque.slice(bloque.indexOf('/consola/ingresar'), bloque.indexOf('/consola/agregados'));
-    const datos = bloque.slice(bloque.indexOf('/consola/agregados'));
+    const ingresar = bloque.slice(bloque.indexOf('/consola/ingresar'), bloque.indexOf('/consola/{proxy+}'));
+    const resto = bloque.slice(bloque.indexOf('/consola/{proxy+}'));
     assert.ok(!/authorizer/.test(ingresar), 'el ingreso no puede exigir una sesión: la emite');
-    assert.match(datos, /authorizer:\s*\n\s*name: sesionConsola/, 'la ruta de datos quedó sin autorizador');
+    assert.match(resto, /method: ANY\s*\n\s*authorizer:\s*\n\s*name: sesionConsola/,
+        'el comodín quedó sin autorizador: dejaría abiertos los tickets');
     assert.match(YML, /consolaAuthorizer:\s*\n\s*handler: handlers\/consola\/autorizador\.autorizar/);
+});
+
+test('el preflight del prefijo lo responde el handler de preflight, sin autorizador', () => {
+    // Con `ANY`, el OPTIONS del navegador cae en la ruta autenticada y responde
+    // 401: el preflight no lleva cabecera Authorization, así que el navegador
+    // bloquea la petición entera y el fetch falla con «Failed to fetch». Es el
+    // incidente que corsPreflight existe para evitar.
+    // Acotado al bloque de corsPreflight y no hasta cualquier función de más
+    // abajo: si no, el `authorizer` de otro módulo haría pasar la prueba.
+    const desde = YML.indexOf('  corsPreflight:');
+    const siguiente = /\n {2}[a-zA-Z][A-Za-z0-9]*:\n/.exec(YML.slice(desde + 10));
+    const pre = YML.slice(desde, desde + 10 + siguiente.index);
+    assert.ok(pre.includes('handlers/cors/handler.preflight'), 'no aislé el bloque del preflight');
+    assert.match(pre, /path: \/consola\/\{proxy\+\}\s*\n\s*method: options/i,
+        'falta el preflight de /consola: el navegador no podría llamar a la API');
+    assert.ok(!/authorizer/.test(pre.slice(pre.indexOf('/consola/{proxy+}'))),
+        'el preflight con autorizador responde 401 y rompe todo');
 });
 
 test('el autorizador niega lo que no sea un token vigente', async () => {
@@ -228,13 +249,24 @@ test('el autorizador no cachea su respuesta', () => {
 
 /* ─── El rol ─────────────────────────────────────────────────────────────── */
 
-test('la API de la consola solo puede leer la tabla de agregados', () => {
+test('la API de la consola alcanza lo justo, y nada mas', () => {
     const rol = YML.slice(YML.indexOf('    RolConsolaApi:'), YML.indexOf('    RolAgregados:'));
-    assert.match(rol, /Action: \[dynamodb:Scan\]/);
+
+    // Lo que SÍ: conteos, tickets (leer y cambiar estado) y la traza.
     assert.match(rol, /Resource: !GetAtt AgregadosTable\.Arn/);
-    for (const prohibido of ['PERSONAS_TABLE', 's3:', 'PutItem', 'DeleteItem', 'kms:']) {
+    assert.match(rol, /Resource: !GetAtt SoporteTable\.Arn/);
+    assert.match(rol, /Resource: !GetAtt AuditoriaAccesosTable\.Arn/);
+
+    // Lo que NO: borrar tickets (de eso se encarga la retención con su rol), las
+    // tablas de la aplicación y S3.
+    assert.ok(!/DeleteItem/.test(rol), 'la consola puede borrar tickets');
+    for (const prohibido of ['PersonasTable', 'DocumentsTable', 'SignaturesTable', 's3:']) {
         assert.ok(!rol.includes(prohibido), `el rol alcanza ${prohibido}`);
     }
+
+    // Sobre la auditoría solo escribe: la consola no lee la traza de nadie.
+    const traza = rol.slice(rol.indexOf('AuditoriaAccesosTable') - 200, rol.indexOf('AuditoriaAccesosTable'));
+    assert.match(traza, /Action: \[dynamodb:PutItem\]/);
 });
 
 /* ─── La corrida que se muestra ──────────────────────────────────────────── */
