@@ -68,9 +68,9 @@ export function Frescura({ iso, cadaHoras = 24 }: { iso: string | undefined; cad
 /**
  * Lo que se muestra mientras no hay datos.
  *
- * «No está» y «falló» se dicen distinto a propósito: mientras la consola no
- * tenga autenticación, los datos reales no se publican, así que la ausencia es
- * el estado normal y no un error que haya que ir a arreglar.
+ * «No está» y «falló» se dicen distinto a propósito: los datos no están en el
+ * repositorio y se suben recién al publicar, así que la ausencia es el estado
+ * normal y no un error que haya que ir a arreglar.
  */
 export function Estado404({ carga, queEs, comoSeGenera }: {
     carga: Carga<unknown>;
@@ -90,9 +90,9 @@ export function Estado404({ carga, queEs, comoSeGenera }: {
         <div className="cs-nota">
             <h3>Todavía no hay {queEs} publicados</h3>
             <p>
-                Esto es lo esperado: <strong>los datos reales no se publican mientras la consola
-                no tenga autenticación.</strong> Una consola sin login con los datos de todas las
-                constructoras adentro es exactamente lo que este diseño evita.
+                Esto es lo esperado: <strong>los datos no viven en el repositorio.</strong> Se
+                vuelcan en el momento de publicar y se suben detrás de la clave de esta consola,
+                que la pide CloudFront antes de entregar cualquier archivo.
             </p>
             <p>{comoSeGenera}</p>
         </div>
