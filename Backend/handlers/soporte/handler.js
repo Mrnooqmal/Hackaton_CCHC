@@ -11,6 +11,7 @@ const { escaparHtml } = require('../../lib/escaparHtml');
 const { registrarFallo } = require('../../lib/degradacion');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const plazos = require('../../lib/soporte/plazos');
+const { ESTADOS } = require('../../lib/soporte/estados');
 
 const TABLA = () => process.env.SOPORTE_TABLE || 'SoporteTickets';
 const INDICE_EMPRESA = 'tenantId-recibidoEl-index';
@@ -146,6 +147,11 @@ module.exports.crear = async (event) => {
         venceRespuesta: compromiso.venceRespuesta,
         venceResolucion: compromiso.venceResolucion,
         fueraDeCalendario: compromiso.fueraDeCalendario,
+        // El estado lo mantiene el panel de la consola; nace en `recibido`.
+        // `cerradoEl` es de donde cuelga el plazo de conservación (12 meses,
+        // lib/gobernanza/inventario.js), así que no puede faltar el campo.
+        estado: ESTADOS.RECIBIDO,
+        cerradoEl: null,
         contexto: contextoDe(body, event, sesion),
     };
 
@@ -214,7 +220,13 @@ module.exports.listar = async (event) => {
         return success({
             total: mios.length,
             // El contexto de diagnóstico (IP, dispositivo) no vuelve a la pantalla.
-            tickets: mios.map(({ contexto, ...t }) => ({ ...t, ruta: contexto?.ruta || null })),
+            // Los tickets viejos no tienen `estado`: se informan como recibidos
+            // en vez de llegar sin campo y dibujarse como un hueco.
+            tickets: mios.map(({ contexto, ...t }) => ({
+                ...t,
+                estado: t.estado || ESTADOS.RECIBIDO,
+                ruta: contexto?.ruta || null,
+            })),
         });
     } catch (err) {
         registrarFallo('soporte.listar', err, {});

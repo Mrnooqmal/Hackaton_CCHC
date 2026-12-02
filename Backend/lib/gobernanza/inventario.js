@@ -272,6 +272,29 @@ const FUENTES = [
         // a solicitud del titular sin esperar ningún plazo.
         clase: CLASE.CONVENIENCIA,
         alVencer: AL_VENCER.SUPRIMIR,
+        // ── Plazo PROPIO, decidido el 2 de diciembre de 2026 ─────────────────
+        //
+        // 12 meses, y no el plazo de la persona (hasta 5 años desde el término
+        // del vínculo, que es el de la evidencia). Un «no puedo firmar la
+        // charla» guardado cinco años después de que la persona se fue no le
+        // sirve a nadie, y es texto libre que puede traer datos de salud: el
+        // plazo tiene que ser proporcional a para qué se recogió.
+        //
+        // Cuenta desde el CIERRE. Si el ticket nunca se cerró, desde que llegó:
+        // a los 12 meses nadie lo está atendiendo, y dejarlo para siempre por no
+        // haberlo cerrado sería conservar por descuido.
+        plazoPropio: (it) => {
+            // `new Date(null)` es 1970 y no una fecha inválida: sin esta guarda,
+            // un ticket sin fechas se daría por vencido y se borraría al
+            // instante. Lo que no se puede fechar, no se puede vencer.
+            const crudo = it.cerradoEl || it.recibidoEl;
+            if (typeof crudo !== 'string' || !crudo) return null;
+            const desde = new Date(crudo);
+            if (Number.isNaN(desde.getTime())) return null;
+            const hasta = new Date(desde);
+            hasta.setMonth(hasta.getMonth() + 12);
+            return hasta;
+        },
         personasDe: (it) => uno(it.personaId),
         archivosDe: () => [],
     },

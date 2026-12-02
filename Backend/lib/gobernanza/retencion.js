@@ -132,10 +132,20 @@ function planDeRetencion({ personas = [], registros = {}, empresa = {}, hoy = ne
                 plan.conservados.push({ tabla: fuente.tabla, clave, conservarHasta: INDEFINIDO, porque: 'retencion_legal' });
                 continue;
             }
-            // Sin personas identificables: no vence por personas (regla 5).
-            if (involucradas.length === 0) { archivos.forEach((k) => conservar(k, INDEFINIDO)); continue; }
+            // ── Plazo propio de la fuente ────────────────────────────────
+            //
+            // Una fuente puede traer su propio vencimiento, que NO se deriva de
+            // las personas (hoy, los tickets de soporte: 12 meses). Va antes que
+            // la regla 5 a propósito: un ticket sin `personaId` igual tiene que
+            // vencer, porque el plazo es de la fuente y no de nadie en
+            // particular. La retención legal, que se comprobó arriba, le gana.
+            const propio = fuente.plazoPropio?.(it, ctx) ?? null;
 
-            const hasta = plazoMayor(involucradas.map((id) => (plazo.has(id) ? plazo.get(id) : INDEFINIDO)));
+            // Sin personas identificables: no vence por personas (regla 5).
+            if (!propio && involucradas.length === 0) { archivos.forEach((k) => conservar(k, INDEFINIDO)); continue; }
+
+            const hasta = propio
+                || plazoMayor(involucradas.map((id) => (plazo.has(id) ? plazo.get(id) : INDEFINIDO)));
             const vencidaAlguna = involucradas.some((id) => plazo.get(id) !== INDEFINIDO && plazo.get(id) <= hoy);
 
             if (hasta !== INDEFINIDO && hasta <= hoy) {
