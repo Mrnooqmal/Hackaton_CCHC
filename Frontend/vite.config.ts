@@ -1,11 +1,32 @@
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import borradoresRecorridos from './vite-borradores.ts'
 import manualPendiente from './vite-manual-pendiente.ts'
 
+/**
+ * Commit del build, para que un ticket de soporte diga contra qué versión se
+ * reportó la falla. Sin esto, "no puedo firmar" obliga a preguntar qué versión
+ * tenía la persona, que es justo lo que el ticket viene a evitar.
+ *
+ * Si `git` no está disponible (un build desde un paquete sin repositorio), queda
+ * vacío: no vale la pena romper el build por un dato de diagnóstico.
+ */
+function commitDelBuild(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().trim()
+  } catch {
+    return ''
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __COMMIT__: JSON.stringify(commitDelBuild()),
+  },
   plugins: [
     react(),
     // Los recorridos en borrador quedan fuera del build de prod (D-33).
