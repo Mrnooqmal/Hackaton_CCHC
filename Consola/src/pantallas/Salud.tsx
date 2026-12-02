@@ -10,7 +10,22 @@ import { Chip, Estado404, Frescura } from '../ui';
  * este sistema no le avisaban a nadie, con las seis en OK. Una pantalla que
  * ordenara por las alarmas habría dicho que todo estaba bien dos meses.
  */
-const ORDEN_BLOQUES = ['vigilancia', 'alarmas', 'api', 'version', 'nocturnos', 'colas', 'metricas', 'lambda'];
+const ORDEN_BLOQUES = ['vigilancia', 'alarmas', 'api', 'version', 'techo', 'nocturnos', 'colas', 'metricas', 'lambda'];
+
+/**
+ * Los bloques en el orden de arriba, y DESPUÉS los que no estén en la lista.
+ *
+ * Importa que no se filtren: el script de salud puede agregar un bloque nuevo, y
+ * una pantalla que solo dibuje los que conoce lo mediría y lo escondería — el
+ * mismo modo de falla que las alarmas sin suscriptor que esta pantalla existe
+ * para delatar. Un bloque desconocido sale con su clave como título, feo pero
+ * visible, y entra en el estado general igual que los demás.
+ */
+function enOrden(bloques: Record<string, Bloque>): string[] {
+    const conocidos = ORDEN_BLOQUES.filter((k) => bloques[k]);
+    const resto = Object.keys(bloques).filter((k) => !ORDEN_BLOQUES.includes(k));
+    return [...conocidos, ...resto];
+}
 
 const TITULO: Record<string, string> = {
     vigilancia: '¿Alguien se enteraría?',
@@ -21,6 +36,7 @@ const TITULO: Record<string, string> = {
     colas: 'Colas',
     metricas: 'Incidencias propias (24 h)',
     lambda: 'Errores de funciones (24 h)',
+    techo: 'Espacio del stack',
 };
 
 type Fila = Record<string, unknown>;
@@ -169,7 +185,7 @@ export default function Salud() {
                 <section className="cs-ambiente" key={a.stage}>
                     <h2>{a.stage} <Chip estado={a.estado} /></h2>
                     <div className="cs-grilla">
-                        {ORDEN_BLOQUES.filter((k) => a.bloques[k]).map((k) => {
+                        {enOrden(a.bloques).map((k) => {
                             const b = a.bloques[k];
                             return (
                                 <article className={`cs-tarjeta ${b.estado}`} key={k}>

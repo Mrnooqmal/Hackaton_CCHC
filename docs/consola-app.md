@@ -79,6 +79,15 @@ que confunde «no medí» con «está bien» da una tranquilidad que no correspo
 `INSUFFICIENT_DATA` en una alarma se informa como «no se pudo medir» y no como
 problema: esas alarmas vigilan cosas que casi nunca pasan.
 
+### Un bloque nuevo no puede quedar invisible
+
+La pantalla de Salud dibuja los bloques en un orden propio (sección 1), pero
+**no descarta los que no conoce**: un bloque que el script agregue sale al final,
+con su clave como título, feo pero visible. La primera versión filtraba por la
+lista de bloques conocidos, y eso reproducía exactamente el modo de falla que
+esta pantalla existe para delatar — medir algo y no mostrarlo. Lo fija una prueba
+en `tests/forma-datos.test.mjs`.
+
 ### Lo que falta se dice, nunca se rellena con cero
 
 Donde el agregado trae `null` —cumplimiento sin exigibles, tasa sin masa laboral,
