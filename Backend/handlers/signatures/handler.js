@@ -337,22 +337,6 @@ module.exports.create = async (event) => {
 };
 
 /**
- * POST /signatures/enroll — RETIRADA el 27 de septiembre de 2026.
- *
- * Registraba una firma de enrolamiento "válida" SIN verificar el PIN: recibía
- * `pin` y no lo usaba. Si nunca creó una firma fue por accidente: escribía
- * `requestId: null`, y como `requestId` es la clave de `requestId-index`,
- * DynamoDB rechazaba la escritura completa. Corregir ese `null` la habría
- * convertido en un camino para crear firmas sin PIN, y una firma solo existe si
- * pasó por PIN o vale.
- *
- * El frontend no la usa. El enrolamiento es `POST /personas/{id}/enrolamiento`,
- * que verifica el PIN con límite de intentos (`PersonaService.completarEnrolamiento`).
- */
-module.exports.createEnrollment = async () =>
-    error('Esta ruta ya no existe. El enrolamiento se completa en POST /personas/{id}/enrolamiento.', 410);
-
-/**
  * GET /signatures/{id} - Obtener firma por ID
  */
 module.exports.get = async (event) => {

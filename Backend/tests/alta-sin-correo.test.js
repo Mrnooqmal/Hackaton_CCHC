@@ -218,16 +218,8 @@ test('la respuesta de recuperación es idéntica con correo, sin correo y con un
 
 // ─── La otra clave de índice que se escribía nula ────────────────────────────
 
-test('/signatures/enroll está retirada: no registra una firma sin verificar el PIN', async () => {
-    // Escribía `requestId: null` (clave de requestId-index) y por eso fallaba
-    // siempre; pero además no verificaba el PIN. Arreglar el null la habría
-    // vuelto un camino para crear firmas sin PIN.
-    const firmas = require('../handlers/signatures/handler');
-    const { persona } = await new PersonaService().crear(tenantId, { rut: RUT_SIN_CORREO, nombre: 'Juan', rol: 'trabajador' });
-    const res = await firmas.createEnrollment({
-        requestContext: { http: { method: 'POST' }, authorizer: { lambda: { sessionId: 's-1', personaId: persona.personaId, tenantId, rol: 'trabajador', permisos: '' } } },
-        body: JSON.stringify({ personaId: persona.personaId, pin: '0000' }),
-    });
-    assert.equal(res.statusCode, 410);
-    assert.equal(doble.items('SIGNATURES_TABLE').length, 0);
+test('/signatures/enroll is gone: no route and no handler that could record a signature without the PIN', () => {
+    const yml = require('fs').readFileSync(require('path').join(__dirname, '..', 'serverless.yml'), 'utf8');
+    assert.ok(!yml.includes('/signatures/enroll'));
+    assert.equal(require('../handlers/signatures/handler').createEnrollment, undefined);
 });
