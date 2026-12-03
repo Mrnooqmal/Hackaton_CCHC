@@ -1,8 +1,15 @@
 import type { ReactNode } from 'react';
 import { ETIQUETA_ESTADO, frescura, type Carga, type Estado } from './datos';
 
-export function Chip({ estado }: { estado: Estado }) {
-    return <span className={`cs-chip ${estado}`}>{ETIQUETA_ESTADO[estado]}</span>;
+/**
+ * El distintivo de un estado.
+ *
+ * `texto` existe porque el color y la palabra son cosas distintas: los estados
+ * de un ticket (recibido / en curso / resuelto) usan los mismos colores que la
+ * salud del sistema, pero no se llaman igual.
+ */
+export function Chip({ estado, texto }: { estado: Estado; texto?: string }) {
+    return <span className={`cs-chip ${estado}`}>{texto ?? ETIQUETA_ESTADO[estado]}</span>;
 }
 
 /** Un número que puede no existir. Nunca se dibuja un 0 por un dato ausente. */

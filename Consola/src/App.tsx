@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Salud from './pantallas/Salud';
 import Empresas from './pantallas/Empresas';
 import Uso from './pantallas/Uso';
+import Tickets from './pantallas/Tickets';
 import Ingresar from './pantallas/Ingresar';
 import { guardada, salir, type Sesion } from './sesion';
 
@@ -18,6 +19,7 @@ const PANTALLAS = [
     { id: 'salud', texto: 'Salud', Componente: Salud },
     { id: 'empresas', texto: 'Empresas', Componente: Empresas },
     { id: 'uso', texto: 'Uso', Componente: Uso },
+    { id: 'soporte', texto: 'Soporte', Componente: Tickets },
 ] as const;
 
 export default function App() {

@@ -317,3 +317,51 @@ small.aviso { color: #e8c968; }
     cursor: pointer;
 }
 .cs-sesion button:hover { color: var(--text-primary); border-color: var(--accent); }
+
+/* ─── Tickets de soporte ──────────────────────────────────────────────────── */
+
+.cs-filtros { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.cs-filtros button {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 12px; font: inherit; font-size: 0.86rem;
+    color: var(--text-secondary); background: var(--surface-card);
+    border: 1px solid var(--borde); border-radius: 999px; cursor: pointer;
+}
+.cs-filtros button.activo { color: var(--text-primary); border-color: var(--accent); background: var(--accent-tint); }
+.cs-filtros button small { color: var(--text-muted); font-size: 0.78rem; }
+
+.cs-enlace {
+    font: inherit; font-size: 0.86rem; color: var(--accent-text);
+    background: none; border: 0; padding: 2px 4px; cursor: pointer;
+}
+.cs-enlace:hover { text-decoration: underline; }
+.cs-enlace:disabled { color: var(--text-muted); cursor: default; text-decoration: none; }
+
+.cs-detalle { margin-top: 12px; }
+.cs-detalle header { display: flex; justify-content: space-between; align-items: center; }
+
+/* El aviso de la traza va ARRIBA del mensaje, no al pie: abrir un ticket tiene
+   que ser una decisión, y para eso hay que leerlo antes y no después. */
+.cs-traza {
+    margin: 4px 0 12px; padding: 8px 11px;
+    font-size: 0.82rem; color: var(--text-secondary);
+    background: var(--aviso-tenue); border-left: 3px solid var(--aviso); border-radius: 0 6px 6px 0;
+}
+
+.cs-mensaje {
+    margin: 0 0 14px; padding: 12px 14px;
+    white-space: pre-wrap; line-height: 1.6;
+    background: var(--surface-bg); border: 1px solid var(--borde); border-radius: 8px;
+}
+
+.cs-pares { width: 100%; font-size: 0.88rem; }
+.cs-pares th { width: 180px; text-align: left; font-weight: 500; color: var(--text-secondary); padding: 4px 0; vertical-align: top; }
+.cs-pares td { padding: 4px 0; }
+.cs-pares td small { color: var(--text-muted); }
+
+.cs-acciones { display: flex; gap: 8px; margin-top: 16px; }
+.cs-boton {
+    padding: 8px 14px; font: inherit; font-weight: 500;
+    color: #fff; background: var(--accent); border: 0; border-radius: 7px; cursor: pointer;
+}
+.cs-boton:disabled { opacity: 0.5; cursor: default; }

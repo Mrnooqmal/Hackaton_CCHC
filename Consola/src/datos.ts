@@ -88,6 +88,41 @@ export interface Agregados {
     empresas: AgregadoEmpresa[];
 }
 
+/* ─── Tickets de soporte ─────────────────────────────────────────────────── */
+
+export type EstadoTicket = 'recibido' | 'en_curso' | 'resuelto';
+
+export const ETIQUETA_TICKET: Record<EstadoTicket, string> = {
+    recibido: 'Recibido',
+    en_curso: 'En curso',
+    resuelto: 'Resuelto',
+};
+
+/** Lo que trae la lista: un resumen, nunca el texto completo ni el contexto. */
+export interface TicketResumen {
+    ticketId: string;
+    tenantId: string;
+    prioridad: 'P1' | 'P2' | 'P3' | 'P4';
+    estado: EstadoTicket;
+    recibidoEl: string;
+    cerradoEl: string | null;
+    venceRespuesta: string;
+    bloqueo: string;
+    alcance: string | null;
+    resumen: string;
+    recortado: boolean;
+}
+
+/** El detalle. Pedirlo deja traza de quién lo leyó: ver docs/soporte-tickets.md. */
+export interface TicketDetalle extends Omit<TicketResumen, 'resumen' | 'recortado'> {
+    mensaje: string;
+    personaId: string | null;
+    venceResolucion: string;
+    estadoPor?: string;
+    estadoEl?: string;
+    contexto?: { ip?: string; dispositivo?: string; ruta?: string | null; rol?: string | null; conSenal?: boolean | null };
+}
+
 /* ─── La carga ───────────────────────────────────────────────────────────── */
 
 export type Carga<T> =

@@ -27,6 +27,9 @@ const RAIZ = path.join(aqui, '..');
 const DIST = path.join(aqui, 'dist');
 
 const requerir = createRequire(import.meta.url);
+// Enraizado en Backend/: sus modulos y, sobre todo, SUS dependencias. El
+// require de este archivo busca en Consola/node_modules, que no tiene el SDK.
+const requerirBack = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Backend', 'package.json'));
 const arg = (n, pd) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : pd; };
 const PUERTO = Number(arg('--puerto', 8099));
 const DATOS = arg('--datos', null);
@@ -74,22 +77,40 @@ const puerta = new Function('require', 'Buffer', `${js}\nreturn handler;`)(
 // scrypt: no hay un login de mentira para desarrollo. Lo unico local son los
 // agregados, porque su tabla todavia no existe en ningun ambiente.
 
-const RAIZ_BACK = path.join(RAIZ, 'Backend');
 let apiBackend = null;
 let sesionBackend = null;
 try {
-    apiBackend = requerir(path.join(RAIZ_BACK, 'handlers', 'consola', 'api.js'));
-    sesionBackend = requerir(path.join(RAIZ_BACK, 'lib', 'consola', 'sesion.js'));
+    apiBackend = requerirBack('./handlers/consola/api.js');
+    sesionBackend = requerirBack('./lib/consola/sesion.js');
 } catch (e) {
     console.error(`No pude cargar el backend de la consola: ${e.message}`);
     console.error('Vive en la rama feat/consola-agregados; este servidor necesita esa rama y la de la app.');
     process.exit(1);
 }
 
+// Los tickets: el handler de verdad, contra una tabla EN MEMORIA.
+//
+// Se usa el mismo doble de DynamoDB que las pruebas (Backend/tests/
+// doble-dynamo-tablas.js), asi que lo que corre es el handler de produccion
+// —proyecciones, condiciones de escritura y traza incluidas— y lo unico
+// simulado es el almacenamiento. Con `--tickets <archivo.json>` se siembra.
+const SEMILLA = arg('--tickets', null);
+if (SEMILLA) {
+    const { prepararEntorno, crearDobleTablas } = requerirBack('./tests/doble-dynamo-tablas.js');
+    const esquemas = prepararEntorno();
+    const { docClient } = requerirBack('./lib/clients/dynamodb.js');
+    crearDobleTablas(docClient, esquemas, { proyecciones: true });
+
+    const { PutCommand } = requerirBack('@aws-sdk/lib-dynamodb');
+    const semilla = JSON.parse(fs.readFileSync(SEMILLA, 'utf8'));
+    for (const t of semilla) await docClient.send(new PutCommand({ TableName: process.env.SOPORTE_TABLE, Item: t }));
+    console.log(`  Tickets en memoria: ${semilla.length} (del handler real, almacenamiento simulado)`);
+}
+
 // Usuarios de prueba para el servidor local. Si CONSOLA_USUARIOS ya viene
 // puesto, se respeta: sirve para probar con los hashes reales.
 if (!process.env.CONSOLA_USUARIOS) {
-    const credenciales = requerir(path.join(RAIZ_BACK, 'lib', 'credenciales.js'));
+    const credenciales = requerirBack('./lib/credenciales.js');
     const claveDemo = crypto.randomBytes(9).toString('base64url');
     process.env.CONSOLA_USUARIOS = `prueba:${await credenciales.hashear(claveDemo, 'consola:prueba')}`;
     demo = { usuario: 'prueba', clave: claveDemo };
