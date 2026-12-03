@@ -291,3 +291,39 @@
     width: 100%;
   }
 }
+
+/* ─── Dos columnas en escritorio ──────────────────────────────────────────── */
+/*
+ * El formulario es poca información y entraba en 520 px de ancho haciendo
+ * scroll vertical, con 900 px de pantalla sin usar al lado. Medido en
+ * 1440×900: 67 px ocultos apenas se abría la tercera pregunta.
+ *
+ * Desde 760 px se parte en dos columnas y entra entero. Debajo de eso —que es
+ * donde está el teléfono en obra— sigue siendo una sola columna: dos columnas
+ * de 190 px serían peores que el scroll.
+ */
+@media (min-width: 760px) {
+  .sop-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 22px;
+    align-items: start;
+  }
+
+  /* El `gap` del flex se perdió al pasar a grilla: cada columna lo recupera
+     adentro, o las dos preguntas de la derecha quedan pegadas. */
+  .sop-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  /* La nota y los botones cruzan las dos columnas. */
+  .sop-form > .sop-nota,
+  .sop-form > .sop-acciones { grid-column: 1 / -1; }
+
+  /* La caja de texto crece, pero NO hasta el alto de la columna: estirada a
+     390 px es una caja casi vacía que pide un ensayo, y lo que sirve son dos
+     frases. Un hueco debajo se lee más tranquilo que un recuadro enorme. */
+  .sop-col:first-child .sop-textarea { min-height: 200px; max-height: 260px; }
+}

@@ -21,7 +21,7 @@ const BLOQUEOS: Array<{ valor: Bloqueo; titulo: string; detalle: string }> = [
     { valor: 'nadie_trabaja', titulo: 'No, y creo que nadie más tampoco', detalle: 'La aplicación no abre, nadie puede entrar o nadie puede firmar.' },
     { valor: 'funcion_caida', titulo: 'No, esta función no me deja seguir', detalle: 'El resto del sistema funciona, pero esta tarea no se puede hacer.' },
     { valor: 'con_rodeo', titulo: 'Sí, dando una vuelta más larga', detalle: 'Hay otra forma de hacerlo, aunque cueste más.' },
-    { valor: 'sin_falla', titulo: 'No hay falla: es una duda o una idea', detalle: 'Quiero preguntar algo o proponer una mejora.' },
+    { valor: 'sin_falla', titulo: 'Sí, puedo: no es una falla', detalle: 'Es una duda o una idea, no algo que esté roto.' },
 ];
 
 const ALCANCES: Array<{ valor: Alcance; titulo: string }> = [
@@ -137,19 +137,27 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
             title="Pedir ayuda"
             subtitle="Cuéntanos qué pasó y respondemos según la urgencia."
             icon={<FiLifeBuoy />}
+            size="lg"
         >
+            {/* Dos columnas en escritorio, una en móvil: el formulario entra
+                entero sin scroll en pantalla grande, que es donde sobraba
+                ancho y faltaba alto. El CSS lo decide, no el componente. */}
             <div className="sop-form">
+                <div className="sop-col">
                 <label className="sop-label" htmlFor="sop-mensaje">¿Qué pasó?</label>
                 <textarea
                     id="sop-mensaje"
                     className="sop-textarea"
-                    rows={4}
+                    rows={3}
                     maxLength={2000}
                     value={mensaje}
                     onChange={(e) => setMensaje(e.target.value)}
                     placeholder="Por ejemplo: al firmar la charla de hoy la pantalla queda cargando y no pasa nada."
                 />
 
+                </div>
+
+                <div className="sop-col">
                 <fieldset className="sop-grupo">
                     <legend className="sop-label">¿Puedes seguir trabajando?</legend>
                     {BLOQUEOS.map((o) => (
@@ -204,6 +212,8 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
                         </div>
                     </div>
                 )}
+
+                </div>
 
                 <p className="sop-nota">
                     Enviamos también la obra, la pantalla donde estás y si tenías señal, para no tener
