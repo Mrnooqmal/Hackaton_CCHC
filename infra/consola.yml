@@ -59,8 +59,18 @@ Parameters:
 
   Publicadores:
     Type: CommaDelimitedList
-    Default: 'arn:aws:iam::772706200162:user/Adrean,arn:aws:iam::772706200162:user/Benjamin'
-    Description: Quienes pueden asumir el rol que publica la consola.
+    Default: 'arn:aws:iam::772706200162:user/Adrean,arn:aws:iam::772706200162:user/Benjamin,arn:aws:iam::772706200162:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_AWSAdministratorAccess_106eeda2e588deae'
+    Description: >-
+      Quienes pueden asumir el rol que publica la consola.
+
+      Incluye el rol de administrador de IAM Identity Center porque ASI es como
+      entra el equipo hoy: con solo los dos usuarios IAM, quien entraba por SSO
+      no podia publicar y el bucket se lo negaba sin explicar por que.
+
+      No baja el liston: ese rol ya es administrador de la cuenta y podria
+      cambiar esta misma politica. Lo que el Deny del bucket protege es contra
+      credenciales sueltas y contra que el publicador de la aplicacion toque la
+      consola, no contra un administrador.
 
   ExigirMfaPublicador:
     Type: String

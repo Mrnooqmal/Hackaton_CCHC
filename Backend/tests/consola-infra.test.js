@@ -232,3 +232,65 @@ test('el despliegue valida los hashes y avisa si la consola queda sin puerta', (
     const p = yml.slice(yml.indexOf('HashesUsuarios:'), yml.indexOf('Publicadores:'));
     assert.match(p, /NoEcho: true/);
 });
+
+/* ─── Publicar: el rol no es opcional ────────────────────────────────────── */
+
+test('el script asume el rol SIEMPRE, no solo cuando hay MFA', () => {
+    // La politica del bucket niega la escritura a todo lo que no sea ese rol, y
+    // un Deny explicito le gana hasta a un administrador. La version anterior
+    // solo lo asumia si encontraba un dispositivo MFA y si no avisaba
+    // "publicando con tus credenciales" y seguia: construia, subia y recien ahi
+    // fallaba con AccessDenied, despues de un aviso tranquilizador.
+    // Solo las lineas ejecutables: el encabezado SI menciona la frase, para
+    // explicar por que ese respaldo no podia funcionar.
+    const codigo = publicar.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.ok(!/publicando con tus credenciales/.test(codigo),
+        'volvió el respaldo que publica sin el rol y falla contra el Deny del bucket');
+    assert.match(publicar, /aws sts assume-role/);
+    // Sin rol disponible, se detiene antes de construir nada.
+    assert.match(publicar, /no expone el rol de publicación/);
+});
+
+test('si no puede asumir el rol, falla temprano y dice quién es', () => {
+    // El error util no es "AccessDenied" cuatro archivos despues: es "no pudiste
+    // asumir el rol, y es el unico que puede escribir", antes de subir nada.
+    // Acotado a la rama del fallo: el script tiene otros `exit 1` y mirar
+    // "¿hay alguno?" pasaba aunque se quitara justo este.
+    const i = publicar.indexOf('único que puede escribir en el bucket');
+    assert.ok(i > 0, 'no avisa que el rol es el único que puede escribir');
+    const rama = publicar.slice(i, publicar.indexOf('export AWS_ACCESS_KEY_ID', i));
+    assert.match(rama, /Quién eres ahora/, 'no dice con qué identidad se intentó');
+    assert.match(rama, /exit 1/, 'avisa que no pudo asumir el rol y sigue igual');
+    // Y ese bloque va ANTES de la subida, no despues.
+    assert.ok(publicar.indexOf('ROL="$(salida RolPublicador)"') < publicar.indexOf('aws s3 sync'),
+        'el rol se resuelve después de subir');
+});
+
+test('reconoce cuando ya se asumió el rol por fuera', () => {
+    // Alguien puede asumirlo a mano antes de llamar al script; pedirlo de nuevo
+    // fallaria, porque un rol no siempre puede asumirse a si mismo.
+    // Asignada Y consultada: renombrar solo una de las dos deja una variable
+    // vacía que el `if` lee como falso, y el script volvería a pedir el rol.
+    assert.match(publicar, /^YA_SOY_EL_ROL=false$/m, 'no se inicializa la bandera');
+    assert.match(publicar, /if \[ "\$YA_SOY_EL_ROL" = true \]/, 'nadie consulta la bandera');
+    assert.match(publicar, /\bYA_SOY_EL_ROL=true\b/, 'nunca se pone en true');
+    assert.match(publicar, /ya estás con el rol de publicación/);
+});
+
+test('el rol confia en como entra el equipo de verdad: SSO', () => {
+    // Con solo los dos usuarios IAM, quien entraba por Identity Center no podia
+    // publicar y el bucket se lo negaba sin explicar por que.
+    const bloque = yml.slice(yml.indexOf('  Publicadores:'), yml.indexOf('  ExigirMfaPublicador:'));
+    assert.match(bloque, /AWSReservedSSO_AWSAdministratorAccess/, 'el rol de SSO no puede publicar');
+    assert.match(bloque, /user\/Adrean/);
+    assert.match(bloque, /user\/Benjamin/);
+});
+
+test('el bucket sigue negando la escritura a cualquier otro', () => {
+    // Lo que se amplio es QUIEN puede asumir el rol, no quien puede escribir.
+    const pol = recurso('PoliticaBucket');
+    assert.match(pol, /Effect: Deny/);
+    assert.match(pol, /aws:PrincipalArn/);
+    assert.match(pol, /RolPublicador/);
+});
+
