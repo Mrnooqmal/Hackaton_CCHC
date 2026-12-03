@@ -966,15 +966,6 @@ functions:
           authorizer:
             name: sesionUsuario
 
-  createEnrollmentSignature:
-    handler: handlers/signatures/handler.createEnrollment
-    events:
-      - httpApi:
-          path: /signatures/enroll
-          method: POST
-          authorizer:
-            name: sesionUsuario
-
   getSignature:
     handler: handlers/signatures/handler.get
     events:
