@@ -527,3 +527,76 @@
     margin-bottom: var(--space-4);
   }
 }
+
+/* ─── Buscador de requisitos del DS 44 ────────────────────────────────────── */
+/*
+ * Siempre visible, también en el teléfono. Una lupa que hay que tocar le
+ * agrega un paso justo a lo que viene a quitar pasos, y un buscador escondido
+ * es un buscador que nadie encuentra. Mientras se busca, los grupos por tema
+ * dan paso a una lista plana; las tarjetas de fase siguen, porque además de
+ * navegación son el resumen de avance.
+ */
+
+.ob-buscador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--surface-hover);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+
+.ob-buscador:focus-within {
+  border-color: var(--accent);
+  background: var(--surface-card);
+}
+
+.ob-buscador input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+.ob-buscador input:focus { outline: none; }
+/* La X nativa de `type="search"` cambia de forma en cada navegador y queda al
+   lado de la nuestra. */
+.ob-buscador input::-webkit-search-cancel-button { display: none; }
+
+.ob-buscador button {
+  display: flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ob-buscador button:hover { color: var(--text-primary); background: var(--surface-bg); }
+
+/* Cada resultado dice de qué fase y de qué tema salió: el buscador además
+   enseña dónde estaba la cosa, que es lo que uno quiere aprender. */
+.ob-resultado__donde {
+  margin: 0 0 2px;
+  padding-left: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+}
+.ob-resultado + .ob-resultado { margin-top: 10px; }
+
+@media (max-width: 640px) {
+  /* En el teléfono el campo va en su propia línea y a todo el ancho: compartir
+     fila con los filtros lo dejaría en 120 px, donde no se lee lo que se
+     escribe. */
+  .ob-buscador { flex-basis: 100%; }
+}
