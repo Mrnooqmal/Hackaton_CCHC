@@ -545,3 +545,7 @@ module.exports.estructuraHandler = async (event) => {
         return responderError(err);
     }
 };
+
+// Lo reusa el proceso de agregados de la consola: son cuatro consultas que no
+// conviene duplicar, y el motor de cumplimiento tiene que ser uno solo.
+module.exports.contextoDelTenant = contextoDelTenant;

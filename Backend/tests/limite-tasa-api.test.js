@@ -21,6 +21,7 @@ const PUBLICAS = [
     'POST /auth/login', 'POST /auth/select-tenant', 'POST /auth/forgot-password', 'POST /auth/reset-password',
     'POST /auth/validate-token', 'GET /signatures/verify/{token}', 'GET /onboarding/licencia/{token}',
     'POST /onboarding/completar', 'POST /onboarding/disponibilidad', 'POST /csp/reporte',
+    'POST /consola/ingresar',
 ];
 
 /** El nombre lógico que Serverless le da a la ruta (`HttpApiRoutePostAuthSelectDashtenant`). */
@@ -60,6 +61,10 @@ test('cada ruta pública tiene su límite propio, más estricto que el de la API
         assert.ok(l.rafaga >= l.tasa, `${r}: ráfaga menor que la tasa`);
     }
     assert.ok(limiteDe('POST /auth/forgot-password').tasa <= 2, 'la que manda correos, la más estricta');
+    // El ingreso a la consola son dos personas, no una obra entera entrando a
+    // las 8 de la mañana: no hay razón para que admita el ritmo del otro login.
+    assert.ok(limiteDe('POST /consola/ingresar').tasa <= 2,
+        'el ingreso a la consola tiene que ser mucho más estricto que el de la aplicación');
 });
 
 test('el stage depende de cada ruta con límite propio', () => {

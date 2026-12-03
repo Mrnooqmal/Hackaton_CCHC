@@ -107,6 +107,7 @@ provider:
     INBOX_TABLE: ${self:service}-inbox-${self:provider.stage}
     SUGGESTIONS_TABLE: ${self:service}-sugerencias-${self:provider.stage}
     SOPORTE_TABLE: ${self:service}-soporte-${self:provider.stage}
+    AGREGADOS_TABLE: ${self:service}-agregados-${self:provider.stage}
     # Casilla que recibe los tickets: la misma que recibe las alarmas de
     # operacion. Fija, sin variable de entorno, por lo mismo que
     # custom.destinatarioAlertas: una variable mal puesta en el equipo de quien
@@ -189,6 +190,14 @@ provider:
       # crear el nuevo SIN dejar en ningún momento las rutas sin autorizador, que
       # era la alternativa. No lo vuelvas a llamar `sesion` sin comprobar antes que
       # no exista un autorizador huérfano con ese nombre en la API.
+      sesionConsola:
+        type: request
+        functionName: consolaAuthorizer
+        identitySource:
+          - $request.header.Authorization
+        resultTtlInSeconds: 0
+        enableSimpleResponses: true
+
       sesionUsuario:
         type: request
         functionName: sesionAuthorizer
@@ -426,6 +435,13 @@ functions:
   # handlers. No lleva eventos: lo invoca API Gateway, no una ruta.
   sesionAuthorizer:
     handler: handlers/auth/authorizer.autorizar
+
+  # El de la consola. Separado del de la aplicacion porque la consola no tiene
+  # tenantId: ver handlers/consola/autorizador.js.
+  consolaAuthorizer:
+    handler: handlers/consola/autorizador.autorizar
+    environment:
+      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
 
   # ========================================
   # TENANTS (Empresas / Multi-Tenant)
@@ -798,6 +814,19 @@ functions:
     events:
       - schedule: cron(30 7 * * ? *)
 
+  # Agregados de la consola de administración: una pasada por empresa que deja
+  # solo conteos (docs/consola-agregados.md). Rol propio y mínimo: lee las tablas
+  # de la aplicación y escribe únicamente en la suya. Va 1h20 ANTES del plan de
+  # retención: si se alarga, lo que se retrasa es una cifra de la consola, no una
+  # obligación legal.
+  agregadosDiarios:
+    handler: handlers/consola/agregados.agregadosDiarios
+    role: RolAgregados
+    timeout: 600
+    memorySize: 1024
+    events:
+      - schedule: cron(10 6 * * ? *)
+
   # Documents (Documentos)
   listDocuments:
     handler: handlers/documents/handler.list
@@ -1125,6 +1154,9 @@ functions:
       - httpApi:
           path: /gobernanza/{proxy+}
           method: options
+      - httpApi:
+          path: /consola/{proxy+}
+          method: options
 
   # Habilita la firma sin conexión: la persona valida su PIN una vez, con red, y
   # recibe vales de un solo uso. Ver lib/services/ValeFirmaService.js.
@@ -1415,6 +1447,33 @@ functions:
           authorizer:
             name: sesionUsuario
 
+  # ─── API de la consola de administracion ──────────────────────────────────
+  #
+  # Dos rutas en una funcion, y NINGUNA con el autorizador de la aplicacion: la
+  # consola tiene sus propias sesiones (lib/consola/sesion.js) porque quien
+  # entra a ella no es una persona de ninguna constructora. El enrutador
+  # comprueba la sesion propia en la ruta que no es publica.
+  consolaApi:
+    handler: handlers/consola/api.enrutar
+    role: RolConsolaApi
+    environment:
+      CONSOLA_USUARIOS: ${env:CONSOLA_USUARIOS, ''}
+      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+    timeout: 29
+    events:
+      - httpApi:
+          path: /consola/ingresar
+          method: POST
+      # Una sola ruta para TODO lo autenticado de la consola: agregados y
+      # tickets, y lo que venga. API Gateway prefiere la ruta exacta sobre el
+      # comodin, asi que `POST /consola/ingresar` sigue sin autorizador. Cada
+      # ruta cuesta 2 recursos del stack y el margen esta en ~12 (docs/salud).
+      - httpApi:
+          path: /consola/{proxy+}
+          method: ANY
+          authorizer:
+            name: sesionConsola
+
   # Suggestions (Sugerencias)
   createSuggestion:
     handler: handlers/suggestions/handler.create
@@ -1451,6 +1510,7 @@ resources:
       # falla con "Unable to find Route by key POST /onboarding/completar": un
       # límite de tasa no se puede declarar sobre una ruta que todavía no existe.
       DependsOn:
+        - HttpApiRoutePostConsolaIngresar
         - HttpApiRouteGetOnboardingLicenciaTokenVar
         - HttpApiRoutePostOnboardingCompletar
         - HttpApiRoutePostOnboardingDisponibilidad
@@ -1497,6 +1557,13 @@ resources:
           'POST /auth/select-tenant':
             ThrottlingBurstLimit: 40
             ThrottlingRateLimit: 20
+          # El ingreso a la consola: dos personas, no una obra entera. Mucho mas
+          # estricto que el de la aplicacion porque no hay ninguna razon
+          # legitima para pedirlo seguido, y porque son dos usuarios: una lista
+          # tan corta es justo lo que invita a probar claves.
+          'POST /consola/ingresar':
+            ThrottlingBurstLimit: 4
+            ThrottlingRateLimit: 2
           # Cada una manda un correo: que no sirva para hacer spam ni para gastar
           # la cuota de SES.
           'POST /auth/forgot-password':
@@ -2246,6 +2313,31 @@ resources:
             Projection:
               ProjectionType: ALL
 
+    # Agregados de la consola. Una fila por empresa y por corrida, más la fila
+    # `#GLOBAL` con los totales entre empresas. No se sobrescribe la última: la
+    # serie es lo que permite ver un cumplimiento en el tiempo, y que una corrida
+    # no pasó.
+    AgregadosTable:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: ${self:custom.deletionPolicy}
+      UpdateReplacePolicy: ${self:custom.deletionPolicy}
+      Properties:
+        TableName: ${self:provider.environment.AGREGADOS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        SSESpecification: ${self:custom.cifradoTablas}
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
+        AttributeDefinitions:
+          - AttributeName: tenantId
+            AttributeType: S
+          - AttributeName: calculadoEl
+            AttributeType: S
+        KeySchema:
+          - AttributeName: tenantId
+            KeyType: HASH
+          - AttributeName: calculadoEl
+            KeyType: RANGE
+
     # Suggestions Table
     SuggestionsTable:
       Type: AWS::DynamoDB::Table
@@ -2415,6 +2507,73 @@ resources:
                 - Effect: Allow
                   Action: [s3:GetObjectRetention, s3:PutObjectRetention]
                   Resource: !Sub 'arn:aws:s3:::${self:custom.evidenciaBucketName}/*'
+
+    # Agregados de la consola: lee para contar, escribe solo conteos. Sin borrado
+    # en ninguna tabla, sin S3 y sin la clave de cifrado de campos: no descifra
+    # nada porque no necesita nada descifrado.
+    RolConsolaApi:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal: { Service: lambda.amazonaws.com }
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: consola-api
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion ni
+                # S3: si esta funcion se compromete, lo que entrega son numeros.
+                - Effect: Allow
+                  Action: [dynamodb:Scan]
+                  Resource: !GetAtt AgregadosTable.Arn
+                # Los tickets: leer y cambiarles el estado. NO borrar — de eso
+                # se encarga el proceso de retencion con su propio rol.
+                - Effect: Allow
+                  Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:UpdateItem]
+                  Resource: !GetAtt SoporteTable.Arn
+                # La traza de quien leyo un ticket. Solo escribe: la consola no
+                # lee la auditoria de nadie.
+                - Effect: Allow
+                  Action: [dynamodb:PutItem]
+                  Resource: !GetAtt AuditoriaAccesosTable.Arn
+                # El texto del ticket viaja cifrado con la clave de la cuenta.
+                - Effect: Allow
+                  Action: [kms:Decrypt, kms:GenerateDataKey]
+                  Resource: !GetAtt ClaveDatos.Arn
+
+    RolAgregados:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal: { Service: lambda.amazonaws.com }
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: consola-agregados
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:Scan]
+                  Resource:
+                    - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${self:service}-*-${self:provider.stage}'
+                    - !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${self:service}-*-${self:provider.stage}/index/*'
+                - Effect: Allow
+                  Action: [dynamodb:PutItem]
+                  Resource: !GetAtt AgregadosTable.Arn
+                - Effect: Allow
+                  Action: [kms:Decrypt, kms:DescribeKey, kms:GenerateDataKey]
+                  Resource: !GetAtt ClaveDatos.Arn
 
     # ─── Colas de trabajo (D-24, D-25) ───────────────────────────────────────
     # Visibilidad = 6 veces el timeout del trabajador (60 s), como recomienda

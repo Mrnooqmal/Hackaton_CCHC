@@ -34,6 +34,7 @@ const PUBLICAS = {
     'POST /onboarding/completar': 'Cierra el alta consumiendo la licencia de un solo uso. Misma razón: no puede exigir una sesión que no existe todavía. Con límite de tasa propio en RouteSettings.',
     'POST /onboarding/disponibilidad': 'Dice si el nombre o el RUT de la empresa ya están tomados mientras se escriben en el alta. Misma razón que las otras dos: no hay sesión posible. Exige una licencia válida —si no, sería una consulta pública de clientes— y tiene límite de tasa propio en RouteSettings.',
     'POST /csp/reporte': 'Reportes de la CSP del frontend: los manda el navegador por su cuenta, sin sesión. No devuelve datos; registra solo campos de la violación, sin la consulta de ninguna URL (ahí viajan tokens). Cuerpo máximo de 8 KB y límite de tasa propio en RouteSettings.',
+    'POST /consola/ingresar': 'Emite la sesión de la consola de administración. No puede exigir una, como /auth/login. Responde siempre el mismo texto, verifica con scrypt incluso cuando el usuario no existe y no dice cuál de los dos campos falló.',
 };
 
 /**
@@ -110,8 +111,13 @@ test('la lista blanca no contiene rutas que ya no existen', () => {
 
 test('las rutas públicas son pocas y conocidas', () => {
     // Un tope que obliga a justificar el crecimiento de la superficie pública.
+    // Subió de 10 a 11 el 2 de diciembre de 2026, por `POST /consola/ingresar`:
+    // emite la sesión de la consola, así que no puede exigir una. La otra ruta
+    // de la consola NO está acá: lleva su propio autorizador (`sesionConsola`),
+    // porque quien entra a la consola no tiene tenantId y no puede pasar por el
+    // autorizador de la aplicación.
     assert.ok(
-        Object.keys(PUBLICAS).length <= 10,
+        Object.keys(PUBLICAS).length <= 11,
         `La superficie pública creció a ${Object.keys(PUBLICAS).length} rutas. Revísala antes de subir el tope.`
     );
 });

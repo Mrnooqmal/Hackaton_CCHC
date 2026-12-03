@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Los datos reales NUNCA se commitean ni se publican sin autenticación.
+public/datos/*.json
+*.tsbuildinfo
