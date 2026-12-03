@@ -175,8 +175,19 @@ async function tickets() {
     return sinCache(success({ total: filas.length, tickets: filas.map(aResumen) }));
 }
 
+/**
+ * El id sale de la MISMA ruta con la que se eligio el handler.
+ *
+ * Antes salia de `event.pathParameters.proxy`, que lo pone API Gateway: dos
+ * fuentes para el mismo dato, y la que decide no es la que se lee.
+ */
+const idDeLaRuta = (event) => {
+    const ruta = (event.rawPath || event.path || '').replace(/\/$/, '');
+    return decodeURIComponent(ruta.split('/')[3] || '');
+};
+
 async function ticketPorId(event, usuario) {
-    const id = event.pathParameters?.proxy?.split('/')[1] || '';
+    const id = idDeLaRuta(event);
     if (!id) return error('Falta el ticket.', 400);
 
     const r = await docClient.send(new GetCommand({ TableName: TABLA_SOPORTE(), Key: { ticketId: id } }));
@@ -199,7 +210,7 @@ async function ticketPorId(event, usuario) {
 }
 
 async function cambiarEstado(event, usuario) {
-    const id = event.pathParameters?.proxy?.split('/')[1] || '';
+    const id = idDeLaRuta(event);
     if (!id) return error('Falta el ticket.', 400);
 
     let body;
@@ -259,7 +270,7 @@ function claveDeRuta(metodo, ruta) {
     return null;
 }
 
-module.exports._interno = { ultimaPorEmpresa, quienEs, RUTAS, INGRESO_FALLIDO, senuelo, claveDeRuta, aResumen };
+module.exports._interno = { ultimaPorEmpresa, quienEs, RUTAS, INGRESO_FALLIDO, senuelo, claveDeRuta, aResumen, idDeLaRuta };
 
 module.exports.enrutar = async (event) => {
     const metodo = event.requestContext?.http?.method || event.httpMethod;
