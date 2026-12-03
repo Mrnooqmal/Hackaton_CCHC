@@ -166,7 +166,7 @@ test('dev sirve en dev.buildandserve.cl y prod no cambia de origen', () => {
 });
 
 test('cada script de despliegue se niega a correr si no es la versión del commit que despliega', () => {
-    for (const nombre of ['desplegar-backend.sh', 'desplegar-frontend.sh', 'desplegar-infra-frontend.sh']) {
+    for (const nombre of ['desplegar-backend.sh', 'desplegar-frontend.sh', 'desplegar-infra-frontend.sh', 'desplegar-infra-consola.sh']) {
         const script = leer('infra', nombre);
         const sha = script.indexOf('SHA="$(git -C "$RAIZ" rev-parse --verify "$COMMIT^{commit}")"');
         const chequeo = script.indexOf('\ncmp -s "$0" <(git -C "$RAIZ" show "$SHA:infra/$(basename "$0")"') + 1;
