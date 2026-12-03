@@ -293,8 +293,13 @@ provider:
         # le agregan eventos. Es la evidencia de que la empresa cumplió, y la
         # garantía de que solo crece está en estos permisos, no en la disciplina
         # del código (ver tests/gobernanza-permisos.test.js).
+        # `Scan` porque el aviso diario de plazos (alertasDerechos) recorre la
+        # tabla buscando las solicitudes abiertas de TODAS las empresas, y no hay
+        # índice para eso. Faltaba, y el aviso llevaba al menos dos días fallando
+        # en prod con AccessDeniedException sin que ninguna alarma lo notara.
+        # Scan es lectura: no afecta la garantía de que la tabla solo crece.
         - Effect: Allow
-          Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+          Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:Scan, dynamodb:PutItem, dynamodb:UpdateItem]
           Resource:
             - !GetAtt GobernanzaTable.Arn
         - Effect: Allow
