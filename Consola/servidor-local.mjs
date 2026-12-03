@@ -125,7 +125,9 @@ async function atenderApi(pedido, respuesta, uri) {
     const evento = {
         requestContext: { http: { method: pedido.method } },
         rawPath: uri,
-        body: pedido.method === 'POST' ? await leerCuerpo(pedido) : undefined,
+        // Cualquier metodo que pueda traer cuerpo, no solo POST: con PATCH
+        // el cambio de estado llegaba vacio y el servidor lo rechazaba.
+        body: ['POST', 'PATCH', 'PUT'].includes(pedido.method) ? await leerCuerpo(pedido) : undefined,
         headers: Object.fromEntries(Object.entries(pedido.headers)
             .map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : String(v)])),
     };

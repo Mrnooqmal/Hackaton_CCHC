@@ -89,6 +89,11 @@ const OPERACIONES = {
     'consentimiento.otorgado': CATEGORIAS.CONSENTIMIENTO,
     'consentimiento.revocado': CATEGORIAS.CONSENTIMIENTO,
     'consentimiento.denegado': CATEGORIAS.CONSENTIMIENTO,
+    // La consola de administracion. Leer un ticket es ACCESO (quien leyo que,
+    // para reconstruir un incidente reciente); cambiarle el estado es
+    // ADMINISTRACION, que es una accion y no una lectura.
+    'consola.ticket.leer': CATEGORIAS.ACCESO,
+    'consola.ticket.estado': CATEGORIAS.ADMINISTRACION,
     'derechos.solicitud': CATEGORIAS.DERECHOS,
     'derechos.verificacion': CATEGORIAS.DERECHOS,
     'derechos.prorroga': CATEGORIAS.DERECHOS,
@@ -121,6 +126,8 @@ const OPERACIONES = {
 for (const r of deteccion.REGLAS) OPERACIONES[`alerta.${r.id}`] = CATEGORIAS.ALERTA;
 
 const RESULTADOS = new Set(['exito', 'denegado', 'fallido']);
+// `operador` es quien administra la plataforma desde la consola: no es una
+// persona de ninguna constructora, asi que no cabe en `persona`.
 const ACTORES = new Set(['persona', 'cuenta', 'sistema', 'operador']);
 
 /**

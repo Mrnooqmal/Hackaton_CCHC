@@ -152,7 +152,7 @@ test('ver un ticket anota quien lo leyo, con el titular', async () => {
     const a = anotado[0];
     assert.equal(a.operacion, 'consola.ticket.leer');
     assert.equal(a.actor.id, 'adrean');
-    assert.equal(a.actor.tipo, 'consola');
+    assert.equal(a.actor.tipo, 'operador');
     assert.deepEqual(a.titulares, ['p-1'], 'la traza no dice de quién eran los datos');
     assert.equal(a.tenantId, 't-1');
 });

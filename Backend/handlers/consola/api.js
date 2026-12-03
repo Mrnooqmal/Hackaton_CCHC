@@ -200,7 +200,7 @@ async function ticketPorId(event, usuario) {
     await auditoria.registrar({
         tenantId: t.tenantId,
         operacion: 'consola.ticket.leer',
-        actor: { id: usuario, tipo: 'consola', rol: 'administracion' },
+        actor: { id: usuario, tipo: 'operador', rol: 'consola' },
         titulares: t.personaId ? [t.personaId] : [],
         origen: auditoria.origenDe(event),
         detalle: { ticketId: t.ticketId },
@@ -242,7 +242,7 @@ async function cambiarEstado(event, usuario) {
     await auditoria.registrar({
         tenantId: t.tenantId,
         operacion: 'consola.ticket.estado',
-        actor: { id: usuario, tipo: 'consola', rol: 'administracion' },
+        actor: { id: usuario, tipo: 'operador', rol: 'consola' },
         titulares: t.personaId ? [t.personaId] : [],
         origen: auditoria.origenDe(event),
         detalle: { ticketId: id, desde, hacia },
