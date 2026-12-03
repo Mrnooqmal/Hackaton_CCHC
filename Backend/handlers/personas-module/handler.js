@@ -1062,6 +1062,31 @@ const CAMPOS_FILA_CARGA = [
     'contactoEmergenciaNombre', 'contactoEmergenciaTelefono', 'contactoEmergenciaRelacion', 'cursos',
 ];
 
+/**
+ * La fecha de nacimiento como texto AAAA-MM-DD.
+ *
+ * Excel guarda las fechas reales como un numero de serie, asi que una planilla
+ * donde esa columna quedo con formato de fecha llega como `34453` y no como
+ * «1994-04-29». Nuestra plantilla fuerza la columna a texto justamente para
+ * evitarlo, pero una empresa que usa su propio archivo —o que reescribe la
+ * columna y deja que Excel la convierta— cae aca.
+ *
+ * Lo peor del caso era en que se notaba: la validacion del lote no mira la
+ * fecha, asi que el archivo pasaba, y recien al importar fallaba fila por fila
+ * con «La fecha de nacimiento no es valida».
+ *
+ * Se convierte con el formateador de la propia libreria, que ya sabe del bug
+ * del anio 1900 de Excel; hacerlo a mano lo repetiria.
+ */
+const aFechaTexto = (v) => {
+    if (v === null || v === undefined || v === '') return '';
+    if (typeof v === 'number' && Number.isFinite(v)) return XLSX.SSF.format('yyyy-mm-dd', v);
+    // Por si alguna vez se lee con `cellDates`: las partes en UTC, porque la
+    // libreria arma la fecha a medianoche y la zona horaria correria el dia.
+    if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
+    return String(v).trim();
+};
+
 // Lee el workbook y devuelve filas planas normalizadas (sin validar todavía).
 const parseBulkWorkbook = (buffer) => {
     const workbook = XLSX.read(buffer, { type: 'buffer' });
@@ -1082,11 +1107,12 @@ const parseBulkWorkbook = (buffer) => {
         const row = rows[i];
         if (!row.some((c) => String(c || '').trim() !== '')) continue;
         const get = (k) => { const idx = headerMap[k]; if (idx === undefined) return ''; const v = row[idx]; return v == null ? '' : String(v).trim(); };
+        const crudo = (k) => { const idx = headerMap[k]; return idx === undefined ? '' : row[idx]; };
         const { apellidoPaterno, apellidoMaterno } = resolveApellidos(get('apellidoPaterno'), get('apellidoMaterno'), get('apellido'));
         filas.push({
             filaExcel: i + 1,
             rut: get('rut'), nombre: get('nombre'), apellidoPaterno, apellidoMaterno,
-            fechaNacimiento: get('fechaNacimiento'), email: get('email'),
+            fechaNacimiento: aFechaTexto(crudo('fechaNacimiento')), email: get('email'),
             rol: get('rol'), cargo: get('cargo'), obra: get('obra'), supervisor: get('supervisor'),
             nivelEscolar: get('nivelEscolar'),
             contactoEmergenciaNombre: get('contactoEmergenciaNombre'),
@@ -1249,6 +1275,8 @@ const listadoMinimo = (p) => ({
     apellido: p.apellido,
     cargo: p.cargo,
 });
+
+module.exports._bulk = { aFechaTexto, parseBulkWorkbook };
 
 module.exports.personasHandler = conAuditoriaSalud(async (event) => {
     const method = event.requestContext?.http?.method || event.httpMethod;
