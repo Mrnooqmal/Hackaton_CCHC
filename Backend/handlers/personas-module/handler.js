@@ -111,7 +111,12 @@ const TEMPLATE_HEADERS = [
     'rol',
     'cargo',
     'obra',
-    'supervisor',
+    // Dice `supervisorRut` y no `supervisor` porque una columna que parece
+    // auto-explicativa no se lee en las instrucciones: una empresa mando 133
+    // filas con el NOMBRE del supervisor, teniendo la instruccion delante.
+    // El alias `supervisor` sigue funcionando: las plantillas ya repartidas lo
+    // tienen, y romperlas seria cambiarle el problema de lugar a la gente.
+    'supervisorRut',
     'nivelEscolar',
     'contactoEmergenciaNombre',
     'contactoEmergenciaTelefono',
@@ -136,7 +141,7 @@ const TEMPLATE_INSTRUCTIONS = [
     '2. El rol debe coincidir con uno de los roles definidos para la empresa (ej. Prevencionista, Jefe de Obra, Supervisor, Persona trabajadora o Administrador).',
     '3. cargo: cargo del trabajador (ej. Carpintero, Jornal de aseo y acarreo, Maestro albañil, Prevencionista).',
     '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra (se vincula despues); si la carga se hace desde una obra, se asigna a esa obra.',
-    '5. supervisor: RUT del supervisor de la cuadrilla. Puede venir en este mismo Excel con rol "Supervisor". Si se deja vacio, la persona queda sin cuadrilla y se le asigna un supervisor despues.',
+    '5. supervisorRut: el RUT del supervisor de la cuadrilla, no su nombre. El supervisor puede venir en este mismo Excel, en cualquier fila, con rol "Supervisor". Si se deja vacio, la persona queda sin cuadrilla y se le asigna un supervisor despues.',
     '6. fechaNacimiento: formato AAAA-MM-DD (ej. 1990-05-12). Opcional. La columna viene en formato texto para que Excel no la convierta en fecha: escribela tal cual, con guiones.',
     '7. El email es opcional. La primera vez, cada persona entra con su RUT y los 4 primeros digitos de su RUT como contrasena, y se le pide cambiarla y crear su PIN. Esa contrasena inicial vence a los 7 dias si no entra: despues se reactiva desde su ficha, o para toda la obra desde Activar accesos. Si tiene email y se marca la opcion al cargar, tambien se le envia un enlace para que elija su contrasena.',
     '8. cursos: separar varios por punto y coma (;). Ej: Manejo de extintores; Trabajo en altura.',
@@ -1203,7 +1208,14 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     if (fila.supervisor) {
         const sk = bulkRutKey(fila.supervisor);
         if (ctx.supervisoresPorRut.has(sk) || supRutsLote.has(sk)) supervisorRutKey = sk;
-        else advertencias.push(`Supervisor no encontrado (RUT ${fila.supervisor})`);
+        // Dos problemas distintos, dos mensajes distintos. El de antes decia
+        // «Supervisor no encontrado (RUT Exequiel Venegas)»: le llamaba RUT a un
+        // nombre, asi que quien lo leia buscaba un RUT que nunca habia escrito.
+        else if (!validateRut(fila.supervisor).valid) {
+            advertencias.push(`«${fila.supervisor}» no es un RUT: esta columna pide el RUT del supervisor, no su nombre`);
+        } else {
+            advertencias.push(`El supervisor con RUT ${fila.supervisor} no está en este archivo ni en la empresa`);
+        }
     }
 
     const estado = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
