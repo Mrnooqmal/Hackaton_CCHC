@@ -85,20 +85,52 @@ else
     echo "== sin --datos: la consola va vacía y lo explica en pantalla"
 fi
 
+# ── El rol de publicacion NO es opcional ─────────────────────────────────────
+#
+# La politica del bucket niega la escritura a cualquiera que no sea este rol, y
+# un Deny explicito le gana hasta a un administrador. Asi que no hay camino
+# alternativo: o se asume el rol, o no se publica.
+#
+# La version anterior solo lo asumia si encontraba un dispositivo MFA y, si no,
+# avisaba "publicando con tus credenciales" y seguia. Ese respaldo venia del
+# script del frontend, donde funciona porque aquel bucket no tiene ese Deny.
+# Aca no podia funcionar nunca: construia, subia, y recien ahi fallaba con
+# AccessDenied, despues de un aviso que sonaba tranquilizador.
 ROL="$(salida RolPublicador)"
-MFA="$(aws iam list-mfa-devices --query 'MFADevices[0].SerialNumber' --output text 2>/dev/null || true)"
-if [ -n "$MFA" ] && [ "$MFA" != "None" ] && [ -n "$ROL" ] && [ "$ROL" != "None" ]; then
-    CODIGO="${MFA_CODIGO:-}"
-    [ -n "$CODIGO" ] || read -rp "Código MFA de $MFA: " CODIGO </dev/tty
-    read -r AK SK ST < <(aws sts assume-role --role-arn "$ROL" --role-session-name "publicar-consola-${SHA:0:12}" \
-        --serial-number "$MFA" --token-code "$CODIGO" --duration-seconds 3600 \
-        --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
-    [ -n "${ST:-}" ] || { echo "No se pudo asumir $ROL." >&2; exit 1; }
+EXIGE_MFA="$(salida ExigeMfaPublicador)"
+[ -n "$ROL" ] && [ "$ROL" != "None" ] || {
+    echo "El stack $STACK no expone el rol de publicación. ¿Está desplegada su infraestructura?" >&2; exit 1; }
+
+YA_SOY_EL_ROL=false
+case "$(aws sts get-caller-identity --query Arn --output text 2>/dev/null)" in
+    *":assumed-role/${ROL##*/}/"*) YA_SOY_EL_ROL=true ;;
+esac
+
+if [ "$YA_SOY_EL_ROL" = true ]; then
+    # Alguien ya lo asumio antes de llamar al script; no hace falta otra vez.
+    echo "== ya estás con el rol de publicación"
+else
+    MFA="$(aws iam list-mfa-devices --query 'MFADevices[0].SerialNumber' --output text 2>/dev/null || true)"
+    ARGS=(--role-arn "$ROL" --role-session-name "publicar-consola-${SHA:0:12}" --duration-seconds 3600)
+    if [ -n "$MFA" ] && [ "$MFA" != "None" ]; then
+        CODIGO="${MFA_CODIGO:-}"
+        [ -n "$CODIGO" ] || read -rp "Código MFA de $MFA: " CODIGO </dev/tty
+        ARGS+=(--serial-number "$MFA" --token-code "$CODIGO")
+    elif [ "$EXIGE_MFA" = "true" ]; then
+        echo "El stack exige MFA para publicar y tu usuario no tiene un dispositivo registrado." >&2; exit 1
+    fi
+
+    if ! read -r AK SK ST < <(aws sts assume-role "${ARGS[@]}" \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text 2>/dev/null) \
+            || [ -z "${ST:-}" ]; then
+        echo "No se pudo asumir $ROL, y es el único que puede escribir en el bucket." >&2
+        echo "Quién eres ahora: $(aws sts get-caller-identity --query Arn --output text 2>/dev/null)" >&2
+        echo "Quiénes pueden asumirlo: el parámetro Publicadores de $STACK." >&2
+        exit 1
+    fi
     export AWS_ACCESS_KEY_ID="$AK" AWS_SECRET_ACCESS_KEY="$SK" AWS_SESSION_TOKEN="$ST"
     unset AWS_PROFILE
     echo "== publicando como $(aws sts get-caller-identity --query Arn --output text)"
-else
-    echo "== AVISO: publicando con tus credenciales (sin MFA; ningún usuario IAM la tiene registrada)." >&2
 fi
 
 echo "== subida a s3://$BUCKET e invalidación de $DISTRIBUCION"
