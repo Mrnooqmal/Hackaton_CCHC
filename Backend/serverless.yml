@@ -106,6 +106,13 @@ provider:
     ACTIVITIES_TABLE: ${self:service}-activities-${self:provider.stage}
     INBOX_TABLE: ${self:service}-inbox-${self:provider.stage}
     SUGGESTIONS_TABLE: ${self:service}-sugerencias-${self:provider.stage}
+    SOPORTE_TABLE: ${self:service}-soporte-${self:provider.stage}
+    # Casilla que recibe los tickets: la misma que recibe las alarmas de
+    # operacion. Fija, sin variable de entorno, por lo mismo que
+    # custom.destinatarioAlertas: una variable mal puesta en el equipo de quien
+    # despliega manda los tickets de una empresa a un correo cualquiera, y nadie
+    # se entera hasta que alguien reclama que nunca le respondieron.
+    SOPORTE_EMAIL: ${self:custom.destinatarioAlertas}
     AUSENCIAS_TABLE: ${self:service}-ausencias-${self:provider.stage}
     GOBERNANZA_TABLE: ${self:service}-gobernanza-${self:provider.stage}
     GOBERNANZA_HISTORIAL_TABLE: ${self:service}-gobernanza-historial-${self:provider.stage}
@@ -259,6 +266,8 @@ provider:
             - !Sub ${DocumentsTable.Arn}/index/*
             - !GetAtt SuggestionsTable.Arn
             - !Sub ${SuggestionsTable.Arn}/index/*
+            - !GetAtt SoporteTable.Arn
+            - !Sub ${SoporteTable.Arn}/index/*
             - !GetAtt AusenciasTable.Arn
             - !Sub ${AusenciasTable.Arn}/index/*
             - !GetAtt EppTable.Arn
@@ -1389,6 +1398,23 @@ functions:
     events:
       - schedule: cron(0 12 * * ? *)
 
+  # Soporte (tickets de la marcha blanca). Una sola función para las dos rutas:
+  # cada función con ruta HTTP suma 4 recursos al stack contra el tope de 500
+  # (D-16), y el enrutador elige por `event.routeKey`.
+  soporteModule:
+    handler: handlers/soporte/handler.enrutar
+    events:
+      - httpApi:
+          path: /soporte/tickets
+          method: POST
+          authorizer:
+            name: sesionUsuario
+      - httpApi:
+          path: /soporte/tickets
+          method: GET
+          authorizer:
+            name: sesionUsuario
+
   # Suggestions (Sugerencias)
   createSuggestion:
     handler: handlers/suggestions/handler.create
@@ -2186,6 +2212,40 @@ resources:
         PointInTimeRecoverySpecification:
           PointInTimeRecoveryEnabled: true
 
+    # Tickets de soporte de la marcha blanca. La clave es el ticket; el índice
+    # ordena por empresa y fecha, que es la única consulta que se hace: "los
+    # tickets de esta empresa, los más nuevos primero". El `tenantId` sale
+    # siempre de la sesión, así que una empresa nunca alcanza los de otra.
+    SoporteTable:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: ${self:custom.deletionPolicy}
+      UpdateReplacePolicy: ${self:custom.deletionPolicy}
+      Properties:
+        TableName: ${self:provider.environment.SOPORTE_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        SSESpecification: ${self:custom.cifradoTablas}
+        PointInTimeRecoverySpecification:
+          PointInTimeRecoveryEnabled: true
+        AttributeDefinitions:
+          - AttributeName: ticketId
+            AttributeType: S
+          - AttributeName: tenantId
+            AttributeType: S
+          - AttributeName: recibidoEl
+            AttributeType: S
+        KeySchema:
+          - AttributeName: ticketId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: tenantId-recibidoEl-index
+            KeySchema:
+              - AttributeName: tenantId
+                KeyType: HASH
+              - AttributeName: recibidoEl
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
     # Suggestions Table
     SuggestionsTable:
       Type: AWS::DynamoDB::Table
@@ -2586,6 +2646,7 @@ resources:
                     - !GetAtt EstructuraPreventivaTable.Arn
                     - !GetAtt InboxTable.Arn
                     - !GetAtt SuggestionsTable.Arn
+                    - !GetAtt SoporteTable.Arn
                     - !GetAtt RecorridosTable.Arn
                 # Los lotes: crear y cambiar de estado (no borrar).
                 - Effect: Allow

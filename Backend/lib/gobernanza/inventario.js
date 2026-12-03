@@ -242,6 +242,25 @@ const FUENTES = [
         archivosDe: () => [],
     },
     {
+        tabla: 'SOPORTE_TABLE',
+        // El texto lo escribe una persona y puede traer de todo: "no puedo
+        // firmar el documento de Juan Pérez". Se marca con salud por eso: no
+        // porque el sistema ponga datos de salud ahí, sino porque quien reporta
+        // puede escribirlos, y el informe de brecha tiene que contarlo.
+        contieneSalud: true,
+        claves: ['ticketId'],
+        nombre: 'Tickets de soporte',
+        datos: 'Quién reporta, qué le pasó en sus palabras, en qué obra y pantalla, '
+            + 'con qué dispositivo y desde qué IP.',
+        finalidad: 'Atender las incidencias de la plataforma dentro de los plazos comprometidos.',
+        // No acredita cumplimiento del DS 44: es comodidad de uso, y se suprime
+        // a solicitud del titular sin esperar ningún plazo.
+        clase: CLASE.CONVENIENCIA,
+        alVencer: AL_VENCER.SUPRIMIR,
+        personasDe: (it) => uno(it.personaId),
+        archivosDe: () => [],
+    },
+    {
         tabla: 'SUGGESTIONS_TABLE',
         contieneSalud: false,
         claves: ['suggestionId'],

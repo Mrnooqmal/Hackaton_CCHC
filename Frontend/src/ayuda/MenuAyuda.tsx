@@ -5,8 +5,9 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { FiBookOpen, FiHelpCircle, FiPlayCircle, FiStar } from 'react-icons/fi';
+import { FiBookOpen, FiHelpCircle, FiPlayCircle, FiStar, FiLifeBuoy } from 'react-icons/fi';
 import { useRecorridos } from './contexto';
+import { useSoporte } from '../context/SoporteContext';
 import { ancla } from './registro';
 import type { EstadoProgreso } from './tipos';
 import './ayuda.css';
@@ -19,6 +20,7 @@ const ETIQUETA_ESTADO: Record<EstadoProgreso, string> = {
 
 export default function MenuAyuda() {
     const { deLaPantalla, novedades, manual, estadoDe, lanzar, activo, menuAbierto, abrirMenu, cerrarMenu } = useRecorridos();
+    const { abrirSoporte } = useSoporte();
     const raiz = useRef<HTMLDivElement>(null);
     const boton = useRef<HTMLButtonElement>(null);
     const idPanel = useId();
@@ -79,6 +81,21 @@ export default function MenuAyuda() {
                                 })}
                             </ul>
                         )}
+                    </div>
+
+                    {/* Antes del manual a propósito: quien abre el «?» con algo roto
+                        viene a avisar, no a leer. En el menú de sesión también está,
+                        pero ahí son tres toques en el teléfono. */}
+                    <div className="menu-ayuda__grupo">
+                        <h2 className="menu-ayuda__titulo">¿Algo no funciona?</h2>
+                        <button
+                            type="button"
+                            className="menu-ayuda__item"
+                            onClick={() => { cerrarMenu(); abrirSoporte(); }}
+                        >
+                            <FiLifeBuoy aria-hidden="true" />
+                            <span>Pedir ayuda</span>
+                        </button>
                     </div>
 
                     <div className="menu-ayuda__grupo" {...ancla('menu-ayuda.manual')}>

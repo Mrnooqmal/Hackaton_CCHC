@@ -8,6 +8,7 @@ import {
     FiFileText,
     FiCalendar,
     FiEdit3,
+    FiLifeBuoy,
     FiSettings,
     FiBriefcase,
     FiAlertTriangle,
@@ -23,6 +24,7 @@ import {
 import { surveysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
+import { useSoporte } from '../context/SoporteContext';
 import { PERMISSIONS } from '../permissions';
 import { ancla } from '../ayuda/registro';
 import { resumenDelEquipo } from '../utils/colaFirmas';
@@ -127,6 +129,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
     const location = useLocation();
     const navigate = useNavigate();
     const { user, hasPermission, logout } = useAuth();
+    const { abrirSoporte } = useSoporte();
     const { selectedObraId, selectedObra, modoEmpresa, puedeGestionarEmpresa, puedeCambiarDeObra, cambiarDeObra } = useObraContext();
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
@@ -422,6 +425,15 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
                                             >
                                                 <FiSettings />
                                                 <span>Configurar mi perfil</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="menuitem"
+                                                className="sidebar-session-item"
+                                                onClick={() => { setSessionMenuOpen(false); abrirSoporte(); }}
+                                            >
+                                                <FiLifeBuoy />
+                                                <span>Pedir ayuda</span>
                                             </button>
                                             {puedeCambiarDeObra && (
                                                 <button

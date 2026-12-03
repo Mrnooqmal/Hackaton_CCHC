@@ -1,0 +1,329 @@
+/* soporte.css — Formulario de ayuda y lista de reportes.
+ *
+ * Todas las clases llevan el prefijo `sop-`: el refactor de septiembre encontró
+ * veintitrés selectores definidos en más de un archivo, y los nombres genéricos
+ * eran los que chocaban.
+ *
+ * Sin colores literales: todo sale de los tokens de index.css, para que siga al
+ * tema claro y al oscuro sin una regla aparte. */
+
+/* ── Formulario ──────────────────────────────────────────────────────────── */
+
+.sop-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sop-label {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.sop-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: var(--space-3);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.sop-textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
+}
+
+.sop-textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+/* El grupo de preguntas: `fieldset` sin su borde de navegador. */
+.sop-grupo {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* ── Opciones de "¿puedes seguir trabajando?" ────────────────────────────── */
+
+.sop-opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.sop-opcion:hover {
+  background: var(--surface-hover);
+}
+
+.sop-opcion--activa {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.sop-opcion input {
+  margin-top: 3px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.sop-opcion:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sop-opcion-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sop-opcion-titulo {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.sop-opcion-detalle {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* ── "¿A quiénes afecta?": tres opciones cortas, en línea ────────────────── */
+
+.sop-alcances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.sop-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-full);
+  background: var(--surface-card);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.sop-chip--activo {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.sop-chip input {
+  accent-color: var(--accent);
+}
+
+.sop-chip:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ── Aviso de los canales directos cuando nadie puede trabajar ───────────── */
+
+.sop-urgente {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--danger-500);
+  background: rgba(244, 67, 54, 0.10);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.sop-urgente svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--danger-500);
+}
+
+.sop-urgente strong {
+  color: var(--text-primary);
+}
+
+.sop-urgente p {
+  margin: var(--space-2) 0 0;
+}
+
+.sop-canales {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+  color: var(--text-primary);
+  /* El número y el correo se copian a mano desde un teléfono en obra: que se
+     puedan seleccionar sin pelear con el resto del texto. */
+  user-select: all;
+}
+
+/* ── Notas y acciones ────────────────────────────────────────────────────── */
+
+.sop-nota {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.sop-nota--pie {
+  margin-top: var(--space-4);
+}
+
+.sop-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+/* ── Confirmación ────────────────────────────────────────────────────────── */
+
+.sop-confirmacion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.sop-promesa {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--text-primary);
+}
+
+/* ── Lista de reportes ───────────────────────────────────────────────────── */
+
+.sop-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-2);
+  border-top: 1px solid var(--surface-border);
+}
+
+.sop-fila:first-of-type {
+  border-top: 0;
+}
+
+.sop-fila-texto {
+  min-width: 0;
+}
+
+.sop-fila-mensaje {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  /* El mensaje lo escribe una persona: puede venir sin espacios y largo. */
+  overflow-wrap: anywhere;
+}
+
+.sop-fila-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.sop-fila-estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  text-align: right;
+}
+
+.sop-fila-plazo {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .sop-fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sop-fila-estado {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    text-align: left;
+  }
+
+  .sop-fila-plazo {
+    white-space: normal;
+  }
+
+  .sop-acciones {
+    flex-direction: column-reverse;
+  }
+
+  .sop-acciones .btn {
+    width: 100%;
+  }
+}
+
+/* ─── Dos columnas en escritorio ──────────────────────────────────────────── */
+/*
+ * El formulario es poca información y entraba en 520 px de ancho haciendo
+ * scroll vertical, con 900 px de pantalla sin usar al lado. Medido en
+ * 1440×900: 67 px ocultos apenas se abría la tercera pregunta.
+ *
+ * Desde 760 px se parte en dos columnas y entra entero. Debajo de eso —que es
+ * donde está el teléfono en obra— sigue siendo una sola columna: dos columnas
+ * de 190 px serían peores que el scroll.
+ */
+@media (min-width: 760px) {
+  .sop-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 22px;
+    align-items: start;
+  }
+
+  /* El `gap` del flex se perdió al pasar a grilla: cada columna lo recupera
+     adentro, o las dos preguntas de la derecha quedan pegadas. */
+  .sop-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  /* La nota y los botones cruzan las dos columnas. */
+  .sop-form > .sop-nota,
+  .sop-form > .sop-acciones { grid-column: 1 / -1; }
+
+  /* La caja de texto crece, pero NO hasta el alto de la columna: estirada a
+     390 px es una caja casi vacía que pide un ensayo, y lo que sirve son dos
+     frases. Un hueco debajo se lee más tranquilo que un recuadro enorme. */
+  .sop-col:first-child .sop-textarea { min-height: 200px; max-height: 260px; }
+}
