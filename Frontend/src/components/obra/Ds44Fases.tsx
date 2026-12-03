@@ -8,6 +8,8 @@ import { Drawer } from '../ui';
 import DistribucionPanel from '../DistribucionPanel';
 import { requisitosDeFase, resumenDeFase, type FaseDeming } from '../FufPorFase';
 import { itemFuf } from '../../utils/fuf';
+import { FiSearch, FiX } from 'react-icons/fi';
+import { buscarEnFases } from '../../utils/buscarRequisitos';
 import { PREGUNTA_CONDICION, type CompletitudAmbito, type RequisitoFuf, type EstadoRequisito } from '../../utils/completitud';
 import CargaEvidencia, { type PersonaFirmante } from './CargaEvidencia';
 import NuevaVersion from './NuevaVersion';
@@ -118,6 +120,7 @@ export default function Ds44Fases({
     onRecargar, onVerDocumento, onAgendarActividad, onIrAModulo, onDeclarar,
 }: Ds44FasesProps) {
     const [filtro, setFiltro] = useState<Filtro>('todos');
+    const [consulta, setConsulta] = useState('');
     // `undefined` = aún no elige: se abre el primer grupo con algo por resolver.
     const [grupoAbierto, setGrupoAbierto] = useState<string | null | undefined>(undefined);
     // Se guarda con su fase: si algo dentro del panel cambia de fase ("Revisar
@@ -152,6 +155,43 @@ export default function Ds44Fases({
             .slice()
             .sort((a, b) => (ORDEN[a.estado] - ORDEN[b.estado]) || ((a.item || 0) - (b.item || 0))),
         [requisitos, filtro]
+    );
+
+    const buscando = consulta.trim().length > 0;
+
+    /**
+     * Los resultados salen de las CUATRO fases, no de la abierta: buscar dentro
+     * de una obligaría a adivinar cuál primero, que es lo que el buscador viene
+     * a evitar. El filtro de estado sigue aplicando encima — buscar
+     * «capacitación» y filtrar «Vencido» a la vez es lo que uno quiere antes de
+     * una fiscalización.
+     */
+    const coincidencias = useMemo(() => {
+        if (!buscando) return [];
+        return buscarEnFases(
+            FASES.map((f) => ({ fase: f.nombre, requisitos: porFase[f.key] || [] })),
+            consulta,
+            (r) => {
+                const it = r.item != null ? itemFuf(r.item) : null;
+                return {
+                    item: r.item,
+                    titulo: r.titulo,
+                    ambito: r.ambito,
+                    detalle: r.detalle,
+                    tema: TEMA[r.item || 0] || 'Otros requisitos',
+                    textoItem: it?.texto ?? null,
+                    articulo: it?.articulo ?? null,
+                };
+            },
+        ).sort((a, b) => (ORDEN[a.requisito.estado] - ORDEN[b.requisito.estado])
+            || ((a.requisito.item || 0) - (b.requisito.item || 0)));
+    }, [buscando, consulta, porFase]);
+
+    /** Lo que encontró la búsqueda, antes del filtro: es lo que se cuenta. */
+    const sinFiltroDeEstado = useMemo(() => coincidencias.map((x) => x.requisito), [coincidencias]);
+    const resultados = useMemo(
+        () => coincidencias.filter((x) => coincideFiltro(x.requisito, filtro)),
+        [coincidencias, filtro],
     );
 
     const agrupar = requisitos.length > LIMITE_LISTA_PLANA && visibles.length > LIMITE_LISTA_PLANA;
@@ -382,7 +422,15 @@ export default function Ds44Fases({
     };
 
     const resumenTotal = completitud?.resumen;
-    const conteo = (k: Filtro) => requisitos.filter((r) => coincideFiltro(r, k)).length;
+    /**
+     * Los contadores cuentan lo que la lista muestra.
+     *
+     * Mientras se busca, cuentan los resultados de las cuatro fases y no los
+     * requisitos de la fase abierta: decir «Todos 11» al lado de cinco
+     * resultados hace dudar de los dos números.
+     */
+    const universo = buscando ? sinFiltroDeEstado : requisitos;
+    const conteo = (k: Filtro) => universo.filter((r) => coincideFiltro(r, k)).length;
     const nombreFase = FASES.find((f) => f.key === fase)?.nombre || '';
     const modulosFase = modulos[fase] || [];
     // Se lee de la lista vigente y no de una copia: así el panel refleja lo que
@@ -423,7 +471,27 @@ export default function Ds44Fases({
             <div className="ob-ds44__cuerpo">
                 <section aria-label={`Requisitos de ${nombreFase}`} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
                     <div className="ob-ds44__encabezado">
-                        <h2 className="ob-h2">Requisitos de {nombreFase}</h2>
+                        <h2 className="ob-h2">
+                            {buscando ? `Resultados para «${consulta.trim()}»` : `Requisitos de ${nombreFase}`}
+                        </h2>
+                        {/* Siempre visible, también en el teléfono: una lupa que
+                            hay que tocar le agrega un paso justo a lo que viene
+                            a quitar pasos. */}
+                        <div className="ob-buscador">
+                            <FiSearch aria-hidden="true" />
+                            <input
+                                type="search"
+                                value={consulta}
+                                onChange={(e) => { setConsulta(e.target.value); setGrupoAbierto(undefined); }}
+                                placeholder="Buscar: EPP, emergencias, MIPER, FUF 12…"
+                                aria-label="Buscar un requisito en las cuatro fases"
+                            />
+                            {buscando && (
+                                <button type="button" onClick={() => setConsulta('')} aria-label="Borrar la búsqueda">
+                                    <FiX aria-hidden="true" />
+                                </button>
+                            )}
+                        </div>
                         <div className="ob-filtros" role="group" aria-label="Filtrar por estado" {...ancla('obra-detalle.filtro')}>
                             {FILTROS.map((f) => (
                                 <button key={f.key} type="button" className="ob-filtro" aria-pressed={filtro === f.key}
@@ -438,11 +506,26 @@ export default function Ds44Fases({
 
                     <div className="ob-lista" {...ancla('obra-detalle.requisitos')}>
                         {!completitud && <div className="ob-lista__vacia">Cargando los requisitos…</div>}
-                        {completitud && visibles.length === 0 && (
+
+                        {completitud && buscando && resultados.length === 0 && (
+                            <div className="ob-lista__vacia">
+                                Ningún requisito dice «{consulta.trim()}»
+                                {filtro !== 'todos' && ' con el estado filtrado'}.
+                            </div>
+                        )}
+                        {completitud && buscando && resultados.map(({ requisito, fase: f, tema }) => (
+                            <div key={requisito.id} className="ob-resultado">
+                                {/* De dónde salió: el buscador además enseña dónde estaba. */}
+                                <p className="ob-resultado__donde">{f}{tema ? ` · ${tema}` : ''}</p>
+                                {fila(requisito)}
+                            </div>
+                        ))}
+
+                        {completitud && !buscando && visibles.length === 0 && (
                             <div className="ob-lista__vacia">No hay requisitos con este estado en {nombreFase}.</div>
                         )}
-                        {completitud && visibles.length > 0 && !agrupar && visibles.map(fila)}
-                        {completitud && agrupar && grupos.map((g) => {
+                        {completitud && !buscando && visibles.length > 0 && !agrupar && visibles.map(fila)}
+                        {completitud && !buscando && agrupar && grupos.map((g) => {
                             const r = resumenDeFase(g.todos);
                             const vencidos = g.todos.filter((x) => x.estado === 'Vencido').length;
                             const porResolver = g.todos.filter((x) => x.estado === 'Pendiente' || x.estado === 'Parcial').length;
