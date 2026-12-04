@@ -16,6 +16,7 @@ const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 
 const { FirmaRepresentanteService } = require('../../lib/services/FirmaRepresentanteService');
 const { subirLogoEmpresa, problemaLogo } = require('../../lib/services/LogoEmpresa');
+const { problemaNombreEmpresa } = require('../../lib/utils/nombreEmpresa');
 
 const tenantService = new TenantService();
 const personaService = new PersonaService();
@@ -132,6 +133,10 @@ module.exports.tenantsHandler = async (event) => {
             // administrador, que los tiene todos.
             if (body.settings !== undefined && !puede(PERMISSIONS.EMPRESA_ROLES)) {
                 return error('No tienes permiso para modificar los ajustes de la empresa', 403);
+            }
+            if (body.nombre !== undefined) {
+                const problemaNombre = problemaNombreEmpresa(body.nombre);
+                if (problemaNombre) return error(problemaNombre, 400);
             }
 
             // Las preferencias se mergean con las existentes para no perder campos no
