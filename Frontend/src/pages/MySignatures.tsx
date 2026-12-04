@@ -103,7 +103,8 @@ const esDelRepresentante = (doc: { tipo?: string; asignaciones?: Array<{ rol?: s
     requiereFirmaRepresentante(doc.tipo)
     && (doc.asignaciones || []).some((a) => a.rol === ROL_REPRESENTANTE);
 import { useAuth } from '../context/AuthContext';
-import { Modal, PageHeader, SearchInput, Select } from '../components/ui';
+import { AlertBanner, Modal, PageHeader, SearchInput, Select } from '../components/ui';
+import { AVISO_DOCUMENTO_ENLAZADO, estadoDocumentoEnlazado } from '../utils/documentoEnlazado';
 import { requiereFirmaRepresentante, ROL_REPRESENTANTE } from '../utils/firmaRepresentante';
 import { MsigAvanceSkeleton, MsigCardSkeleton, MsigHistRowSkeleton } from '../components/firmas/FirmasSkeleton';
 import { ancla } from '../ayuda/registro';
@@ -197,6 +198,7 @@ export default function MySignatures() {
     const [showSignModal, setShowSignModal] = useState(false);
     const [signing, setSigning] = useState(false);
     const [error, setError] = useState('');
+    const [avisoEnlace, setAvisoEnlace] = useState('');
     const { signDocument } = useOfflineSignature();
     /** Si se está mostrando la copia guardada (sin red), desde cuándo. */
     const [copiaDe, setCopiaDe] = useState<string | null>(null);
@@ -454,6 +456,7 @@ export default function MySignatures() {
     const docDeEnlace = new URLSearchParams(location.search).get('doc');
     useEffect(() => {
         if (!docDeEnlace) return;
+        setAvisoEnlace('');
         navigate(location.pathname, { replace: true, state: location.state });
         setActiveTab('pendientes');
         (async () => {
@@ -461,6 +464,20 @@ export default function MySignatures() {
                 const res = await documentsApi.get(docDeEnlace);
                 const d = res.success ? res.data : null;
                 const fileKey = d && (d.s3Key || d.archivoUrl);
+                if (d && user?.personaId) {
+                    let estado = estadoDocumentoEnlazado(d, user.personaId);
+                    if (estado === 'firmado') {
+                        const pend = await signatureRequestsApi.getPendingByWorker(user.personaId).catch(() => null);
+                        const refs = pend?.success && pend.data ? pend.data.pendientes.map((r) => r.referenciaId).filter((x): x is string => Boolean(x)) : [];
+                        estado = estadoDocumentoEnlazado(d, user.personaId, refs);
+                    }
+                    const aviso = AVISO_DOCUMENTO_ENLAZADO[estado];
+                    if (aviso) {
+                        setAvisoEnlace(aviso);
+                        if (estado === 'firmado') setActiveTab('historial');
+                        return;
+                    }
+                }
                 if (!d || !fileKey) {
                     setError('No se pudo abrir el documento.');
                     return;
@@ -535,6 +552,8 @@ export default function MySignatures() {
                         </button>
                     }
                 />
+
+                {avisoEnlace && <AlertBanner variant="info" message={avisoEnlace} onDismiss={() => setAvisoEnlace('')} />}
 
                 {/* Pendientes: lista a la izquierda, panel de avance a la
                     derecha (en el mismo lugar que "Tu día" en el inicio de
