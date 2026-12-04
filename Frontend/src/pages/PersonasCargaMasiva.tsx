@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
-import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, rutKey, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { PageHeader } from '../components/ui';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
@@ -68,6 +68,32 @@ const campoCulpable = (msg: string): keyof BulkPreviewRow | null => {
     if (m.includes('supervisor')) return 'supervisor';
     return null;
 };
+/**
+ * Las cuadrillas nombradas que no quedaron armadas.
+ *
+ * Sin esto, un archivo donde ningun supervisor figura produce una advertencia
+ * IGUAL por fila —133 lineas identicas— y quien las lee concluye «cargo con
+ * advertencias» en vez de «ninguna cuadrilla quedo armada».
+ *
+ * Mira el DATO y no el texto de la advertencia: leer el mensaje ataria esta
+ * pantalla a como lo redacta el servidor —y a que ese servidor ya este
+ * desplegado—, asi que bastaria un cambio de palabras para que el aviso
+ * desapareciera sin que nada fallara.
+ */
+function cuadrillasSinArmar(rows: EditableRow[], cat: BulkCatalogos | null) {
+    const supSet = new Set((cat?.supervisores || []).map((x) => rutKey(x.rut)));
+    const porValor = new Map<string, number>();
+    for (const r of rows) {
+        const v = String(r.supervisor || '').trim();
+        if (!v) continue;
+        const sk = rutKey(v);
+        const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
+        if (!supSet.has(sk) && !enArchivo) porValor.set(v, (porValor.get(v) || 0) + 1);
+    }
+    const lista = [...porValor.entries()].map(([valor, personas]) => ({ valor, personas }));
+    return { lista, personas: lista.reduce((a, x) => a + x.personas, 0) };
+}
+
 const campoConError = (r: EditableRow, campo: keyof BulkPreviewRow) =>
     r.errores.some((e) => campoCulpable(e) === campo);
 const campoConAdvertencia = (r: EditableRow, campo: keyof BulkPreviewRow) =>
@@ -82,6 +108,8 @@ export default function PersonasCargaMasiva() {
     const cargaIdUrl = searchParams.get('carga');
     const [step, setStep] = useState<'form' | 'review' | 'result'>(cargaIdUrl ? 'result' : 'form');
     const [uploadFile, setUploadFile] = useState<File | null>(null);
+    const [arrastrando, setArrastrando] = useState(false);
+    const [archivoRechazado, setArchivoRechazado] = useState<string | null>(null);
     const [sendWelcomeEmail, setSendWelcomeEmail] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -158,6 +186,24 @@ export default function PersonasCargaMasiva() {
             }
         } catch { setError('Error de conexión. Intenta nuevamente.'); }
         finally { setLoading(false); }
+    };
+
+    /**
+     * Acepta el archivo, venga del selector o de arrastrarlo.
+     *
+     * Y si no sirve, LO DICE. Antes el selector simplemente no mostraba los
+     * archivos que no eran .xlsx, asi que quien llegaba con un .xls o un .csv
+     * se quedaba mirando una pantalla que no reaccionaba.
+     */
+    const recibirArchivo = (f: File | null) => {
+        setArchivoRechazado(null);
+        if (!f) { setUploadFile(null); return; }
+        if (!f.name.toLowerCase().endsWith('.xlsx')) {
+            setArchivoRechazado(`«${f.name}» no es un archivo .xlsx. Si lo tienes en otro formato, ábrelo en Excel y usa «Guardar como» → Libro de Excel (.xlsx).`);
+            setUploadFile(null);
+            return;
+        }
+        setUploadFile(f);
     };
 
     const updateRow = (idx: number, patch: Partial<EditableRow>) => {
@@ -322,9 +368,22 @@ export default function PersonasCargaMasiva() {
                                     <span className="cm-rotulo-title">Sube el archivo</span>
                                     <span className="cm-rotulo-sub">Solo .xlsx</span>
                                 </div>
+                                {/* El recuadro decia «Arrastra la plantilla completada» y
+                                    no aceptaba que arrastraras nada: solo tenia onClick.
+                                    Al soltar un archivo encima, el navegador hacia lo
+                                    suyo —abrirlo en otra pestaña— y en la pantalla no
+                                    pasaba nada: ni archivo, ni error, ni mensaje. Una
+                                    empresa quedo trabada ahi sin saber que mirar. */}
                                 <div
-                                    className={`cm-dropzone${uploadFile ? ' cm-dropzone--on' : ''}`}
+                                    className={`cm-dropzone${uploadFile ? ' cm-dropzone--on' : ''}${arrastrando ? ' cm-dropzone--sobre' : ''}`}
                                     onClick={() => fileInputRef.current?.click()}
+                                    onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
+                                    onDragLeave={() => setArrastrando(false)}
+                                    onDrop={(e) => {
+                                        e.preventDefault();
+                                        setArrastrando(false);
+                                        recibirArchivo(e.dataTransfer.files?.[0] || null);
+                                    }}
                                 >
                                     <span className="cm-dropzone-icon"><FiUpload size={24} /></span>
                                     <span className="cm-dropzone-text">
@@ -350,7 +409,10 @@ export default function PersonasCargaMasiva() {
                                         </span>
                                     )}
                                 </div>
-                                <input ref={fileInputRef} type="file" accept=".xlsx" style={{ display: 'none' }} onChange={e => setUploadFile(e.target.files?.[0] || null)} />
+                                <input ref={fileInputRef} type="file" accept=".xlsx" style={{ display: 'none' }} onChange={e => recibirArchivo(e.target.files?.[0] || null)} />
+                                {archivoRechazado && (
+                                    <p className="cm-rechazado" role="alert">{archivoRechazado}</p>
+                                )}
                             </section>
 
                             <div className="cm-repisa">
@@ -446,7 +508,40 @@ export default function PersonasCargaMasiva() {
                                 {avisoLote && <span className="cm-lote-n" role="status">{avisoLote}</span>}
                             </section>
 
-                            <div style={{ border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto' }}>
+                            {(() => {
+                                const c = cuadrillasSinArmar(rows, catalogos);
+                                if (!c.lista.length) return null;
+                                return (
+                                    <div className="cm-cuadrillas" role="note">
+                                        <strong>
+                                            {c.lista.length === 1 ? '1 cuadrilla sin armar' : `${c.lista.length} cuadrillas sin armar`}
+                                            {': '}
+                                            {c.personas === 1 ? '1 persona quedará sin supervisor' : `${c.personas} personas quedarán sin supervisor`}.
+                                        </strong>
+                                        <p>
+                                            La columna <em>supervisorRut</em> pide el RUT del supervisor, y el supervisor
+                                            puede venir en este mismo archivo, en cualquier fila, con rol <em>Supervisor</em>.
+                                            Se pueden corregir varias filas a la vez con la edición por lote.
+                                        </p>
+                                        <ul>
+                                            {c.lista.slice(0, 8).map((x) => (
+                                                <li key={x.valor}>{x.valor} <span>({x.personas})</span></li>
+                                            ))}
+                                            {c.lista.length > 8 && <li>y {c.lista.length - 8} más</li>}
+                                        </ul>
+                                    </div>
+                                );
+                            })()}
+
+                            {/* El alto maximo es lo que hace que ESTE div sea el que
+                                scrollea, y de ahi salen dos cosas: el encabezado
+                                pegajoso tiene a que pegarse (antes se anclaba a un
+                                contenedor que no scrolleaba, asi que se iba con la
+                                pagina), y la barra horizontal queda en el borde de
+                                abajo del recuadro en vez de al final de todas las
+                                filas, donde habia que bajar hasta el fondo para
+                                encontrarla. */}
+                            <div className="cm-table-wrap">
                                 <table className="cm-table">
                                     <thead>
                                         <tr>
@@ -757,13 +852,50 @@ export default function PersonasCargaMasiva() {
                    La advertencia se carga igual, así que la fila no se tiñe; el
                    error sí bloquea, y se marca con el acento a la izquierda y en
                    la celda culpable. */
+                .cm-rechazado {
+                    margin: 8px 0 0;
+                    padding: 8px 12px;
+                    font-size: 12.5px;
+                    color: var(--danger-700, var(--danger-alerta));
+                    background: rgba(239, 68, 68, 0.08);
+                    border: 1px solid rgba(239, 68, 68, 0.25);
+                    border-radius: var(--radius-md);
+                }
+                /* Mientras se arrastra encima, el recuadro tiene que responder:
+                   si no, no se sabe si va a aceptarlo hasta soltarlo. */
+                .cm-dropzone--sobre { border-color: var(--accent, var(--primary-600)); background: var(--surface-hover); }
+
+                .cm-cuadrillas {
+                    margin-bottom: var(--space-3);
+                    padding: 10px 14px;
+                    border-radius: var(--radius-md);
+                    background: rgba(234, 179, 8, 0.08);
+                    border: 1px solid rgba(234, 179, 8, 0.3);
+                    font-size: 12.5px;
+                }
+                .cm-cuadrillas p { margin: 4px 0 6px; color: var(--text-secondary); }
+                .cm-cuadrillas em { font-style: normal; font-weight: 600; }
+                .cm-cuadrillas ul { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
+                .cm-cuadrillas li { color: var(--text-primary); }
+                .cm-cuadrillas li span { color: var(--text-secondary); }
+
+                .cm-table-wrap {
+                    border: 1px solid var(--surface-border);
+                    border-radius: var(--radius-md);
+                    /* Deja ver los botones de abajo y el encabezado de la pagina;
+                       el minimo es para que en una pantalla baja siga siendo una
+                       tabla y no una rendija. */
+                    max-height: calc(100dvh - 330px);
+                    min-height: 260px;
+                    overflow: auto;
+                }
                 .cm-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
                 .cm-table th {
                     padding: 9px var(--space-3); text-align: left; white-space: nowrap;
                     font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
                     color: var(--text-secondary); background: var(--surface-card);
                     border-bottom: 1px solid var(--surface-border);
-                    position: sticky; top: 0;
+                    position: sticky; top: 0; z-index: 2;
                 }
                 .cm-table td {
                     padding: var(--space-2) var(--space-3); vertical-align: middle; white-space: nowrap;
