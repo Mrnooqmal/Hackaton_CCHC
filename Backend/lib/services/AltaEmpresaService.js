@@ -22,6 +22,7 @@ const { subirLogoEmpresa, problemaLogo } = require('./LogoEmpresa');
 
 // Misma política que el cambio y el restablecimiento (lib/utils/politicaPassword.js).
 const { problemaPassword: politicaPassword, MIN_PASSWORD } = require('../utils/politicaPassword');
+const { problemaNombreEmpresa } = require('../utils/nombreEmpresa');
 
 /** Edad del administrador: quien firma por la empresa tiene que ser mayor de edad. */
 const EDAD_MINIMA_ADMIN = 18;
@@ -65,7 +66,7 @@ class AltaEmpresaService {
         const tenantService = new TenantService();
         const empresa = validateRut(rutEmpresa);
         const nombreLimpio = typeof nombre === 'string' ? nombre.trim() : '';
-        const slug = nombreLimpio.length >= 3 ? tenantService._generarSlug(nombreLimpio) : null;
+        const slug = problemaNombreEmpresa(nombreLimpio) ? null : tenantService._generarSlug(nombreLimpio);
 
         const [porSlug, porRut] = await Promise.all([
             slug ? tenantService.getBySlug(slug) : null,
@@ -89,7 +90,8 @@ class AltaEmpresaService {
     static async revisar({ nombre, rutEmpresa, admin = {}, password = null, identidad = null }) {
         const errores = [];
 
-        if (!nombre || !String(nombre).trim()) errores.push('Falta el nombre de la empresa');
+        const problemaNombre = problemaNombreEmpresa(nombre);
+        if (problemaNombre) errores.push(problemaNombre);
         const empresa = validateRut(rutEmpresa);
         if (!empresa.valid) errores.push(`El RUT de la empresa no es válido: ${rutEmpresa || '(vacío)'}`);
         const persona = validateRut(admin.rut);

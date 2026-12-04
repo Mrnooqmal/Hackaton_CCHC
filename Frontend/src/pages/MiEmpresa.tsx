@@ -16,6 +16,7 @@ import type { CollectionMode } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useBrand, DEFAULT_PRIMARY_COLOR } from '../context/BrandContext';
 import { SUGGESTED_COLORS } from '../utils/identidadEmpresa';
+import { MIN_NOMBRE_EMPRESA, nombreEmpresaValido } from '../utils/nombreEmpresa';
 import LogoModos from '../components/LogoModos';
 import type { LogosValor } from '../components/LogoModos';
 import { useToast } from '../context/ToastContext';
@@ -556,6 +557,7 @@ function IdentidadTab({ tenant, personas, onSaved, brand, auth, toast }: {
 
     const save = async () => {
         if (!nombre.trim()) { setErr('La razón social no puede quedar vacía.'); return; }
+        if (!nombreEmpresaValido(nombre)) { setErr(`La razón social debe tener al menos ${MIN_NOMBRE_EMPRESA} caracteres.`); return; }
         if (!colorValido) { setErr('El color principal no es un hexadecimal válido (ej. #006edc).'); return; }
         setSaving(true); setErr('');
         try {

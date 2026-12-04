@@ -10,6 +10,7 @@ import {
 import { LuLink2Off } from 'react-icons/lu';
 import '../css/AuthCard.css';
 import { SUGGESTED_COLORS, monograma } from '../utils/identidadEmpresa';
+import { nombreEmpresaValido } from '../utils/nombreEmpresa';
 import LogoModos from '../components/LogoModos';
 import TarjetaAcceso from '../components/TarjetaAcceso';
 import type { LogosValor } from '../components/LogoModos';
@@ -146,7 +147,7 @@ export default function Onboarding() {
     }, [token]);
 
     useEffect(() => {
-        if (!licencia || empresaNombre.length < 3 || !rutValido(empresa.rutEmpresa)) return;
+        if (!licencia || !nombreEmpresaValido(empresaNombre) || !rutValido(empresa.rutEmpresa)) return;
         let vigente = true;
         const espera = setTimeout(async () => {
             try {
@@ -166,7 +167,7 @@ export default function Onboarding() {
         && rutValido(admin.rut)
         && fechaOk(admin.fechaNacimiento);
     const disponibilidadActual = disponibilidad?.clave === claveEmpresa ? disponibilidad : null;
-    const empresaOk = empresaNombre.length >= 3 && rutValido(empresa.rutEmpresa)
+    const empresaOk = nombreEmpresaValido(empresaNombre) && rutValido(empresa.rutEmpresa)
         && !!disponibilidadActual && !disponibilidadActual.nombre && !disponibilidadActual.rutEmpresa;
     const colorOk = COLOR_HEX.test(color);
     const requisitos = [
@@ -402,7 +403,7 @@ export default function Onboarding() {
                                     value={empresa.nombre}
                                     onChange={(e) => setEmpresa({ ...empresa, nombre: e.target.value })}
                                     placeholder="Constructora Ejemplo SpA" />
-                                {empresa.nombre && empresaNombre.length < 3 && (
+                                {empresa.nombre && !nombreEmpresaValido(empresaNombre) && (
                                     <span className="onb-field-hint">Escribe el nombre completo de la empresa</span>
                                 )}
                                 {disponibilidadActual?.nombre && (
