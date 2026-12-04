@@ -52,7 +52,16 @@ export function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[
         if (r.supervisor) {
             const sk = rutKey(r.supervisor);
             const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
-            if (!supSet.has(sk) && !enArchivo) advertencias.push(`Supervisor no encontrado (RUT ${r.supervisor})`);
+            // Mismo texto que el servidor, y por la misma razon: «no es un RUT» y
+            // «ese RUT no esta» son problemas distintos. El mensaje anterior le
+            // llamaba RUT a un nombre, asi que quien lo leia se ponia a buscar
+            // un RUT que nunca habia escrito. Una empresa mando 133 filas con
+            // el nombre del supervisor en esa columna.
+            if (!supSet.has(sk) && !enArchivo) {
+                advertencias.push(rutValido(r.supervisor)
+                    ? `El supervisor con RUT ${r.supervisor} no está en este archivo ni en la empresa`
+                    : `«${r.supervisor}» no es un RUT: esta columna pide el RUT del supervisor, no su nombre`);
+            }
         }
         const estado: EditableRow['estado'] = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
         return { ...r, errores, advertencias, estado };
