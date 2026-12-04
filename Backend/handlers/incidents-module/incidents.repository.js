@@ -61,6 +61,21 @@ async function enParalelo(lista, limite, tarea) {
 const PERMISO_AVISO_REPORTE = PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE;
 
 const ROL_AVISO_SIEMPRE = 'prevencionista';
+const TIPOS_DE_ROL = new Set(['admin', 'jefe_obra', 'prevencionista', 'supervisor', 'trabajador']);
+
+const tipoDeRol = (item, tenant) => {
+    const rol = normalizeRol(item.rol);
+    if (rol === 'admin') return 'admin';
+    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
+    const def = roles.find((r) => r.id === item.rol || r.id === rol || normalizeRol(r.nombre) === rol);
+    if (def?.tipo) return def.tipo;
+    return TIPOS_DE_ROL.has(rol) ? rol : null;
+};
+
+const estaEnLaObra = (item, obraId) => {
+    if (!obraId || !item.obraIds) return false;
+    return [...item.obraIds].includes(obraId);
+};
 
 const TIPO_EN_AVISO = {
     condicion_subestandar: 'hallazgo (condición subestándar)',
@@ -144,7 +159,7 @@ class IncidentsRepository {
         return previews.filter(Boolean);
     }
 
-    async destinatariosDelAviso(tenantId) {
+    async destinatariosDelAviso(tenantId, { obraId = null, clasificacion = null } = {}) {
         if (!tenantId) return [];
         const tenantSafe = await tenantParaPermisos(tenantId, 'incidente.aviso.roles');
         const items = [];
@@ -164,12 +179,20 @@ class IncidentsRepository {
             items.push(...(result.Items || []));
             desde = result.LastEvaluatedKey;
         } while (desde);
-        return items
-            .filter((item) => item.personaId && (
-                normalizeRol(item.rol) === ROL_AVISO_SIEMPRE
-                || personaPuede(item, tenantSafe, PERMISO_AVISO_REPORTE)
-            ))
-            .map((item) => ({ userId: item.personaId, personaId: item.personaId }));
+        const activos = items.filter((item) => item.personaId);
+        const tipo = (item) => tipoDeRol(item, tenantSafe);
+        const enObra = (item) => estaEnLaObra(item, obraId);
+        const prevencion = activos.filter((item) => tipo(item) === ROL_AVISO_SIEMPRE
+            || normalizeRol(item.rol) === ROL_AVISO_SIEMPRE
+            || (tipo(item) === null && personaPuede(item, tenantSafe, PERMISO_AVISO_REPORTE)));
+        const prevencionDeLaObra = prevencion.filter(enObra);
+        const tiposEnObra = clasificacion === 'hallazgo' ? ['supervisor'] : ['supervisor', 'jefe_obra'];
+        const elegidos = [
+            ...(prevencionDeLaObra.length ? prevencionDeLaObra : prevencion),
+            ...activos.filter((item) => enObra(item) && tiposEnObra.includes(tipo(item))),
+        ];
+        const ids = [...new Set(elegidos.map((item) => item.personaId))];
+        return ids.map((personaId) => ({ userId: personaId, personaId }));
     }
 
     async avisarPrevencion(incident, context) {
@@ -187,7 +210,7 @@ class IncidentsRepository {
 
             const destinatarios = (await conNeutro(
                 'incidente.aviso.destinatarios',
-                () => this.destinatariosDelAviso(incident.tenantId),
+                () => this.destinatariosDelAviso(incident.tenantId, { obraId: incident.obraId, clasificacion: incident.clasificacion }),
                 [],
                 { incidentId: incident.incidentId }
             )).filter((p) => p.personaId !== incident.reportadoPor);
