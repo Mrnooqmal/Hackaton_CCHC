@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { cargarTs } = require('./cargar-ts');
 
-const { aplicarEnLote, filasConProblemas, revalidar, valorObras } = cargarTs('cargaMasivaLote.ts');
+const { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras } = cargarTs('cargaMasivaLote.ts');
 
 const CAT = {
     roles: ['Persona trabajadora', 'Supervisor', 'Prevencionista'],
@@ -90,5 +90,23 @@ test('volver a incluir una fila con el mismo RUT que otra la marca como duplicad
     ], CAT);
     const r = aplicarEnLote(rows, new Set([3]), { rol: 'Persona trabajadora' }, CAT);
     assert.ok(de(r, 3).errores.includes('RUT duplicado en el archivo'));
+    assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
+});
+
+test('excluir e incluir en lote cambia solo las seleccionadas, y una fila con error no se incluye', () => {
+    const rows = lote();
+    const fuera = marcarIncluidas(rows, new Set([2, 4]), false, CAT);
+    assert.deepEqual(fuera.map((r) => [r.filaExcel, r.incluir]), [[2, false], [3, false], [4, false]]);
+    const dentro = marcarIncluidas(fuera, new Set([2, 3, 4]), true, CAT);
+    assert.deepEqual(dentro.map((r) => [r.filaExcel, r.incluir]), [[2, true], [3, false], [4, true]]);
+});
+
+test('incluir en lote una fila con el mismo RUT que otra la marca como duplicada', () => {
+    const rows = revalidar([
+        fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora' }),
+        fila(3, { rut: '12.345.678-5', nombre: 'Ana bis', rol: 'Persona trabajadora', incluir: false }),
+    ], CAT);
+    assert.equal(de(rows, 3).estado, 'ok');
+    const r = marcarIncluidas(rows, new Set([3]), true, CAT);
     assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
 });
