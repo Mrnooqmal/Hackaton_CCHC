@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
-import { aplicarEnLote, filasConProblemas, revalidar, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { PageHeader } from '../components/ui';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
@@ -173,7 +173,7 @@ export default function PersonasCargaMasiva() {
         return s;
     });
 
-    const aplicarLote = (destino: 'seleccion' | 'todas') => {
+    const aplicarLote = () => {
         if (!catalogos) return;
         const cambios: Partial<Record<CampoLote, string>> = {};
         if (lote.obras.length) cambios.obra = valorObras(lote.obras, catalogos);
@@ -181,10 +181,19 @@ export default function PersonasCargaMasiva() {
         if (lote.cargo) cambios.cargo = lote.cargo;
         if (lote.rol) cambios.rol = lote.rol;
         if (!Object.keys(cambios).length) { setAvisoLote('Elige al menos un valor para aplicar.'); return; }
-        if (destino === 'seleccion' && !seleccion.size) { setAvisoLote('Selecciona al menos una fila.'); return; }
-        const n = destino === 'todas' ? rows.length : seleccion.size;
-        setRows((prev) => aplicarEnLote(prev, destino === 'todas' ? 'todas' : seleccion, cambios, catalogos));
+        if (!seleccion.size) { setAvisoLote('Selecciona al menos una fila.'); return; }
+        const n = seleccion.size;
+        setRows((prev) => aplicarEnLote(prev, seleccion, cambios, catalogos));
         setAvisoLote(`Aplicado a ${n} fila${n !== 1 ? 's' : ''}.`);
+    };
+
+    const incluirLote = (incluir: boolean) => {
+        if (!catalogos || !seleccion.size) return;
+        const conError = rows.filter((r) => seleccion.has(r.filaExcel) && r.estado === 'error').length;
+        setRows((prev) => marcarIncluidas(prev, seleccion, incluir, catalogos));
+        setAvisoLote(incluir
+            ? `Incluidas en la carga.${conError ? ` ${conError} con error quedan fuera hasta corregirlas.` : ''}`
+            : 'Excluidas de la carga.');
     };
 
     // Paso 2 → 3: crea solo las filas incluidas (JSON).
@@ -386,14 +395,22 @@ export default function PersonasCargaMasiva() {
 
                             <section className="cm-lote" aria-label="Corregir en bloque">
                                 <div className="cm-lote-sel">
+                                    <span className="cm-lote-paso">1. Elige filas</span>
                                     <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set(rows.map((r) => r.filaExcel)))}>Seleccionar todas</button>
                                     <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set(filasConProblemas(rows)))}>Seleccionar las con error o advertencia</button>
                                     {seleccion.size > 0 && (
                                         <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set())}>Quitar selección</button>
                                     )}
                                     <span className="cm-lote-n">{seleccion.size} seleccionada{seleccion.size !== 1 ? 's' : ''}</span>
+                                    {seleccion.size > 0 && (
+                                        <>
+                                            <button type="button" className="cm-filtro" onClick={() => incluirLote(false)}>Excluir de la carga</button>
+                                            <button type="button" className="cm-filtro" onClick={() => incluirLote(true)}>Incluir en la carga</button>
+                                        </>
+                                    )}
                                 </div>
                                 <div className="cm-lote-campos">
+                                    <span className="cm-lote-paso">2. Elige qué cambiar</span>
                                     <details className="cm-lote-obras">
                                         <summary className="cm-input">{lote.obras.length ? `${lote.obras.length} obra${lote.obras.length !== 1 ? 's' : ''}` : 'Obra'}</summary>
                                         <div className="cm-lote-obras-lista">
@@ -422,11 +439,8 @@ export default function PersonasCargaMasiva() {
                                         <option value="">Rol</option>
                                         {catalogos.roles.map((x) => <option key={x} value={x}>{x}</option>)}
                                     </select>
-                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => aplicarLote('seleccion')} disabled={!seleccion.size}>
-                                        Aplicar a {seleccion.size} seleccionada{seleccion.size !== 1 ? 's' : ''}
-                                    </button>
-                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => aplicarLote('todas')}>
-                                        Aplicar a toda la columna
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={aplicarLote} disabled={!seleccion.size}>
+                                        3. Aplicar a {seleccion.size} fila{seleccion.size !== 1 ? 's' : ''}
                                     </button>
                                 </div>
                                 {avisoLote && <span className="cm-lote-n" role="status">{avisoLote}</span>}
@@ -439,7 +453,6 @@ export default function PersonasCargaMasiva() {
                                             <th style={{ width: 36, position: 'sticky', left: 0, zIndex: 2 }}>
                                                 <input type="checkbox" checked={todasVisiblesSeleccionadas} onChange={alternarVisibles} aria-label="Seleccionar todas las filas visibles" />
                                             </th>
-                                            <th style={{ width: 36, position: 'sticky', left: 36, zIndex: 2 }} aria-label="Incluir"></th>
                                             <th style={{ width: 44 }}>Fila</th>
                                             <th style={{ width: 34 }} aria-label="Estado" />
                                             <th>Nombre</th>
@@ -468,11 +481,11 @@ export default function PersonasCargaMasiva() {
                                             return (
                                             <tr key={r.filaExcel} className={`cm-row cm-row-${r.estado}`} style={{ opacity: r.incluir ? 1 : 0.45 }}>
                                                 <td className="cm-sticky-col"><input type="checkbox" checked={seleccion.has(r.filaExcel)} onChange={() => alternarFila(r.filaExcel)} aria-label={`Seleccionar fila ${r.filaExcel}`} /></td>
-                                                <td className="cm-sticky-col cm-sticky-col2"><input type="checkbox" checked={r.incluir} disabled={r.estado === 'error'} onChange={e => updateRow(idx, { incluir: e.target.checked })} title={r.estado === 'error' ? 'No se puede cargar con errores' : 'Incluir en la carga'} /></td>
                                                 <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{r.filaExcel}</td>
                                                 <td>
-                                                    {r.estado === 'ok' && <FiCheck size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Listo" />}
-                                                    {r.estado === 'advertencia' && <FiInfo size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Con advertencia" />}
+                                                    {!r.incluir && r.estado !== 'error' && <span className="cm-nocarga">No se carga</span>}
+                                                    {r.incluir && r.estado === 'ok' && <FiCheck size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Listo" />}
+                                                    {r.incluir && r.estado === 'advertencia' && <FiInfo size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Con advertencia" />}
                                                     {r.estado === 'error' && <FiAlertTriangle size={15} style={{ color: 'var(--danger-alerta)' }} aria-label="Con error" />}
                                                 </td>
                                                 <td><input className={cls('nombre')} style={{ width: 130 }} value={r.nombre} onChange={e => updateRow(idx, { nombre: e.target.value })} /></td>
@@ -757,8 +770,8 @@ export default function PersonasCargaMasiva() {
                     border-top: 1px solid color-mix(in srgb, var(--surface-border) 70%, transparent);
                 }
                 .cm-table td.cm-sticky-col { position: sticky; left: 0; background: var(--surface-card); z-index: 1; }
-                .cm-table td.cm-sticky-col2 { left: 36px; }
-                .cm-table thead th:nth-child(2) { z-index: 3; }
+                .cm-lote-paso { font-size: 12.5px; font-weight: 600; color: var(--text-primary); min-width: 140px; }
+                .cm-nocarga { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
                 .cm-lote { display: flex; flex-direction: column; gap: 10px; padding: var(--space-3) var(--space-4); border: 1px solid var(--surface-border); border-radius: var(--radius-md); }
                 .cm-lote-sel, .cm-lote-campos { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
                 .cm-lote-campos > .cm-input { width: auto; min-width: 150px; }

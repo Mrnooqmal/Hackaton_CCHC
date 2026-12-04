@@ -82,3 +82,13 @@ export function aplicarEnLote(
     );
     return revalidar(incluidas, cat);
 }
+
+export function marcarIncluidas(
+    rows: EditableRow[],
+    filas: Set<number>,
+    incluir: boolean,
+    cat: BulkCatalogos,
+): EditableRow[] {
+    const marcadas = rows.map((r) => (filas.has(r.filaExcel) && (!incluir || r.estado !== 'error') ? { ...r, incluir } : r));
+    return revalidar(marcadas, cat);
+}
