@@ -52,6 +52,7 @@ const DESTINATARIOS_VALIDOS = new Set(Object.values(DESTINATARIO));
 const MEDIOS_VALIDOS = new Set(Object.values(MEDIO));
 const { eventBus } = require('../../lib/events/EventBus');
 const { FirmaRepresentanteService, requiereFirmaRepresentante, ROL_REPRESENTANTE } = require('../../lib/services/FirmaRepresentanteService');
+const { esEvidenciaReutilizable } = require('../../lib/ds44');
 
 /**
  * Si el documento lo firma el representante legal (el Programa de Trabajo
@@ -451,6 +452,7 @@ module.exports.list = conAuditoriaSalud(async (event) => {
         // se filtra en código (la query ya está acotada por tenant).
         if (pendienteDe) {
             documents = documents.filter((doc) => {
+                if (esEvidenciaReutilizable(doc)) return false;
                 const tieneArchivo = Boolean(doc.s3Key || doc.archivoUrl);
                 if (!tieneArchivo) return false;
                 return (doc.asignaciones || []).some(
