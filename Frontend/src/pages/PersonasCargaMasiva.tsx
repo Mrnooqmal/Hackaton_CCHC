@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
+import { aplicarEnLote, filasConProblemas, revalidar, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { PageHeader } from '../components/ui';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
@@ -16,68 +17,9 @@ const ESTADO_CARGA_LABEL: Record<CargaEstado['estado'], string> = {
     encolado_incompleto: 'Detenida: reanúdala',
 };
 
-// Validación local del RUT (mod 11) — para re-validar al vuelo mientras se edita.
-const rutValido = (rut: string): boolean => {
-    const clean = (rut || '').replace(/[.\s-]/g, '').toUpperCase();
-    if (clean.length < 2) return false;
-    const body = clean.slice(0, -1);
-    const dv = clean.slice(-1);
-    if (!/^\d+$/.test(body)) return false;
-    let sum = 0, mul = 2;
-    for (let i = body.length - 1; i >= 0; i -= 1) {
-        sum += parseInt(body[i], 10) * mul;
-        mul = mul === 7 ? 2 : mul + 1;
-    }
-    const res = 11 - (sum % 11);
-    const dvCalc = res === 11 ? '0' : res === 10 ? 'K' : String(res);
-    return dv === dvCalc;
-};
-const rutKey = (r?: string) => (r || '').replace(/[.-]/g, '').toLowerCase();
-
 // Opciones estáticas (coinciden con los desplegables de la plantilla).
 const NIVEL_ESCOLAR_OPC = ['Básica incompleta', 'Básica completa', 'Media incompleta', 'Media completa', 'Técnica', 'Universitaria', 'Postgrado'];
 const RELACION_OPC = ['Cónyuge', 'Conviviente', 'Padre', 'Madre', 'Hijo/a', 'Hermano/a', 'Otro familiar', 'Amigo/a'];
-
-type EditableRow = BulkPreviewRow & { incluir: boolean; _origRut: string; _origTenantDup: boolean };
-
-// Re-valida las filas en el cliente (mismas reglas que el backend, salvo la
-// existencia en la BD que solo se conoce del backend/al confirmar).
-function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[] {
-    const roleSet = new Set(cat.roles.map((r) => r.trim().toLowerCase()));
-    const obraSet = new Set<string>();
-    cat.obras.forEach((o) => {
-        if (o.codigo) obraSet.add(o.codigo.toLowerCase());
-        if (o.label) obraSet.add(o.label.toLowerCase());
-        if (o.obraId) obraSet.add(o.obraId.toLowerCase());
-    });
-    const supSet = new Set(cat.supervisores.map((s) => rutKey(s.rut)));
-    const counts: Record<string, number> = {};
-    rows.forEach((r) => { if (r.incluir) { const k = rutKey(r.rut); if (k) counts[k] = (counts[k] || 0) + 1; } });
-
-    return rows.map((r) => {
-        const errores: string[] = [];
-        const advertencias: string[] = [];
-        if (!r.rut) errores.push('Falta el RUT');
-        else if (!rutValido(r.rut)) errores.push('RUT inválido');
-        if (!r.nombre) errores.push('Falta el nombre');
-        if (!r.rol) errores.push('Falta el rol');
-        else if (roleSet.size && !roleSet.has(r.rol.trim().toLowerCase())) errores.push(`El rol "${r.rol}" no existe en la empresa`);
-        if (r.incluir && rutKey(r.rut) && counts[rutKey(r.rut)] > 1) errores.push('RUT duplicado en el archivo');
-        if (r._origTenantDup && rutKey(r.rut) === rutKey(r._origRut)) errores.push('Ya existe una persona con este RUT');
-
-        if (r.obra) {
-            const noRes = String(r.obra).split(',').map((t) => t.trim()).filter(Boolean).filter((t) => !obraSet.has(t.toLowerCase()));
-            if (noRes.length) advertencias.push(`Obra no encontrada: ${noRes.join(', ')}`);
-        }
-        if (r.supervisor) {
-            const sk = rutKey(r.supervisor);
-            const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
-            if (!supSet.has(sk) && !enArchivo) advertencias.push(`Supervisor no encontrado (RUT ${r.supervisor})`);
-        }
-        const estado: EditableRow['estado'] = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
-        return { ...r, errores, advertencias, estado };
-    });
-}
 
 const ESTADO_ORDER: Record<string, number> = { error: 0, advertencia: 1, ok: 2 };
 
@@ -154,6 +96,9 @@ export default function PersonasCargaMasiva() {
     // Con planillas largas lo que importa son las filas que no pasan: el filtro
     // deja ver solo esas sin perder el recuento total, que manda arriba.
     const [soloProblemas, setSoloProblemas] = useState(false);
+    const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
+    const [lote, setLote] = useState<{ obras: string[]; supervisor: string; cargo: string; rol: string }>({ obras: [], supervisor: '', cargo: '', rol: '' });
+    const [avisoLote, setAvisoLote] = useState('');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const readFileAsBase64 = (file: File) => new Promise<string>((resolve, reject) => {
@@ -204,6 +149,9 @@ export default function PersonasCargaMasiva() {
                 editables.sort((a, b) => (ESTADO_ORDER[a.estado] - ESTADO_ORDER[b.estado]) || (a.filaExcel - b.filaExcel));
                 setRows(editables);
                 setCatalogos(res.data.catalogos);
+                setSeleccion(new Set());
+                setLote({ obras: [], supervisor: '', cargo: '', rol: '' });
+                setAvisoLote('');
                 setStep('review');
             } else {
                 setError(res.error || 'No se pudo validar el archivo.');
@@ -217,6 +165,26 @@ export default function PersonasCargaMasiva() {
             const next = prev.map((r, i) => (i === idx ? { ...r, ...patch } : r));
             return catalogos ? revalidar(next, catalogos) : next;
         });
+    };
+
+    const alternarFila = (fila: number) => setSeleccion((prev) => {
+        const s = new Set(prev);
+        if (s.has(fila)) s.delete(fila); else s.add(fila);
+        return s;
+    });
+
+    const aplicarLote = (destino: 'seleccion' | 'todas') => {
+        if (!catalogos) return;
+        const cambios: Partial<Record<CampoLote, string>> = {};
+        if (lote.obras.length) cambios.obra = valorObras(lote.obras, catalogos);
+        if (lote.supervisor) cambios.supervisor = lote.supervisor;
+        if (lote.cargo) cambios.cargo = lote.cargo;
+        if (lote.rol) cambios.rol = lote.rol;
+        if (!Object.keys(cambios).length) { setAvisoLote('Elige al menos un valor para aplicar.'); return; }
+        if (destino === 'seleccion' && !seleccion.size) { setAvisoLote('Selecciona al menos una fila.'); return; }
+        const n = destino === 'todas' ? rows.length : seleccion.size;
+        setRows((prev) => aplicarEnLote(prev, destino === 'todas' ? 'todas' : seleccion, cambios, catalogos));
+        setAvisoLote(`Aplicado a ${n} fila${n !== 1 ? 's' : ''}.`);
     };
 
     // Paso 2 → 3: crea solo las filas incluidas (JSON).
@@ -288,6 +256,12 @@ export default function PersonasCargaMasiva() {
     const conError = rows.filter((r) => r.estado === 'error').length;
     const conAdv = rows.filter((r) => r.estado === 'advertencia').length;
     const visibles = soloProblemas ? rows.filter((r) => r.estado !== 'ok') : rows;
+    const todasVisiblesSeleccionadas = visibles.length > 0 && visibles.every((r) => seleccion.has(r.filaExcel));
+    const alternarVisibles = () => setSeleccion((prev) => {
+        const s = new Set(prev);
+        visibles.forEach((r) => (todasVisiblesSeleccionadas ? s.delete(r.filaExcel) : s.add(r.filaExcel)));
+        return s;
+    });
 
     return (
         <>
@@ -410,11 +384,62 @@ export default function PersonasCargaMasiva() {
                                 </button>
                             </div>
 
+                            <section className="cm-lote" aria-label="Corregir en bloque">
+                                <div className="cm-lote-sel">
+                                    <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set(rows.map((r) => r.filaExcel)))}>Seleccionar todas</button>
+                                    <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set(filasConProblemas(rows)))}>Seleccionar las con error o advertencia</button>
+                                    {seleccion.size > 0 && (
+                                        <button type="button" className="cm-filtro" onClick={() => setSeleccion(new Set())}>Quitar selección</button>
+                                    )}
+                                    <span className="cm-lote-n">{seleccion.size} seleccionada{seleccion.size !== 1 ? 's' : ''}</span>
+                                </div>
+                                <div className="cm-lote-campos">
+                                    <details className="cm-lote-obras">
+                                        <summary className="cm-input">{lote.obras.length ? `${lote.obras.length} obra${lote.obras.length !== 1 ? 's' : ''}` : 'Obra'}</summary>
+                                        <div className="cm-lote-obras-lista">
+                                            {catalogos.obras.length === 0 && <span className="cm-lote-n">La empresa no tiene obras.</span>}
+                                            {catalogos.obras.map((o) => (
+                                                <label key={o.obraId} className="cm-check">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={lote.obras.includes(o.obraId)}
+                                                        onChange={(e) => setLote((l) => ({ ...l, obras: e.target.checked ? [...l.obras, o.obraId] : l.obras.filter((x) => x !== o.obraId) }))}
+                                                    />
+                                                    {o.label}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </details>
+                                    <select className="cm-input" aria-label="Supervisor" value={lote.supervisor} onChange={(e) => setLote((l) => ({ ...l, supervisor: e.target.value }))}>
+                                        <option value="">Supervisor</option>
+                                        {catalogos.supervisores.map((x) => <option key={x.rut} value={x.rut}>{x.nombre} ({x.rut})</option>)}
+                                    </select>
+                                    <select className="cm-input" aria-label="Cargo" value={lote.cargo} onChange={(e) => setLote((l) => ({ ...l, cargo: e.target.value }))}>
+                                        <option value="">Cargo</option>
+                                        {catalogos.cargos.map((x) => <option key={x} value={x}>{x}</option>)}
+                                    </select>
+                                    <select className="cm-input" aria-label="Rol" value={lote.rol} onChange={(e) => setLote((l) => ({ ...l, rol: e.target.value }))}>
+                                        <option value="">Rol</option>
+                                        {catalogos.roles.map((x) => <option key={x} value={x}>{x}</option>)}
+                                    </select>
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={() => aplicarLote('seleccion')} disabled={!seleccion.size}>
+                                        Aplicar a {seleccion.size} seleccionada{seleccion.size !== 1 ? 's' : ''}
+                                    </button>
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => aplicarLote('todas')}>
+                                        Aplicar a toda la columna
+                                    </button>
+                                </div>
+                                {avisoLote && <span className="cm-lote-n" role="status">{avisoLote}</span>}
+                            </section>
+
                             <div style={{ border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto' }}>
                                 <table className="cm-table">
                                     <thead>
                                         <tr>
-                                            <th style={{ width: 36, position: 'sticky', left: 0, zIndex: 2 }}></th>
+                                            <th style={{ width: 36, position: 'sticky', left: 0, zIndex: 2 }}>
+                                                <input type="checkbox" checked={todasVisiblesSeleccionadas} onChange={alternarVisibles} aria-label="Seleccionar todas las filas visibles" />
+                                            </th>
+                                            <th style={{ width: 36, position: 'sticky', left: 36, zIndex: 2 }} aria-label="Incluir"></th>
                                             <th style={{ width: 44 }}>Fila</th>
                                             <th style={{ width: 34 }} aria-label="Estado" />
                                             <th>Nombre</th>
@@ -442,7 +467,8 @@ export default function PersonasCargaMasiva() {
                                                 `cm-input${campoConError(r, campo) ? ' cm-input--err' : campoConAdvertencia(r, campo) ? ' cm-input--adv' : ''}`;
                                             return (
                                             <tr key={r.filaExcel} className={`cm-row cm-row-${r.estado}`} style={{ opacity: r.incluir ? 1 : 0.45 }}>
-                                                <td className="cm-sticky-col"><input type="checkbox" checked={r.incluir} disabled={r.estado === 'error'} onChange={e => updateRow(idx, { incluir: e.target.checked })} title={r.estado === 'error' ? 'No se puede cargar con errores' : 'Incluir en la carga'} /></td>
+                                                <td className="cm-sticky-col"><input type="checkbox" checked={seleccion.has(r.filaExcel)} onChange={() => alternarFila(r.filaExcel)} aria-label={`Seleccionar fila ${r.filaExcel}`} /></td>
+                                                <td className="cm-sticky-col cm-sticky-col2"><input type="checkbox" checked={r.incluir} disabled={r.estado === 'error'} onChange={e => updateRow(idx, { incluir: e.target.checked })} title={r.estado === 'error' ? 'No se puede cargar con errores' : 'Incluir en la carga'} /></td>
                                                 <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{r.filaExcel}</td>
                                                 <td>
                                                     {r.estado === 'ok' && <FiCheck size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Listo" />}
@@ -731,6 +757,15 @@ export default function PersonasCargaMasiva() {
                     border-top: 1px solid color-mix(in srgb, var(--surface-border) 70%, transparent);
                 }
                 .cm-table td.cm-sticky-col { position: sticky; left: 0; background: var(--surface-card); z-index: 1; }
+                .cm-table td.cm-sticky-col2 { left: 36px; }
+                .cm-table thead th:nth-child(2) { z-index: 3; }
+                .cm-lote { display: flex; flex-direction: column; gap: 10px; padding: var(--space-3) var(--space-4); border: 1px solid var(--surface-border); border-radius: var(--radius-md); }
+                .cm-lote-sel, .cm-lote-campos { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+                .cm-lote-campos > .cm-input { width: auto; min-width: 150px; }
+                .cm-lote-n { font-size: 12.5px; color: var(--text-secondary); }
+                .cm-lote-obras { position: relative; }
+                .cm-lote-obras > summary { list-style: none; cursor: pointer; min-width: 150px; }
+                .cm-lote-obras-lista { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 240px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; box-shadow: var(--shadow-md, 0 6px 20px rgba(0,0,0,.12)); }
                 .cm-table thead th:first-child { z-index: 3; }
                 .cm-row-error td:first-child { box-shadow: inset 2px 0 0 var(--danger-alerta); }
                 .cm-obs { white-space: normal; max-width: 260px; color: var(--text-secondary); font-size: 11.5px; }
