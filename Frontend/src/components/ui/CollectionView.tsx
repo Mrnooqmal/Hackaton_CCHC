@@ -12,6 +12,7 @@ export interface CollectionViewProps {
   mode: CollectionMode;
   onModeChange: (m: CollectionMode) => void;
   count?: number;
+  total?: number;
   /** Sustantivo del recuento ("persona", "obra"…). Por omisión, "elemento". */
   countNoun?: string;
   /** Pie de la colección: paginación, «Cargar más», totales. */
@@ -24,7 +25,7 @@ export interface CollectionViewProps {
 export default function CollectionView({
   searchValue, onSearchChange, searchPlaceholder,
   filters, sort, mode, onModeChange,
-  count, countNoun = 'elemento', footer, list, grid, actions,
+  count, total, countNoun = 'elemento', footer, list, grid, actions,
 }: CollectionViewProps) {
   return (
     <div className="ui-collection">
@@ -38,7 +39,11 @@ export default function CollectionView({
           {filters && <div className="ui-collection-filters">{filters}</div>}
           {sort && <div className="ui-collection-sort">{sort}</div>}
           {count !== undefined && (
-            <span className="ui-collection-count">{count} {countNoun}{count !== 1 ? 's' : ''}</span>
+            <span className="ui-collection-count">
+              {total !== undefined && total !== count
+                ? `${count} de ${total} ${countNoun}${total !== 1 ? 's' : ''}`
+                : `${count} ${countNoun}${count !== 1 ? 's' : ''}`}
+            </span>
           )}
         </div>
         <div className="ui-collection-toolbar-right">

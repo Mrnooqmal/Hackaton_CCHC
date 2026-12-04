@@ -1568,6 +1568,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                             />
                         </label>
                         <span className="eq2-count-text">
+                            {searchAssigned && `${activeAssigned.filter(matchesSearch).length} de `}
                             {activeAssigned.length} persona{activeAssigned.length !== 1 ? 's' : ''}
                             {' · '}
                             {supervisores.length} cuadrilla{supervisores.length !== 1 ? 's' : ''}

@@ -111,16 +111,14 @@ export default function PersonasManagement() {
         if (!tenantId || isMissingObra || isObraScoped) { setPersonas([]); setLoading(false); return; }
         setLoading(true);
         try {
-            const filters: any = {};
-            if (filterRol) filters.rol = filterRol;
-            const res = await personasApi.list(tenantId, filters);
+            const res = await personasApi.list(tenantId);
             if (res.success && res.data) setPersonas(res.data.personas || []);
             else setError(res.error || 'Error al cargar personas');
         } catch { setError('Error de conexión'); }
         finally { setLoading(false); }
     };
 
-    useEffect(() => { fetchPersonas(); }, [tenantId, filterRol, selectedObraId, isObraScoped]);
+    useEffect(() => { fetchPersonas(); }, [tenantId, selectedObraId, isObraScoped]);
 
     useEffect(() => { setVisibles(PAGINA); }, [searchTerm, filterRol, filterCargo]);
 
@@ -129,8 +127,9 @@ export default function PersonasManagement() {
         const rut = p.rut.toLowerCase().replace(/[.-]/g, '');
         const matchesSearch = p.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
             (p.apellido || '').toLowerCase().includes(searchTerm.toLowerCase()) || rut.includes(s);
+        const matchesRol = !filterRol || p.rol === filterRol;
         const matchesCargo = !filterCargo || p.cargo === filterCargo;
-        return matchesSearch && matchesCargo;
+        return matchesSearch && matchesRol && matchesCargo;
     });
 
     const obraNombre = selectedObra?.nombre || selectedObra?.codigo || 'la obra activa';
@@ -329,6 +328,7 @@ export default function PersonasManagement() {
                         onSearchChange={setSearchTerm}
                         searchPlaceholder="Buscar por nombre o RUT…"
                         count={loading ? undefined : filtered.length}
+                        total={loading ? undefined : personas.length}
                         mode={mode}
                         onModeChange={setMode}
                         filters={
