@@ -246,15 +246,43 @@ test('regla 5: el mandato no puede exceder 2 años desde la elección', () => {
         'acortar el mandato sí se permite');
 });
 
-test('regla 10: la constitución no puede ser anterior a la creación del ámbito', () => {
-    const errores = validarFechasOrgano({
+test('se registra un órgano constituido antes de usar la plataforma', () => {
+    assert.deepEqual(validarFechasOrgano({
         tipo: T.COMITE_PARITARIO,
-        fechaEleccionODesignacion: '2026-01-10',
-        fechaConstitucion: '2026-01-15',
-        fechaCreacionAmbito: '2026-03-01',
+        fechaEleccionODesignacion: '2025-03-10',
+        fechaConstitucion: '2025-03-15',
         ahora: new Date('2026-09-08T12:00:00Z'),
-    });
-    assert.ok(errores.some((e) => /anterior a la creación/.test(e)), errores.join(' | '));
+    }), []);
+});
+
+test('regla 5: el tope del mandato se compara por día, no por hora', () => {
+    assert.deepEqual(validarFechasOrgano({
+        tipo: T.COMITE_PARITARIO,
+        fechaEleccionODesignacion: '2024-04-05T15:00:00.000Z',
+        fechaTerminoMandato: '2026-04-05T16:00:00.000Z',
+        ahora: new Date('2026-09-08T12:00:00Z'),
+    }), []);
+});
+
+test('un documento vinculado que no está en la lista no rompe la completitud', () => {
+    const { DEFINICIONES_ESTRUCTURA } = require('../lib/completitud-estructura');
+    const organo = {
+        tipo: T.COMITE_PARITARIO,
+        estado: 'Vigente',
+        fechaTerminoMandato: '2028-01-10',
+        documentos: Object.fromEntries(
+            ['comprobanteDT']
+                .map((clave) => [clave, 'doc-ausente'])
+        ),
+    };
+    const ctx = {
+        organos: [organo], reuniones: [], documentos: [], miembros: [],
+        obligaciones: { [T.COMITE_PARITARIO]: { obligatorio: true } },
+        dotacion: 30, ahora: new Date('2026-09-08T12:00:00Z'),
+    };
+    for (const definicion of DEFINICIONES_ESTRUCTURA) {
+        assert.doesNotThrow(() => definicion.evaluar(ctx), String(definicion.item));
+    }
 });
 
 test('regla 8: no se marca una reunión realizada sin acta', () => {

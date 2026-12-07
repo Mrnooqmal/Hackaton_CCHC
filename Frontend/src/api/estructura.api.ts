@@ -96,7 +96,6 @@ export interface ResumenEstructura {
         organoId: string; tipo: TipoOrgano; ambito: Ambito; obraId: string | null; personaIds: string[];
     }>;
     registrosIndicadores: { perfil: 'extendido' | 'minimo'; itemFuf: number; articulo: string } | null;
-    fechaCreacionAmbito: string | null;
 }
 
 /** Origen de la medida (Art. 70). Son los cuatro que nombra el decreto. */

@@ -151,6 +151,15 @@ const personaService = new PersonaService();
 const tenantService = new TenantService();
 const obraService = new ObraService();
 
+const dotacionDeclaradaDelAmbito = async (tenantId, ambito, obraId) => {
+    if (ambito === EP.AMBITO.OBRA) {
+        const obra = await obraService.getById(obraId);
+        return { declarada: obra?.dotacionDeclarada ?? null, observacion: obra?.dotacionObservacion ?? null };
+    }
+    const tenant = await tenantService.getById(tenantId);
+    return { declarada: tenant?.toSafeFormat().cantidadTrabajadores || null, observacion: null };
+};
+
 /** Traduce un ErrorValidacion de dominio a respuesta 400 con el detalle. */
 const responderError = (err) => {
     if (err instanceof ErrorValidacion || err.name === 'ErrorValidacion') {
@@ -231,25 +240,11 @@ module.exports.estructuraHandler = async (event) => {
 
             // La dotación declarada (override manual) vive donde ya se guarda el
             // ámbito: en la obra o en la empresa. No se crea histórico aparte.
-            let declarada = null;
-            let observacion = null;
-            let fechaCreacionAmbito = null;
-            if (ambito === EP.AMBITO.OBRA) {
-                const obra = await obraService.getById(obraId);
-                declarada = obra?.dotacionDeclarada ?? null;
-                observacion = obra?.dotacionObservacion ?? null;
-                fechaCreacionAmbito = obra?.createdAt ?? null;
-            } else {
-                const tenant = await tenantService.getById(tenantId);
-                const safe = tenant ? tenant.toSafeFormat() : null;
-                declarada = safe?.cantidadTrabajadores || null;
-                fechaCreacionAmbito = safe?.createdAt ?? null;
-            }
+            const { declarada, observacion } = await dotacionDeclaradaDelAmbito(tenantId, ambito, obraId);
 
             const resumen = await estructuraService.resumenAmbito({
                 tenantId, ambito, obraId, personas,
                 dotacionDeclarada: declarada, dotacionObservacion: observacion,
-                fechaCreacionAmbito,
             });
             return success(resumen);
         }
@@ -413,18 +408,7 @@ module.exports.estructuraHandler = async (event) => {
             const personas = await personaService.listByTenant(tenantId, { incluirBloqueadas: true });
             const organosAmbito = await estructuraService.listarOrganos(tenantId, { ambito, obraId });
 
-            let declarada = null;
-            let fechaCreacionAmbito = null;
-            if (ambito === EP.AMBITO.OBRA) {
-                const obra = await obraService.getById(obraId);
-                declarada = obra?.dotacionDeclarada ?? null;
-                fechaCreacionAmbito = obra?.createdAt ?? null;
-            } else {
-                const tenant = await tenantService.getById(tenantId);
-                const safe = tenant ? tenant.toSafeFormat() : null;
-                declarada = safe?.cantidadTrabajadores || null;
-                fechaCreacionAmbito = safe?.createdAt ?? null;
-            }
+            const { declarada } = await dotacionDeclaradaDelAmbito(tenantId, ambito, obraId);
             const calculada = ambito === EP.AMBITO.OBRA
                 ? EP.dotacionDeObra(personas, obraId)
                 : EP.dotacionDeEmpresa(personas);
@@ -439,7 +423,6 @@ module.exports.estructuraHandler = async (event) => {
                 miembros: body.miembros || [],
                 dotacion,
                 hayCphsVigente: EP.hayCphsVigente(organosAmbito),
-                fechaCreacionAmbito,
                 creadoPor: sesion.personaId,
             });
             return created({ message: 'Órgano preventivo constituido', organo });

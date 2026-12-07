@@ -264,7 +264,8 @@ export default function EstructuraConstituir() {
 
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
                                 <button className="btn btn-secondary" type="button" onClick={() => navigate(-1)}>Cancelar</button>
-                                <button className="btn btn-primary" type="button" onClick={() => setPaso('integrantes')}>Continuar</button>
+                                <button className="btn btn-primary" type="button" disabled={!fechaOrigen || !fechaConstitucion}
+                                    onClick={() => setPaso('integrantes')}>Continuar</button>
                             </div>
                         </div>
                     )}
