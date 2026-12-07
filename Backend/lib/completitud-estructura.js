@@ -52,7 +52,7 @@ const docOrgano = (ctx, tipo, clave) => {
     const o = vigente(ctx, tipo) || cualquiera(ctx, tipo);
     const documentoId = o?.documentos?.[clave];
     if (!documentoId) return null;
-    return (ctx.documentos || []).find((d) => d.documentId === documentoId) || { documentId, s3Key: 'vinculado' };
+    return (ctx.documentos || []).find((d) => d.documentId === documentoId) || { documentId: documentoId, s3Key: 'vinculado' };
 };
 
 /** Cuando el órgano no existe, sus requisitos derivados no aplican todavía. */

@@ -239,7 +239,7 @@ function fechaTerminoMandato(fechaEleccionISO, anios = ANIOS_MANDATO) {
     const d = new Date(fechaEleccionISO);
     if (Number.isNaN(d.getTime())) return null;
     const fin = new Date(d);
-    fin.setFullYear(fin.getFullYear() + anios);
+    fin.setUTCFullYear(fin.getUTCFullYear() + anios);
     return fin.toISOString();
 }
 
@@ -341,13 +341,12 @@ function validarMiembros(miembros, tipo = TIPO_ORGANO.COMITE_PARITARIO) {
 }
 
 /**
- * Reglas 5, 6 y 10 sobre las fechas de constitución de un órgano.
+ * Reglas 5 y 6 sobre las fechas de constitución de un órgano.
  *
  * @param {object} p
  * @param {string} p.fechaEleccionODesignacion
  * @param {string} [p.fechaConstitucion]
  * @param {string} [p.fechaTerminoMandato]
- * @param {string} [p.fechaCreacionAmbito] Creación de la empresa u obra (regla 10).
  * @param {Date}   [p.ahora]
  */
 function validarFechasOrgano({
@@ -355,7 +354,6 @@ function validarFechasOrgano({
     fechaEleccionODesignacion,
     fechaConstitucion = null,
     fechaTerminoMandato = null,
-    fechaCreacionAmbito = null,
     ahora = new Date(),
 } = {}) {
     const errores = [];
@@ -382,13 +380,6 @@ function validarFechasOrgano({
             if (constitucion.getTime() < eleccion.getTime()) {
                 errores.push('La constitución no puede ser anterior a la elección.');
             }
-            // Regla 10: no anterior a la creación de la empresa u obra.
-            if (fechaCreacionAmbito) {
-                const creacion = new Date(fechaCreacionAmbito);
-                if (!Number.isNaN(creacion.getTime()) && constitucion.getTime() < creacion.getTime()) {
-                    errores.push('La constitución no puede ser anterior a la creación de la empresa u obra.');
-                }
-            }
         }
     }
 
@@ -397,10 +388,10 @@ function validarFechasOrgano({
     if (tieneMandato(tipo) && fechaTerminoMandato) {
         const termino = new Date(fechaTerminoMandato);
         const tope = new Date(eleccion);
-        tope.setFullYear(tope.getFullYear() + ANIOS_MANDATO);
+        tope.setUTCFullYear(tope.getUTCFullYear() + ANIOS_MANDATO);
         if (Number.isNaN(termino.getTime())) {
             errores.push('La fecha de término del mandato no es válida.');
-        } else if (termino.getTime() > tope.getTime()) {
+        } else if (termino.toISOString().slice(0, 10) > tope.toISOString().slice(0, 10)) {
             errores.push(`El mandato no puede exceder ${ANIOS_MANDATO} años desde la elección (Art. 23).`);
         } else if (termino.getTime() <= eleccion.getTime()) {
             errores.push('El término del mandato debe ser posterior a la elección.');

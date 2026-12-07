@@ -25,11 +25,11 @@ Verificado con un script contra el código real, no por lectura. **17/17 pasan.*
 | AC-7 Ni titular y suplente, ni ambos estamentos | `validarMiembros` |
 | AC-8 Reunión realizada exige acta | `validarReunionRealizada` + guard en el servicio |
 | AC-9 Firma pendiente impide `Cumplido` | `lib/completitud.js:firmasPendientes` |
-| AC-10 Constitución no anterior al ámbito | `validarFechasOrgano` |
+| AC-10 Constitución no anterior al ámbito | Retirada el 2026-12-07: comparaba contra el alta en la plataforma e impedía registrar órganos ya constituidos |
 | AC-11 Disolver cancela reuniones futuras | `cancelarReunionesFuturas` |
 | ESP Espejos sincronizados | Cortes 25/10/100 idénticos en backend y frontend |
 
-Todas están implementadas como **validaciones de dominio**, no de formulario: se
+Las vigentes están implementadas como **validaciones de dominio**, no de formulario: se
 sostienen aunque se llame la API directamente.
 
 ## Sección 12 — Cobertura del checklist

@@ -230,7 +230,7 @@ export function fechaTerminoMandato(fechaEleccionISO: string | null, anios = ANI
     const d = new Date(fechaEleccionISO);
     if (Number.isNaN(d.getTime())) return null;
     const fin = new Date(d);
-    fin.setFullYear(fin.getFullYear() + anios);
+    fin.setUTCFullYear(fin.getUTCFullYear() + anios);
     return fin.toISOString();
 }
 

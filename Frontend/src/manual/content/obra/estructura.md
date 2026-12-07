@@ -41,21 +41,24 @@ obligatorio, el botón dice **Constituir de todas formas**; si el mandato venci�
 
 ![Panel de estructura preventiva con el botón para constituir](/img/estructura/constituir.png)
 
-Se abre el formulario, en tres pasos:
+Se abre el formulario. El comité paritario tiene tres pasos; los demás órganos solo los dos
+primeros:
 
 ![Formulario para constituir el órgano, paso Datos](/img/estructura/formulario.png)
 
 1. **Datos** — la **fecha de elección de los representantes**, la **fecha de constitución**
-   (ninguna puede ser futura) y el **término del mandato**.
+   (ninguna puede ser futura) y el **término del mandato**. Si el órgano ya existía antes de usar
+   la plataforma, ingresa sus fechas reales: en el comité paritario, las reuniones mensuales ya
+   pasadas quedan **sin acta** hasta que las registres.
    En el comité paritario, el mandato dura **2 años** desde la elección (Art. 23): la plataforma
    lo calcula, y solo se puede acortar, nunca extender.
 2. **Integrantes** — para cada persona: su **estamento** (*Entidad empleadora*, designado, o
    *Personas trabajadoras*, electo), su **calidad** (*Titular* o *Suplente*) y su **cargo**
    (*Presidente*, *Secretario* o *Integrante*). La plataforma te avisa si falta corregir algo de
    la composición.
-3. **Documentos** — según el órgano: acta de elección, designación de la entidad empleadora,
-   acta de constitución, comprobante de registro en la Dirección del Trabajo, registro Seremi del
-   experto, designación del encargado o capacitación del organismo administrador.
+3. **Documentos** (solo comité paritario) — aquí no se adjunta nada: toca **Constituir
+   comité**. Los documentos se cargan después, en la ficha del órgano. Mientras falten, queda
+   vigente con la documentación pendiente, salvo que su mandato ya haya terminado.
 
 > La plataforma **no verifica** que las personas cumplan los requisitos legales del cargo ni que
 > la designación sea válida: eso es responsabilidad de la empresa. Aquí se registra quién

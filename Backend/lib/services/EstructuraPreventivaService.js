@@ -138,7 +138,7 @@ class EstructuraPreventivaService {
     async constituirOrgano({
         tenantId, ambito, obraId = null, tipo,
         fechaEleccionODesignacion, fechaConstitucion = null, fechaTerminoMandato = null,
-        miembros = [], dotacion = 0, hayCphsVigente = false, fechaCreacionAmbito = null,
+        miembros = [], dotacion = 0, hayCphsVigente = false,
         creadoPor = null, ahora = new Date(),
     }) {
         if (!tenantId) throw new Error('tenantId es requerido');
@@ -162,7 +162,7 @@ class EstructuraPreventivaService {
         const errores = [
             ...EP.validarFechasOrgano({
                 tipo, fechaEleccionODesignacion, fechaConstitucion,
-                fechaTerminoMandato: terminoCalculado, fechaCreacionAmbito, ahora,
+                fechaTerminoMandato: terminoCalculado, ahora,
             }),
             ...EP.validarMiembros(miembros, tipo),
         ];
@@ -460,7 +460,7 @@ class EstructuraPreventivaService {
      * comité, el delegado o el DPR como receptores. La distribución documental,
      * los acuses y los plazos son de sus propios encargos.
      */
-    async resumenAmbito({ tenantId, ambito, obraId = null, personas = [], dotacionDeclarada = null, dotacionObservacion = null, fechaCreacionAmbito = null, ahora = new Date() }) {
+    async resumenAmbito({ tenantId, ambito, obraId = null, personas = [], dotacionDeclarada = null, dotacionObservacion = null, ahora = new Date() }) {
         const calculada = ambito === EP.AMBITO.OBRA
             ? EP.dotacionDeObra(personas, obraId)
             : EP.dotacionDeEmpresa(personas);
@@ -489,7 +489,6 @@ class EstructuraPreventivaService {
             registrosIndicadores: ambito === EP.AMBITO.EMPRESA
                 ? EP.perfilRegistrosIndicadores(dot.dotacion)
                 : null,
-            fechaCreacionAmbito,
         };
     }
 
