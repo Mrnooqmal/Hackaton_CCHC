@@ -39,6 +39,7 @@ export const PERMISSIONS = {
     INCIDENTES_HISTORIAL: 'incidentes.historial',
     INCIDENTES_REPORTAR: 'incidentes.reportar',
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
+    INCIDENTES_ANULAR: 'incidentes.anular',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
     // Actividades
@@ -122,6 +123,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
             { key: PERMISSIONS.INCIDENTES_HISTORIAL, label: 'Ver historial' },
             { key: PERMISSIONS.INCIDENTES_REPORTAR, label: 'Reportar incidente', nota: 'Reportar un hallazgo está siempre permitido.' },
             { key: PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, label: 'Calificar accidente' },
+            { key: PERMISSIONS.INCIDENTES_ANULAR, label: 'Anular reportes', nota: 'Quita un reporte creado por error de listados e indicadores. Queda guardado con el motivo.' },
         ],
     },
     {
@@ -186,7 +188,7 @@ export const DEFAULT_ROLE_PRESETS: Record<string, PermissionKey[]> = {
         PERMISSIONS.REPOSITORIO_VER, PERMISSIONS.REPOSITORIO_SUBIR,
         PERMISSIONS.FIRMAS_CREAR,
         PERMISSIONS.INCIDENTES_ESTADISTICAS, PERMISSIONS.INCIDENTES_HISTORIAL, PERMISSIONS.INCIDENTES_REPORTAR,
-        PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE,
+        PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, PERMISSIONS.INCIDENTES_ANULAR,
         PERMISSIONS.ENCUESTAS_CREAR,
         PERMISSIONS.ACTIVIDADES_VER, PERMISSIONS.ACTIVIDADES_CREAR, PERMISSIONS.ACTIVIDADES_PLANIFICAR,
         // El prevencionista es quien responde por los respaldos DS44 del EPP.

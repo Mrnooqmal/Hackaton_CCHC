@@ -197,6 +197,7 @@ class RegistroService {
             items = (res.Items || []).filter(i => i.tenantId === tenantId);
         }
         return items.filter(i =>
+            !i.anuladoEl &&
             (!obraId || i.obraId === obraId) &&
             RegistroService.enPeriodo(i.fecha, periodo)
         );

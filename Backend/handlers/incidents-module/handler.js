@@ -20,6 +20,7 @@ const {
 } = require('../../lib/casos');
 const { resumenDelCaso, evaluarCierre, ERROR_ANONIMIZADO } = require('../../lib/casos-servidor');
 const auditoria = require('../../lib/gobernanza/auditoria');
+const { vigente } = require('../../lib/incidentes-lectura');
 
 const incidentsRepo = new IncidentsRepository();
 const router = Router();
@@ -47,7 +48,7 @@ const sesionDe = (request) => conSesion(request.event);
  */
 const incidenteDelTenant = async (incidentId, sesion) => {
     const item = await conNeutro('incidente.pertenencia', () => incidentsRepo.getItem(incidentId), null);
-    return item && item.tenantId === sesion.tenantId ? item : null;
+    return item && item.tenantId === sesion.tenantId && vigente(item) ? item : null;
 };
 
 /**
@@ -132,6 +133,7 @@ router
     .put('/incidents/:id/triaje', clasificar)
     .put('/incidents/:id/cerrar', cerrar)
     .put('/incidents/:id/reabrir', reabrir)
+    .put('/incidents/:id/anular', anular)
     .post('/incidents/:id/documents', pedirSubidaDocumento)
     .post('/incidents/:id/documents/confirmar', confirmarDocumento)
     .get('/incidents/:id/documents', getDocuments)
@@ -792,6 +794,39 @@ async function reabrir(request) {
         }
         const incident = await incidentsRepo.reabrir(incidente, motivo, sesion.personaId);
         return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Caso reabierto.' });
+    } catch (err) {
+        return errorResponse(err);
+    }
+}
+
+async function anular(request) {
+    try {
+        const ses = sesionDe(request);
+        if (!ses.ok) return ses.respuesta;
+        const sesion = ses.sesion;
+        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const rechazo = rechazoParaGestionar(incidente, sesion, PERMISSIONS.INCIDENTES_ANULAR, 'No tienes permiso para anular reportes.');
+        if (rechazo) return rechazo;
+
+        const body = parseBody(request.event);
+        const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+        if (!motivo) return solicitudInvalida('El motivo para anular el reporte es obligatorio.');
+        if (motivo.length > MAX_MOTIVO_ANULACION) {
+            return solicitudInvalida(`El motivo admite hasta ${MAX_MOTIVO_ANULACION} caracteres.`);
+        }
+
+        await incidentsRepo.anular(incidente, motivo, sesion.personaId);
+        const titular = await conNeutro('incidente.anulacion.titular', () => incidentsRepo.personaDelAfectado(sesion.tenantId, incidente.afectadoRutHmac), null);
+        await auditoria.registrar({
+            tenantId: sesion.tenantId,
+            operacion: 'datos.modificacion',
+            actor: { id: sesion.personaId, tipo: 'persona', rol: sesion.rol },
+            origen: auditoria.origenDe(request.event),
+            titulares: titular ? [titular] : [],
+            recurso: { tipo: 'incidente', id: incidente.incidentId },
+            detalle: { campos: ['anuladoEl'] },
+        });
+        return jsonResponse({ success: true, data: { incidentId: incidente.incidentId }, message: 'Reporte anulado.' });
     } catch (err) {
         return errorResponse(err);
     }

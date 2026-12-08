@@ -43,7 +43,7 @@ const cerrarYEnlazarInforme = async ({ incident, comentarioCierre, comentario, p
         }
         if (intento === MAX_INTENTOS_CIERRE) break;
         actual = await incidentsRepo.getItem(incident.incidentId);
-        if (!actual || actual.tenantId !== incident.tenantId || actual.obraId !== incident.obraId) {
+        if (!actual || actual.anuladoEl || actual.tenantId !== incident.tenantId || actual.obraId !== incident.obraId) {
             return respuestaDeCierreRechazado(409, `El caso cambió mientras se firmaba el informe y no se cerró. ${sinVincular}`);
         }
         const veredicto = evaluarCierre(actual, comentarioCierre, { conInforme: true });
@@ -326,7 +326,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
             const incident = await incidentsRepo.get(subAction);
             // El incidente se comprueba contra la obra Y contra la empresa: con solo
             // lo primero, un incidente de otra empresa con el mismo obraId pasaba.
-            if (!incident || (incident.tenantId && incident.tenantId !== tenantId)) {
+            if (!incident || incident.anuladoEl || (incident.tenantId && incident.tenantId !== tenantId)) {
                 return error('Incidente no encontrado', 404);
             }
             if ((incident.obraId || null) !== obraId) return error('El incidente no pertenece a esta obra', 400);

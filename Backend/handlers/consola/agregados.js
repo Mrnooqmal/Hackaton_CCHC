@@ -38,7 +38,7 @@ const CONTEO = {
         IndexName: 'tenantId-fecha-index',
         KeyConditionExpression: 'tenantId = :t',
         ExpressionAttributeValues: { ':t': t },
-        ProjectionExpression: 'fecha, tipo, gravedad, diasPerdidos',
+        ProjectionExpression: 'fecha, tipo, gravedad, diasPerdidos, anuladoEl',
     }),
 };
 
@@ -74,7 +74,7 @@ async function empresas() {
 async function registrosDe(tenantId) {
     const registros = {};
     for (const [env, params] of Object.entries(CONTEO)) {
-        registros[env] = await consultarTodo({ TableName: tabla(env), ...params(tenantId) });
+        registros[env] = (await consultarTodo({ TableName: tabla(env), ...params(tenantId) })).filter((r) => !r.anuladoEl);
     }
     return registros;
 }

@@ -9,7 +9,7 @@ const {
     tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
-const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { leido, vigente, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
 const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
@@ -401,7 +401,7 @@ class IncidentsRepository {
             }));
             // Un `Scan` recorre la tabla entera y ve también los elementos con la
             // parte sensible, que no son incidentes.
-            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId')).map(leido));
+            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId') && vigente(i)).map(leido));
             desde = result.LastEvaluatedKey;
         } while (desde);
         return items;
@@ -946,6 +946,14 @@ class IncidentsRepository {
         }
         console.log('[REAPERTURA] incidente', incidente.incidentId, '| por', personaId);
         return this.actualizarCaso(incidente, campos);
+    }
+
+    async anular(incidente, motivo, personaId) {
+        await this.actualizarCaso(incidente, {
+            anuladoEl: new Date().toISOString(),
+            anulacion: { motivo, anuladoPor: personaId },
+        });
+        console.log('[ANULACION] incidente', incidente.incidentId, '| por', personaId);
     }
 
     prefijoPapeles(tenantId, incidentId) {

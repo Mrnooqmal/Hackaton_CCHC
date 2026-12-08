@@ -435,6 +435,12 @@ export const incidentsApi = {
             body: JSON.stringify({ comentarioCierre }),
         }),
 
+    anularCaso: (id: string, motivo: string) =>
+        apiRequest<{ incidentId: string }>(`/incidents/${id}/anular`, {
+            method: 'PUT',
+            body: JSON.stringify({ motivo }),
+        }),
+
     reabrirCaso: (id: string, motivo: string) =>
         apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/reabrir`, {
             method: 'PUT',

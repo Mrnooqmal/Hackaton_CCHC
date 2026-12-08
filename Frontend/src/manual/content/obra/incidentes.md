@@ -137,6 +137,19 @@ cierre anterior. Al reabrir un hallazgo se borra su comentario de cierre (el ant
 historial) y habrá que escribir uno nuevo al volver a cerrarlo.
 ::::
 
+:::: solo incidentes.anular
+### Anular un reporte
+
+Si un hallazgo, incidente o accidente se creó **por error o como prueba**, ábrelo y, al final de su
+página, toca **Anular reporte**. El **motivo** es obligatorio. El reporte deja de aparecer en el
+listado, en el Repositorio, en las estadísticas y en el cumplimiento de la obra. No se borra: se
+conserva con el motivo, quién lo anuló y cuándo, y **desde la plataforma no se puede deshacer**.
+Si el reporte es real y solo está mal clasificado, no lo anules: cambia su clasificación.
+
+El administrador ya tiene este permiso. A otro rol hay que marcarle **Anular reportes** en **Mi
+Empresa**.
+::::
+
 ### Investigaciones
 
 Los incidentes **graves y fatales** requieren una **investigación** (Art. 71). Se firma desde
