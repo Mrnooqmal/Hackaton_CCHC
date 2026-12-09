@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
-import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, rutKey, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, rutKey, supervisoresDisponibles, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { PageHeader } from '../components/ui';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
@@ -16,6 +16,11 @@ const ESTADO_CARGA_LABEL: Record<CargaEstado['estado'], string> = {
     completada_con_errores: 'Completada con filas fallidas',
     encolado_incompleto: 'Detenida: reanúdala',
 };
+
+const MOTIVOS_SIN_SUPERVISOR: Array<{ motivo: 'sin_obra' | 'no_encontrado'; texto: string }> = [
+    { motivo: 'no_encontrado', texto: 'El supervisor indicado no se encontró' },
+    { motivo: 'sin_obra', texto: 'No tienen obra, y la cuadrilla se arma por obra' },
+];
 
 // Opciones estáticas (coinciden con los desplegables de la plantilla).
 const NIVEL_ESCOLAR_OPC = ['Básica incompleta', 'Básica completa', 'Media incompleta', 'Media completa', 'Técnica', 'Universitaria', 'Postgrado'];
@@ -81,14 +86,13 @@ const campoCulpable = (msg: string): keyof BulkPreviewRow | null => {
  * desapareciera sin que nada fallara.
  */
 function cuadrillasSinArmar(rows: EditableRow[], cat: BulkCatalogos | null) {
-    const supSet = new Set((cat?.supervisores || []).map((x) => rutKey(x.rut)));
+    const supSet = supervisoresDisponibles(rows, cat);
     const porValor = new Map<string, number>();
     for (const r of rows) {
         const v = String(r.supervisor || '').trim();
         if (!v) continue;
         const sk = rutKey(v);
-        const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
-        if (!supSet.has(sk) && !enArchivo) porValor.set(v, (porValor.get(v) || 0) + 1);
+        if (!supSet.has(sk)) porValor.set(v, (porValor.get(v) || 0) + 1);
     }
     const lista = [...porValor.entries()].map(([valor, personas]) => ({ valor, personas }));
     return { lista, personas: lista.reduce((a, x) => a + x.personas, 0) };
@@ -700,6 +704,23 @@ export default function PersonasCargaMasiva() {
                                     <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
                                         {carga.avisos.map((a) => <span key={`a${a.fila}`}>Fila {a.fila}: {a.aviso}</span>)}
                                         {carga.correosFallidos.map((c) => <span key={`c${c.fila}`}>Fila {c.fila}: {c.correo === 'suprimido' ? 'su correo rebotó antes; no se le escribió' : 'no se pudo enviar el enlace de activación; actívala en terreno'}.</span>)}
+                                    </div>
+                                )}
+                                {(carga.sinSupervisor?.length ?? 0) > 0 && (
+                                    <div className="cm-cuadrillas" role="note">
+                                        <strong>
+                                            {carga.sinSupervisor!.length === 1 ? '1 persona quedó sin supervisor' : `${carga.sinSupervisor!.length} personas quedaron sin supervisor`}.
+                                        </strong>
+                                        <p>
+                                            Se crearon, pero su cuadrilla no quedó armada. Asígnales supervisor desde el equipo de la obra.
+                                        </p>
+                                        <ul>
+                                            {MOTIVOS_SIN_SUPERVISOR.map(({ motivo, texto }) => {
+                                                const filas = carga.sinSupervisor!.filter((x) => x.motivo === motivo).map((x) => x.fila).sort((a, b) => a - b);
+                                                if (!filas.length) return null;
+                                                return <li key={motivo}>{texto}: {filas.length === 1 ? 'fila' : 'filas'} {filas.slice(0, 30).join(', ')}{filas.length > 30 ? ` y ${filas.length - 30} más` : ''}</li>;
+                                            })}
+                                        </ul>
                                     </div>
                                 )}
                                 {carga.fallidas > reintentables && (

@@ -26,6 +26,42 @@ lo borra primero. Los detalles están en `scripts/e2e/empresa-desechable.js`.
 Necesita `s3:BypassGovernanceRetention` sobre el bucket de evidencia, que tiene
 Object Lock en modo gobernanza.
 
+## reparar-cuadrillas.js
+
+Vincula al supervisor de las personas creadas por una carga masiva que quedaron
+sin él en su obra. Pasa, por ejemplo, cuando la carga no terminó nunca (alguna
+fila quedó pendiente y la fase 2 no corrió) o cuando el supervisor se registró
+después de la carga.
+
+```
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` muestra el mismo
+resumen y pide escribir `VINCULAR <n>` antes de tocar algo; sin terminal, se
+niega. Mira solo las cargas de los últimos 30 días (`--dias` acota más): las
+filas de una carga vencen a los 30.
+
+Por cada persona y obra de la carga, cuenta:
+
+- **a vincular:** la persona sigue en la obra, sin supervisor, y el supervisor
+  que pedía la planilla está en la empresa. Solo estas se escriben.
+- **ya vinculadas.**
+- **con otro supervisor:** alguien lo cambió a mano. No se toca.
+- **supervisor que no está en la empresa**, **persona que ya no está** y **ya no
+  está en esa obra:** no se tocan.
+- **pidió supervisor, sin RUT reconocido:** la planilla traía algo en la columna,
+  pero no un RUT de supervisor. Al crearse la persona se borraron los datos de la
+  planilla, así que no hay de dónde sacarlo: se corrige a mano. Solo se cuentan en
+  las cargas hechas después de este cambio; en las anteriores no queda rastro.
+
+No imprime RUT ni nombres: solo empresa, carga y conteos. Es idempotente: una
+segunda pasada no encuentra nada que vincular. La fila de la carga queda marcada
+como vinculada, así que el resultado de la carga en la aplicación deja de
+mostrarla sin supervisor.
+
 ## sembrar-ambiente.js
 
 Deja un ambiente recien desplegado listo para usar: **empresa, administrador y

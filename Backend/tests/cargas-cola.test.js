@@ -168,6 +168,71 @@ test('fase 2: el supervisor que viene en la misma planilla se asigna aunque su f
     assert.equal(asig?.supervisorPersonaId, sup.personaId);
 });
 
+const renombrarRolSupervisor = async (nombre) => {
+    const meta = doble.items('TENANTS_TABLE').find((t) => t.SK === `METADATA#${T}`);
+    assert.ok(meta.roles.some((r) => r.tipo === 'supervisor'), 'la empresa de prueba no trae un rol de tipo supervisor');
+    const roles = meta.roles.map((r) => (r.tipo === 'supervisor' ? { ...r, nombre } : r));
+    await docClient.send(new PutCommand({ TableName: 'TENANTS_TABLE', Item: { ...meta, roles } }));
+};
+const validar = async (filasPlanilla) => {
+    const XLSX = require('xlsx');
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['rut', 'nombre', 'rol', 'obra', 'supervisorRut'], ...filasPlanilla]), 'Personas');
+    const fileBase64 = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }).toString('base64');
+    const r = await pedir('POST', '/personas/carga-masiva/validar', { fileBase64, fileName: 'p.xlsx' });
+    assert.equal(r.status, 200, r.cuerpo);
+    return r.data;
+};
+
+test('cuadrillas: con el rol de supervisor renombrado a Capataz, la validación lo informa y la fase 2 vincula', async () => {
+    await renombrarRolSupervisor('Capataz');
+    const v = await validar([
+        [RUTS[0], 'Trabajador', 'Persona trabajadora', 'NORTE', RUTS[1]],
+        [RUTS[1], 'Jefa de cuadrilla', 'Capataz', 'NORTE', ''],
+    ]);
+    assert.deepEqual(v.catalogos.rolesSupervisor, ['Capataz']);
+    assert.equal(v.filas[0].supervisorRutKey, RUTS[1].replace(/[.-]/g, '').toLowerCase());
+    assert.deepEqual(v.filas[0].advertencias, []);
+
+    const id = await confirmar([
+        fila(2, RUTS[0], { obra: 'NORTE', supervisor: RUTS[1] }),
+        fila(3, RUTS[1], { rol: 'Capataz', obra: 'NORTE' }),
+    ]);
+    await cola.drenar();
+    const e = await estado(id);
+    assert.deepEqual([e.estado, e.supervisoresAsignados, e.sinSupervisor], ['completada', 1, []]);
+    const capataz = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Capataz');
+    const asig = (personasCreadas()[0].asignaciones || []).find((a) => a.obraId === 'o-1');
+    assert.equal(asig?.supervisorPersonaId, capataz.personaId);
+});
+
+test('cuadrillas: quien queda sin supervisor aparece en el resultado con su fila y el motivo', async () => {
+    const id = await confirmar([
+        fila(2, RUTS[0], { obra: 'NORTE', supervisor: RUTS[1] }),
+        fila(3, RUTS[1], { rol: 'Supervisor', obra: 'NORTE' }),
+        fila(4, RUTS[2], { supervisor: RUTS[1] }),
+        fila(5, RUTS[3], { obra: 'NORTE', supervisor: 'Exequiel Venegas' }),
+        fila(6, RUTS[4], { obra: 'NORTE' }),
+    ]);
+    await cola.drenar();
+    const e = await estado(id);
+    assert.equal(e.estado, 'completada');
+    assert.equal(e.supervisoresAsignados, 1);
+    assert.deepEqual(e.sinSupervisor.sort((a, b) => a.fila - b.fila), [
+        { fila: 4, motivo: 'sin_obra' },
+        { fila: 5, motivo: 'no_encontrado' },
+    ]);
+});
+
+test('cuadrillas: la validación advierte que un supervisor sin obra no arma cuadrilla', async () => {
+    const v = await validar([
+        [RUTS[0], 'Trabajador', 'Persona trabajadora', '', RUTS[1]],
+        [RUTS[1], 'Supervisora', 'Supervisor', 'NORTE', ''],
+    ]);
+    assert.deepEqual(v.filas[0].advertencias, ['Sin obra no se puede armar la cuadrilla: quedará sin supervisor']);
+    assert.equal(v.filas[0].estado, 'advertencia');
+});
+
 test('la fase 2 no corre con filas pendientes', async () => {
     const id = await confirmar([fila(2, RUTS[0]), fila(3, RUTS[1])]);
     await cargas.fase2({ cargaId: id }, personas.dependenciasCarga());
@@ -223,4 +288,93 @@ test('la ficha con id dado se escribe con condición: dos creaciones simultánea
     const r = await Promise.allSettled([svc.crear(T, datos, { personaId: id }), svc.crear(T, { ...datos, nombre: 'Otra' }, { personaId: id })]);
     assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
     assert.equal(doble.items('PERSONAS_TABLE').filter((p) => p.personaId === id).length, 1);
+});
+
+const asignacionEnNorte = (personaId) => (doble.items('PERSONAS_TABLE').find((p) => p.personaId === personaId)?.asignaciones || []).find((a) => a.obraId === 'o-1');
+const quitarSupervisor = async (personaId) => {
+    const item = doble.items('PERSONAS_TABLE').find((p) => p.personaId === personaId);
+    const asignaciones = item.asignaciones.map((a) => (a.obraId === 'o-1' ? { ...a, supervisorPersonaId: null } : a));
+    await docClient.send(new PutCommand({ TableName: 'PERSONAS_TABLE', Item: { ...item, asignaciones } }));
+};
+const cuadrillaCargada = async () => {
+    const id = await confirmar([
+        fila(2, RUTS[0], { obra: 'NORTE', supervisor: RUTS[2] }),
+        fila(3, RUTS[1], { obra: 'NORTE', supervisor: RUTS[2] }),
+        fila(4, RUTS[2], { rol: 'Supervisor', obra: 'NORTE' }),
+    ]);
+    await cola.drenar();
+    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Supervisor').personaId;
+    const [a, b] = personasCreadas().sort((x, y) => (x.nombre < y.nombre ? -1 : 1)).map((p) => p.personaId);
+    return { id, sup, a, b };
+};
+
+test('reparar cuadrillas: el ensayo cuenta lo que falta y no escribe; la ejecución vincula y una segunda pasada no encuentra nada', async () => {
+    const { id, sup, a, b } = await cuadrillaCargada();
+    await quitarSupervisor(a);
+    await quitarSupervisor(b);
+    const deps = personas.dependenciasCarga();
+
+    const ensayo = await cargas.repararCuadrillas(id, deps);
+    assert.equal(ensayo.conteo[cargas.REPARACION.A_VINCULAR], 2);
+    assert.equal(ensayo.vinculadas, 0);
+    assert.equal(asignacionEnNorte(a).supervisorPersonaId, null, 'el ensayo no escribe');
+
+    const hecho = await cargas.repararCuadrillas(id, deps, { ejecutar: true });
+    assert.equal(hecho.vinculadas, 2);
+    assert.equal(asignacionEnNorte(a).supervisorPersonaId, sup);
+    assert.equal(asignacionEnNorte(b).supervisorPersonaId, sup);
+
+    const otra = await cargas.repararCuadrillas(id, deps);
+    assert.equal(otra.conteo[cargas.REPARACION.A_VINCULAR], 0);
+    assert.equal(otra.conteo[cargas.REPARACION.YA_VINCULADA], 2);
+    assert.equal((await estado(id)).supervisoresAsignados, 2);
+});
+
+test('reparar cuadrillas: no pisa un supervisor puesto a mano ni toca a quien ya salió de la obra', async () => {
+    const { id, a, b } = await cuadrillaCargada();
+    const item = doble.items('PERSONAS_TABLE').find((p) => p.personaId === a);
+    await docClient.send(new PutCommand({ TableName: 'PERSONAS_TABLE', Item: { ...item, asignaciones: item.asignaciones.map((x) => ({ ...x, supervisorPersonaId: 'otro-supervisor' })) } }));
+    const itemB = doble.items('PERSONAS_TABLE').find((p) => p.personaId === b);
+    await docClient.send(new PutCommand({ TableName: 'PERSONAS_TABLE', Item: { ...itemB, asignaciones: [], obraIds: [] } }));
+
+    const r = await cargas.repararCuadrillas(id, personas.dependenciasCarga(), { ejecutar: true });
+    assert.equal(r.vinculadas, 0);
+    assert.equal(r.conteo[cargas.REPARACION.OTRO_SUPERVISOR], 1);
+    assert.equal(r.conteo[cargas.REPARACION.FUERA_DE_LA_OBRA], 1);
+    assert.equal(asignacionEnNorte(a).supervisorPersonaId, 'otro-supervisor');
+});
+
+test('reparar cuadrillas: recupera la carga cuya fase 2 nunca corrió, con un supervisor que se creó después', async () => {
+    const id = await confirmar([fila(2, RUTS[0], { obra: 'NORTE', supervisor: RUTS[3] })]);
+    await cola.drenar();
+    const [trab] = personasCreadas();
+    assert.equal(asignacionEnNorte(trab.personaId)?.supervisorPersonaId || null, null);
+    const filaGuardada = doble.items('CARGAS_TABLE').find((f) => f.cargaId === id && f.sk !== 'CARGA');
+    await docClient.send(new PutCommand({ TableName: 'CARGAS_TABLE', Item: { ...filaGuardada, supervisorRutKey: RUTS[3].replace(/[.-]/g, '').toLowerCase() } }));
+    const sup = (await new PersonaService().crear(T, { rut: RUTS[3], nombre: 'Capataz', rol: 'Supervisor' })).persona.personaId;
+
+    const r = await cargas.repararCuadrillas(id, personas.dependenciasCarga(), { ejecutar: true });
+    assert.equal(r.vinculadas, 1);
+    assert.equal(asignacionEnNorte(trab.personaId).supervisorPersonaId, sup);
+    const e = await estado(id);
+    assert.equal(e.supervisoresAsignados, 1);
+    assert.deepEqual(e.sinSupervisor, [], 'la pantalla del resultado ya no la muestra sin supervisor');
+});
+
+test('reparar cuadrillas: quien pidió supervisor sin un RUT reconocido se cuenta como no recuperable', async () => {
+    const id = await confirmar([fila(2, RUTS[0], { obra: 'NORTE', supervisor: 'Exequiel Venegas' })]);
+    await cola.drenar();
+    const r = await cargas.repararCuadrillas(id, personas.dependenciasCarga());
+    assert.equal(r.conteo[cargas.REPARACION.SIN_RUT_RECONOCIDO], 1);
+    assert.equal(r.conteo[cargas.REPARACION.A_VINCULAR], 0);
+});
+
+test('cargas recientes: solo las de los últimos días pedidos y, si se pide, de una empresa', async () => {
+    const id = await confirmar([fila(2, RUTS[0])]);
+    const vieja = doble.items('CARGAS_TABLE').find((f) => f.cargaId === id && f.sk === 'CARGA');
+    await docClient.send(new PutCommand({ TableName: 'CARGAS_TABLE', Item: { ...vieja, cargaId: 'vieja', creadaEn: new Date(Date.now() - 40 * 86400e3).toISOString() } }));
+    await docClient.send(new PutCommand({ TableName: 'CARGAS_TABLE', Item: { ...vieja, cargaId: 'ajena', tenantId: 'otra-empresa' } }));
+
+    assert.deepEqual((await cargas.cargasRecientes({ dias: 30 })).map((c) => c.cargaId).sort(), ['ajena', id].sort());
+    assert.deepEqual((await cargas.cargasRecientes({ dias: 30, tenantId: T })).map((c) => c.cargaId), [id]);
 });
