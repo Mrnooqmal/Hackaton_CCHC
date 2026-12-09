@@ -128,6 +128,10 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 return error('No tienes permiso para crear obras', 403);
             }
 
+            if (body.fechaInicio === undefined || body.fechaInicio === null || String(body.fechaInicio).trim() === '') {
+                return error('La fecha de inicio de la obra es obligatoria.', 400);
+            }
+
             const obra = await obraService.crear(tenantId, body);
             return created({
                 message: 'Obra creada exitosamente',
@@ -379,6 +383,6 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
         return error('Ruta no encontrada', 404);
     } catch (err) {
         console.error('Error in obras handler:', err);
-        return error(err.message, 500);
+        return error(err.message, err.statusCode === 400 ? 400 : 500);
     }
 });

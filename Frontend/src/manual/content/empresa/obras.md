@@ -27,7 +27,9 @@ Si todavía no hay obras, verás *"Sin obras registradas"* con un botón para cr
 1. En **Obras**, toca **Nueva obra**.
 2. Completa el formulario, de arriba hacia abajo:
    - **Identificación** — **Nombre de obra** *(obligatorio)*, **Código** interno *(opcional)*,
-     **Empresa mandante** (se completa con tu empresa) y **Estado** (normalmente *Activa*).
+     **Empresa mandante** (se completa con tu empresa), **Fecha de inicio de la obra**
+     *(obligatoria: cuándo empezó la faena, aunque sea anterior a hoy)* y **Estado**
+     (normalmente *Activa*).
    - **Ubicación** — busca la **Dirección** y elígela de la lista: la plataforma completa la
      **Región** y la **Comuna**; confírmalas.
    - **Características DS44** — marca lo que corresponda. **De esto depende qué requisitos del
@@ -82,7 +84,7 @@ El equipo no se arma en la ficha: está en **Personas**, con la obra elegida. Ve
 
 ## Editar, pausar o finalizar
 
-Con **Editar obra** cambias el **Nombre**, el **Estado** y las características DS 44, y guardas
+Con **Editar obra** cambias el **Nombre**, la **Fecha de inicio de la obra**, el **Estado** y las características DS 44, y guardas
 con **Guardar cambios**:
 
 ![Editar obra: nombre, estado y características DS 44](/img/obras/editar.png)
