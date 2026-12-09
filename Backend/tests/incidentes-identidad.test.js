@@ -36,9 +36,9 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     const B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     const svc = new PersonaService();
-    supervisora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    companera = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'trabajador' })).persona.personaId;
+    supervisora = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    companera = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: ['o-1', 'o-2'], rut: '22.222.222-2', nombre: 'Otra', rol: 'trabajador' })).persona.personaId;
     doble.items('PERSONAS_TABLE').find((x) => x.personaId === companera).estado = 'activo';
 });
 afterEach(() => { doble.restaurar(); eventBus.emit = emitir; });

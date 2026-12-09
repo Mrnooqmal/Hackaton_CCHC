@@ -67,9 +67,9 @@ export default function CierreDelCaso({ incidente, cerrado, onCambio }: Props) {
         return (
             <section className="inc-ficha-card" aria-label="Cierre del caso">
                 <div>
-                    <h2 className="inc-papeles-titulo">Caso cerrado</h2>
-                    {comentario && <p className="inc-ficha-texto">Comentario de cierre: {comentario}</p>}
-                    {fechaDelCierre(incidente) && <p className="inc-ficha-texto inc-papeles-ayuda">Cerrado el {fechaDelCierre(incidente)}.</p>}
+                    <h2 className="inc-papeles-titulo">{incidente.noCorrespondeEl ? 'Caso marcado como no corresponde' : 'Caso cerrado'}</h2>
+                    {comentario && <p className="inc-ficha-texto">{incidente.noCorrespondeEl ? 'Comentario' : 'Comentario de cierre'}: {comentario}</p>}
+                    {fechaDelCierre(incidente) && <p className="inc-ficha-texto inc-papeles-ayuda">{incidente.noCorrespondeEl ? 'Marcado' : 'Cerrado'} el {fechaDelCierre(incidente)}.</p>}
                 </div>
                 {!reabriendo ? (
                     <div>

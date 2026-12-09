@@ -6,6 +6,7 @@
 const { ObraService } = require('../../lib/services/ObraService');
 const { RegistroService } = require('../../lib/services/RegistroService');
 const { IncidentsRepository } = require('../incidents-module/incidents.repository');
+const { obrasPermitidas, enAlcance } = require('../../lib/alcance-obras');
 const { TenantService } = require('../../lib/services/TenantService');
 const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
@@ -303,6 +304,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
             if (!sesion) return sesionRes.respuesta;
             if (!puedeVerDetalleObra()) return error('No tienes permiso para ver las medidas de la obra', 403);
             if (!await obraDelTenant(obraId)) return error('Obra no encontrada', 404);
+            if (!enAlcance(await obrasPermitidas(sesion), obraId)) return error('No tienes asignada esta obra', 403);
             const { estado } = event.queryStringParameters || {};
             const resultado = await incidentsRepo.getMedidasByObra(tenantId, obraId, estado);
             return success(resultado);
@@ -314,6 +316,7 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
             if (!sesion) return sesionRes.respuesta;
             if (!puede(PERMISO_CLASIFICAR)) return error('Solo quien clasifica incidentes puede cerrar el caso', 403);
             if (!await obraDelTenant(obraId)) return error('Obra no encontrada', 404);
+            if (!enAlcance(await obrasPermitidas(sesion), obraId)) return error('No tienes asignada esta obra', 403);
             const body = JSON.parse(event.body || '{}');
 
             // Mismo criterio que el registro AT/EP: el informe del Art. 71 lo firma

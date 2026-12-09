@@ -41,7 +41,7 @@ export default function AnularCaso({ incidentId, nombre }: Props) {
             <div>
                 <h2 className="inc-papeles-titulo">Anular este {nombre}</h2>
                 <p className="inc-ficha-texto inc-papeles-ayuda">
-                    Solo para reportes creados por error o de prueba. Deja de aparecer en listados, repositorio e indicadores, y no se puede deshacer desde la plataforma.
+                    Solo para reportes creados por error o de prueba. Sale del listado, el repositorio y los indicadores, queda en la pestaña Anulados y no se puede deshacer desde la plataforma.
                 </p>
             </div>
             {!abierto ? (

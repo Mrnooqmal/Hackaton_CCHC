@@ -55,10 +55,10 @@ beforeEach(async () => {
     obraA2 = (await new ObraService().crear(A, { nombre: 'Bodega Lampa' })).obraId;
     obraB = (await new ObraService().crear(B, { nombre: 'Obra de B' })).obraId;
     const svc = new PersonaService();
-    gestora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    prevencionista = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
-    trabajadora = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
+    gestora = (await svc.crear(A, { obraIds: [obraA, obraA2, 'o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    prevencionista = (await svc.crear(A, { obraIds: [obraA, obraA2, 'o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    trabajadora = (await svc.crear(A, { obraIds: [obraA, obraA2, 'o-1', 'o-2'], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: [obraB], rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
     for (const p of [gestora, prevencionista, ajena]) {
         doble.items('PERSONAS_TABLE').find((x) => x.personaId === p).estado = 'activo';
     }

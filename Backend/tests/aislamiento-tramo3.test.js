@@ -197,7 +197,7 @@ test('sin permiso no se cierra la gobernanza de un hallazgo', async () => {
         EMPRESA_A, 'PUT', '/incidents/i-a/gobernanza',
         {
             body: { estadoCierre: 'cerrado', actorId: 'el-supervisor' },
-            extra: { rol: 'colaborador', permisos: 'actividades.ver,incidentes.historial' },
+            extra: { rol: 'admin', permisos: 'actividades.ver,incidentes.historial' },
         },
     ));
 

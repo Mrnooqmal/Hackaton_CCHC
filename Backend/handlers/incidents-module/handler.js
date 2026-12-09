@@ -20,7 +20,8 @@ const {
 } = require('../../lib/casos');
 const { resumenDelCaso, evaluarCierre, ERROR_ANONIMIZADO } = require('../../lib/casos-servidor');
 const auditoria = require('../../lib/gobernanza/auditoria');
-const { vigente } = require('../../lib/incidentes-lectura');
+const { vigente, contable } = require('../../lib/incidentes-lectura');
+const { obrasPermitidas, enAlcance } = require('../../lib/alcance-obras');
 
 const incidentsRepo = new IncidentsRepository();
 const router = Router();
@@ -37,7 +38,10 @@ const TIPOS_CLASIFICABLES = [...TIPOS_HALLAZGO, ...TIPOS_INCIDENTE];
  * `itty-router` no pasa el evento de Lambda a los handlers salvo por
  * `request.event`, así que la sesión se resuelve acá y no en un middleware.
  */
-const sesionDe = (request) => conSesion(request.event);
+const sesionDe = async (request) => {
+    const ses = conSesion(request.event);
+    return ses.ok ? { ...ses, sesion: { ...ses.sesion, obras: await obrasPermitidas(ses.sesion) } } : ses;
+};
 
 /**
  * Incidente de la empresa de la sesión, o null.
@@ -51,6 +55,42 @@ const incidenteDelTenant = async (incidentId, sesion) => {
     return item && item.tenantId === sesion.tenantId && vigente(item) ? item : null;
 };
 
+const veAnulados = (sesion) => sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL) && sesionPuede(sesion, PERMISSIONS.INCIDENTES_ANULAR);
+
+const incidenteParaLeer = async (incidentId, sesion) => {
+    const item = await conNeutro('incidente.pertenencia', () => incidentsRepo.getItem(incidentId), null);
+    return item && item.tenantId === sesion.tenantId && (vigente(item) || veAnulados(sesion)) ? item : null;
+};
+
+const nombreDe = async (id, sesion) => {
+    if (!id) return '';
+    const persona = await conNeutro('incidente.autor', () => personaDeLaEmpresa(id, sesion), null);
+    return persona ? `${persona.nombre || ''} ${persona.apellido || ''}`.trim() : '';
+};
+
+const hechosDelCaso = (incidente) => {
+    const delCierre = (cierre) => (cierre
+        ? [{ accion: cierre.noCorresponde ? 'no_corresponde' : 'cerrado', el: cierre.cerradoEn, por: cierre.cerradoPor, detalle: cierre.comentario }]
+        : []);
+    const clasificaciones = incidente.triaje ? [...(incidente.triaje.anteriores || []), incidente.triaje] : [];
+    return [
+        { accion: 'reportado', el: incidente.createdAt, por: incidente.reportadoPor, detalle: '' },
+        ...clasificaciones.filter((t) => t.origen !== 'reporte').map((t) => ({ accion: 'clasificado', el: t.clasificadoEn, por: t.clasificadoPor, detalle: t.tipo })),
+        ...(incidente.reaperturas || []).flatMap((r) => [
+            ...delCierre(r.cierreAnterior),
+            { accion: 'reabierto', el: r.reabiertoEn, por: r.reabiertoPor, detalle: r.motivo },
+        ]),
+        ...delCierre(incidente.cierre),
+        ...(incidente.anuladoEl ? [{ accion: 'anulado', el: incidente.anuladoEl, por: incidente.anulacion?.anuladoPor, detalle: incidente.anulacion?.motivo }] : []),
+    ].filter((h) => h.el).sort((a, b) => String(a.el).localeCompare(String(b.el)));
+};
+
+const historialDelCaso = (incidente, sesion) => Promise.all(hechosDelCaso(incidente).map(async ({ por, detalle, ...hecho }) => ({
+    ...hecho,
+    detalle: detalle || '',
+    porNombre: await nombreDe(por, sesion),
+})));
+
 /**
  * Quién lee qué incidentes (fila 7.5, 8 de noviembre de 2026).
  *
@@ -61,14 +101,15 @@ const incidenteDelTenant = async (incidentId, sesion) => {
  * la API no. Ahora, sin ese permiso, cada persona lee solo lo que reportó.
  */
 const veHistorial = (sesion) => sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL);
-const puedeLeer = (incidente, sesion) => Boolean(incidente) && (veHistorial(sesion) || incidente.reportadoPor === sesion.personaId);
+const enMiObra = (sesion, incidente) => enAlcance(sesion.obras, incidente?.obraId);
+const puedeLeer = (incidente, sesion) => Boolean(incidente) && enMiObra(sesion, incidente) && (veHistorial(sesion) || incidente.reportadoPor === sesion.personaId);
 
 /** Error 404 uniforme para lo que no es de la empresa de la sesión. */
 const noEncontrado = () => jsonResponse({ success: false, error: 'Incidente no encontrado' }, 404);
 const sinPermiso = (mensaje) => jsonResponse({ success: false, error: mensaje }, 403);
 
 const rechazoParaEvidencia = (incidente, sesion) => {
-    if (!incidente) return noEncontrado();
+    if (!incidente || !enMiObra(sesion, incidente)) return noEncontrado();
     if (incidente.reportadoPor === sesion.personaId || sesionPuede(sesion, PERMISSIONS.INCIDENTES_REPORTAR)) return rechazoSiAnonimizado(incidente);
     if (!puedeLeer(incidente, sesion)) return noEncontrado();
     return sinPermiso('Solo quien reportó el caso puede adjuntarle evidencia.');
@@ -120,6 +161,7 @@ router
     .get('/incidents/stats', getStats)
     .get('/incidents/analytics', getAnalytics)
     .get('/incidents/casos-resumen', getCasosResumen)
+    .get('/incidents/anulados', getAnulados)
     .post('/incidents/upload-evidence', uploadEvidence)
     .get('/incidents/:id', get)
     .put('/incidents/:id', update)
@@ -134,6 +176,7 @@ router
     .put('/incidents/:id/cerrar', cerrar)
     .put('/incidents/:id/reabrir', reabrir)
     .put('/incidents/:id/anular', anular)
+    .put('/incidents/:id/no-corresponde', noCorresponde)
     .post('/incidents/:id/documents', pedirSubidaDocumento)
     .post('/incidents/:id/documents/confirmar', confirmarDocumento)
     .get('/incidents/:id/documents', getDocuments)
@@ -195,7 +238,7 @@ const errorResponse = (err) => {
 async function create(request) {
     console.log('[HANDLER] Create called - Method:', request.method, 'Path:', request.url);
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
 
@@ -203,6 +246,7 @@ async function create(request) {
         // La empresa y quien reporta salen de la sesión.
         body.tenantId = sesion.tenantId;
         body.reportadoPor = sesion.personaId;
+        if (!enAlcance(sesion.obras, body.obraId)) return sinPermiso('Solo puedes reportar en las obras que tienes asignadas.');
         delete body.evidencias;
         delete body.medidasCorrectivas;
         delete body.gobernanza;
@@ -287,18 +331,19 @@ async function create(request) {
 
 async function list(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const { obraId, tipo, estado, fechaInicio, fechaFin } = request.query || {};
         const tenantId = ses.sesion.tenantId;
         const { items: todos } = await incidentsRepo.list({ tenantId, obraId, tipo, estado, fechaInicio, fechaFin });
-        const items = veHistorial(ses.sesion) ? todos : todos.filter((i) => i.reportadoPor === ses.sesion.personaId).map(sinAfectado);
+        const items = todos.filter((i) => puedeLeer(i, ses.sesion)).map((i) => (veHistorial(ses.sesion) ? i : sinAfectado(i)));
 
         // Return in format expected by frontend: data is the array, total is top-level
         return jsonResponse({
             success: true,
             data: items,
-            total: items.length
+            total: items.length,
+            ...(obraId ? { obraAjena: !enAlcance(ses.sesion.obras, obraId) } : {})
         });
     } catch (err) {
         console.error('Error in list incidents:', err);
@@ -308,14 +353,18 @@ async function list(request) {
 
 async function get(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         // El mismo 404 que si no existiera: sin permiso, ni saber que está.
-        const item = await incidenteDelTenant(request.params.id, ses.sesion);
+        const item = await incidenteParaLeer(request.params.id, ses.sesion);
         if (!puedeLeer(item, ses.sesion)) return noEncontrado();
         const result = await incidentsRepo.get(request.params.id, item);
         const visible = veHistorial(ses.sesion) ? result : sinAfectado(result);
-        return jsonResponse({ ...visible, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result) });
+        const anulacion = result.anuladoEl
+            ? { anulacion: { motivo: result.anulacion?.motivo || '', anuladoPorNombre: await nombreDe(result.anulacion?.anuladoPor, ses.sesion) } }
+            : {};
+        const historial = veHistorial(ses.sesion) ? { historial: await historialDelCaso(result, ses.sesion) } : {};
+        return jsonResponse({ ...visible, ...anulacion, ...historial, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result) });
     } catch (err) {
         return errorResponse(err);
     }
@@ -323,7 +372,7 @@ async function get(request) {
 
 async function markViewed(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         if (!puedeLeer(incidente, ses.sesion)) return noEncontrado();
@@ -337,7 +386,7 @@ async function markViewed(request) {
 
 async function update(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         const rechazo = rechazoParaGestionar(incidente, ses.sesion, PERMISO_GESTIONAR, 'No tienes permiso para editar incidentes.');
@@ -378,7 +427,7 @@ const NOMBRE_EVIDENCIA = new RegExp(
 
 async function agregarEvidencias(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -417,7 +466,7 @@ async function agregarEvidencias(request) {
 
 async function calificarAccidente(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         const rechazo = rechazoParaGestionar(incidente, ses.sesion, PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, 'No tienes permiso para calificar como accidente.');
@@ -443,7 +492,7 @@ async function calificarAccidente(request) {
 
 async function uploadEvidence(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const body = parseBody(request.event);
         if (typeof body.incidentId !== 'string' || !body.incidentId) {
@@ -467,10 +516,10 @@ async function uploadEvidence(request) {
 
 async function getStats(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const { obraId, mes, masaLaboral } = request.query || {};
-        const result = await incidentsRepo.getStats({ tenantId: ses.sesion.tenantId, obraId, mes, masaLaboral });
+        const result = await incidentsRepo.getStats({ tenantId: ses.sesion.tenantId, obras: ses.sesion.obras, obraId, mes, masaLaboral });
         return jsonResponse(result);
     } catch (err) {
         return errorResponse(err);
@@ -479,7 +528,7 @@ async function getStats(request) {
 
 async function addInvestigation(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         const rechazo = rechazoParaGestionar(incidente, ses.sesion, PERMISO_GESTIONAR, 'No tienes permiso para registrar investigaciones.');
@@ -496,7 +545,7 @@ async function addInvestigation(request) {
 
 async function updateGobernanza(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -599,7 +648,7 @@ const validarCompletarFlash = (body, incidente) => {
 
 async function completarFlash(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         const rechazo = rechazoParaGestionar(incidente, ses.sesion, PERMISO_GESTIONAR, 'Solo supervisores y roles superiores pueden completar el reporte flash.');
@@ -617,7 +666,7 @@ async function completarFlash(request) {
 
 async function updateMedidaEstado(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const incidente = await incidenteDelTenant(request.params.id, ses.sesion);
         const rechazo = rechazoParaGestionar(incidente, ses.sesion, PERMISO_GESTIONAR, 'No tienes permiso para actualizar las medidas correctivas.');
@@ -691,7 +740,7 @@ const solicitudInvalida = (error) => jsonResponse({ success: false, error }, 400
 
 async function clasificar(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -757,7 +806,7 @@ async function clasificar(request) {
 
 async function cerrar(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -777,7 +826,7 @@ async function cerrar(request) {
 
 async function reabrir(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -801,7 +850,7 @@ async function reabrir(request) {
 
 async function anular(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -832,6 +881,67 @@ async function anular(request) {
     }
 }
 
+async function noCorresponde(request) {
+    try {
+        const ses = await sesionDe(request);
+        if (!ses.ok) return ses.respuesta;
+        const sesion = ses.sesion;
+        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const rechazo = rechazoParaGestionar(incidente, sesion, PERMISO_CLASIFICAR, 'Solo quien clasifica incidentes puede marcar que un caso no corresponde.');
+        if (rechazo) return rechazo;
+        const cerrado = rechazoSiCerrado(incidente);
+        if (cerrado) return cerrado;
+
+        const body = parseBody(request.event);
+        const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+        if (!motivo) return solicitudInvalida('El comentario es obligatorio.');
+        if (motivo.length > MAX_MOTIVO_ANULACION) {
+            return solicitudInvalida(`El comentario admite hasta ${MAX_MOTIVO_ANULACION} caracteres.`);
+        }
+
+        const incident = await incidentsRepo.marcarNoCorresponde(incidente, motivo, sesion.personaId);
+        const titular = await conNeutro('incidente.no-corresponde.titular', () => incidentsRepo.personaDelAfectado(sesion.tenantId, incidente.afectadoRutHmac), null);
+        await auditoria.registrar({
+            tenantId: sesion.tenantId,
+            operacion: 'datos.modificacion',
+            actor: { id: sesion.personaId, tipo: 'persona', rol: sesion.rol },
+            origen: auditoria.origenDe(request.event),
+            titulares: titular ? [titular] : [],
+            recurso: { tipo: 'incidente', id: incidente.incidentId },
+            detalle: { campos: ['noCorrespondeEl'] },
+        });
+        return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Marcado como no corresponde.' });
+    } catch (err) {
+        return errorResponse(err);
+    }
+}
+
+async function getAnulados(request) {
+    try {
+        const ses = await sesionDe(request);
+        if (!ses.ok) return ses.respuesta;
+        const sesion = ses.sesion;
+        if (!veAnulados(sesion)) {
+            return sinPermiso('No tienes permiso para ver los reportes anulados.');
+        }
+        const { obraId } = request.query || {};
+        const items = (await incidentsRepo.listarAnulados(sesion.tenantId, obraId)).filter((i) => enMiObra(sesion, i));
+        const anulados = await Promise.all(items.map(async (i) => ({
+            incidentId: i.incidentId,
+            tipo: i.tipo,
+            clasificacion: i.clasificacion || null,
+            fecha: i.fecha,
+            descripcion: i.descripcion || '',
+            anuladoEl: i.anuladoEl,
+            motivo: i.anulacion?.motivo || '',
+            anuladoPorNombre: await nombreDe(i.anulacion?.anuladoPor, sesion),
+        })));
+        return jsonResponse({ success: true, data: anulados, total: anulados.length });
+    } catch (err) {
+        return errorResponse(err);
+    }
+}
+
 const PAPEL_SIN_PERMISO = 'Solo quien gestiona incidentes puede subir papeles al caso.';
 
 const SIN_CUPO = `El caso admite hasta ${MAX_PAPELES_POR_CASO} archivos.`;
@@ -848,7 +958,7 @@ const papelVisible = ({ s3Key, huella, ...resto }) => resto;
 
 async function pedirSubidaDocumento(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -883,7 +993,7 @@ async function pedirSubidaDocumento(request) {
 
 async function confirmarDocumento(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -925,7 +1035,7 @@ async function confirmarDocumento(request) {
 
 async function anularPapel(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         const incidente = await incidenteDelTenant(request.params.id, sesion);
@@ -957,10 +1067,10 @@ async function anularPapel(request) {
 
 async function getDocuments(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
-        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const incidente = await incidenteParaLeer(request.params.id, sesion);
         if (!puedeLeer(incidente, sesion)) return noEncontrado();
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los papeles del caso.');
 
@@ -976,10 +1086,10 @@ async function getDocuments(request) {
 
 async function getEnlacePapel(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
-        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const incidente = await incidenteParaLeer(request.params.id, sesion);
         if (!puedeLeer(incidente, sesion)) return noEncontrado();
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los papeles del caso.');
 
@@ -1011,7 +1121,7 @@ async function getEnlacePapel(request) {
 
 async function getCasosResumen(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los casos de la obra.');
@@ -1021,7 +1131,7 @@ async function getCasosResumen(request) {
             return jsonResponse({ success: false, error: 'Obra no encontrada' }, 404);
         }
         const { items } = await incidentsRepo.list({ tenantId: sesion.tenantId, obraId });
-        const casos = items.map(resumenDelCaso);
+        const casos = items.filter((i) => contable(i) && enMiObra(sesion, i)).map(resumenDelCaso);
         return jsonResponse({ success: true, data: casos, total: casos.length });
     } catch (err) {
         return errorResponse(err);
@@ -1030,10 +1140,10 @@ async function getCasosResumen(request) {
 
 async function getAnalytics(request) {
     try {
-        const ses = sesionDe(request);
+        const ses = await sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const { obraId, fechaInicio, fechaFin } = request.query || {};
-        const result = await incidentsRepo.getAnalytics({ tenantId: ses.sesion.tenantId, obraId, fechaInicio, fechaFin });
+        const result = await incidentsRepo.getAnalytics({ tenantId: ses.sesion.tenantId, obras: ses.sesion.obras, obraId, fechaInicio, fechaFin });
         return jsonResponse(result);
     } catch (err) {
         return errorResponse(err);

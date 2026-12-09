@@ -65,7 +65,7 @@ test('toda consulta del conteo pide solo los campos que va a contar', () => {
         assert.ok(p.ProjectionExpression, `${env} consulta sin ProjectionExpression`);
         for (const campo of p.ProjectionExpression.split(',').map((c) => c.trim())) {
             assert.ok(
-                ['createdAt', 'fecha', 'tipo', 'gravedad', 'diasPerdidos', 'anuladoEl'].includes(campo),
+                ['createdAt', 'fecha', 'tipo', 'gravedad', 'diasPerdidos', 'anuladoEl', 'noCorrespondeEl'].includes(campo),
                 `${env} proyecta "${campo}", que no es un campo de conteo`,
             );
         }

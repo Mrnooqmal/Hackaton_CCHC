@@ -32,9 +32,9 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     const svc = new PersonaService();
-    prevencion = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'prevencionista' })).persona.personaId;
-    supervisora = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Hugo', rol: 'supervisor' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'prevencionista' })).persona.personaId;
+    prevencion = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'prevencionista' })).persona.personaId;
+    supervisora = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Hugo', rol: 'supervisor' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: ['o-1', 'o-2'], rut: '22.222.222-2', nombre: 'Otra', rol: 'prevencionista' })).persona.personaId;
 });
 afterEach(() => {
     doble.restaurar();
@@ -100,7 +100,114 @@ test('el reporte anulado sale del listado, las estadísticas, los registros y su
     const registros = await new RegistroService().consolidarIncidentes({ tenantId: A, obraId: 'o-1' });
     assert.deepEqual(registros.map((i) => i.incidentId), [vigente]);
 
+    const sinAnular = como(supervisora, SIN_ANULAR);
+    assert.equal((await pedir(sinAnular, 'GET', `/incidents/${id}`)).statusCode, 404);
+    assert.equal((await pedir(sinAnular, 'GET', `/incidents/${id}/documents`)).statusCode, 404);
+    assert.equal((await anular(quien, id)).statusCode, 404);
+});
+
+test('la lista de anulados trae motivo y autor, y solo la ve quien puede anular', async () => {
+    const id = await reportar();
+    await reportar();
+    await anular(como(prevencion, ANULA), id);
+
+    const res = await pedir(como(prevencion, ANULA), 'GET', '/incidents/anulados', undefined, { obraId: 'o-1' });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(datos(res).map((c) => [c.incidentId, c.motivo, c.anuladoPorNombre]), [[id, 'Creado en una demostración', 'Sara']]);
+    assert.deepEqual(datos(await pedir(como(prevencion, ANULA), 'GET', '/incidents/anulados', undefined, { obraId: 'o-2' })), []);
+    assert.deepEqual(datos(await pedir(como(ajena, ANULA, B), 'GET', '/incidents/anulados')), []);
+    assert.equal((await pedir(como(supervisora, SIN_ANULAR), 'GET', '/incidents/anulados')).statusCode, 403);
+});
+
+test('quien puede anular abre el reporte anulado, sin poder cambiarlo', async () => {
+    const id = await reportar();
+    const quien = como(prevencion, `${ANULA},incidentes.calificar_accidente`);
+    await anular(quien, id);
+
+    const res = await pedir(quien, 'GET', `/incidents/${id}`);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.deepEqual(datos(res).anulacion, { motivo: 'Creado en una demostración', anuladoPorNombre: 'Sara' });
+    assert.equal((await pedir(quien, 'GET', `/incidents/${id}/documents`)).statusCode, 200);
+
+    assert.equal((await pedir(quien, 'PUT', `/incidents/${id}/cerrar`, { comentarioCierre: 'x' })).statusCode, 404);
+    assert.equal((await pedir(quien, 'PUT', `/incidents/${id}/triaje`, { tipo: 'accidente' })).statusCode, 404);
+    assert.equal((await pedir(quien, 'POST', `/incidents/${id}/documents`, { tipo: 'diat' })).statusCode, 404);
+    assert.equal((await pedir(como(ajena, ANULA, B), 'GET', `/incidents/${id}`)).statusCode, 404);
+});
+
+const CLASIFICA = `${ANULA},incidentes.calificar_accidente`;
+const descartar = (quien, id, motivo = 'No había riesgo') => pedir(quien, 'PUT', `/incidents/${id}/no-corresponde`, { motivo });
+
+test('un caso que no corresponde sigue en el listado, cerrado, y sale de los indicadores', async () => {
+    const id = await reportar();
+    const quien = como(prevencion, CLASIFICA);
+    const accidentes = async () => {
+        const body = JSON.parse((await pedir(quien, 'GET', '/incidents/analytics', undefined, { obraId: 'o-1', fechaFin: '2026-12-31' })).body);
+        return (body.data || body).distribucionPorTipo.accidentes;
+    };
+    assert.equal(await accidentes(), 1);
+
+    const res = await descartar(quien, id);
+    assert.equal(res.statusCode, 200, res.body);
+
+    const lista = datos(await pedir(quien, 'GET', '/incidents', undefined, { obraId: 'o-1' }));
+    assert.ok(lista.find((c) => c.incidentId === id)?.noCorrespondeEl);
+    assert.equal(await accidentes(), 0);
+    assert.equal((await descartar(quien, id)).statusCode, 409);
+});
+
+test('el historial guarda quién lo descartó y quién lo reabrió', async () => {
+    const id = await reportar();
+    const quien = como(prevencion, CLASIFICA);
+    await descartar(quien, id);
+    assert.equal((await pedir(quien, 'PUT', `/incidents/${id}/reabrir`, { motivo: 'Sí correspondía' })).statusCode, 200);
+
+    const caso = datos(await pedir(quien, 'GET', `/incidents/${id}`));
+    assert.equal(caso.noCorrespondeEl, undefined);
+    assert.deepEqual(caso.historial.map((h) => [h.accion, h.detalle, h.porNombre]).slice(1), [
+        ['no_corresponde', 'No había riesgo', 'Sara'],
+        ['reabierto', 'Sí correspondía', 'Sara'],
+    ]);
+});
+
+test('marcar que no corresponde exige comentario y permiso para clasificar', async () => {
+    const id = await reportar();
+    assert.equal((await descartar(como(prevencion, CLASIFICA), id, '  ')).statusCode, 400);
+    assert.equal((await descartar(como(supervisora, 'incidentes.reportar,incidentes.historial'), id)).statusCode, 403);
+    assert.equal((await descartar(como(ajena, CLASIFICA, B), id)).statusCode, 404);
+});
+
+test('fuera de sus obras no se ve ni se gestiona un caso; el administrador sí', async () => {
+    const id = await reportar();
+    const svc = new PersonaService();
+    const lejana = (await svc.crear(A, { obraIds: ['o-9'], rut: '13.333.333-9', nombre: 'Nora', rol: 'prevencionista' })).persona.personaId;
+    const jefa = (await svc.crear(A, { rut: '14.444.444-2', nombre: 'Ines', rol: 'admin' })).persona.personaId;
+    const quien = como(lejana, CLASIFICA);
+    const ids = async (q, ruta = '/incidents') => datos(await pedir(q, 'GET', ruta, undefined, { obraId: 'o-1' })).map((c) => c.incidentId);
+
+    assert.deepEqual(await ids(quien), []);
     assert.equal((await pedir(quien, 'GET', `/incidents/${id}`)).statusCode, 404);
     assert.equal((await pedir(quien, 'GET', `/incidents/${id}/documents`)).statusCode, 404);
+    assert.equal((await descartar(quien, id)).statusCode, 404);
     assert.equal((await anular(quien, id)).statusCode, 404);
+
+    assert.deepEqual(await ids(como(jefa, CLASIFICA)), [id]);
+    assert.equal((await anular(como(jefa, CLASIFICA), id)).statusCode, 200);
+    assert.deepEqual(await ids(quien, '/incidents/anulados'), []);
+});
+
+test('fuera de sus obras no se reporta, y lo propio deja de verse al salir de la obra', async () => {
+    const svc = new PersonaService();
+    const nora = (await svc.crear(A, { obraIds: ['o-9'], rut: '13.333.333-9', nombre: 'Nora', rol: 'supervisor' })).persona.personaId;
+    const quien = como(nora, CLASIFICA);
+    const hallazgo = (obraId) => pedir(quien, 'POST', '/incidents', { tipo: 'condicion_subestandar', descripcion: 'Baranda suelta', obraId });
+
+    assert.equal((await hallazgo('o-1')).statusCode, 403);
+    const propio = await hallazgo('o-9');
+    assert.equal(propio.statusCode, 201, propio.body);
+    const id = datos(propio).incidentId;
+
+    await svc.actualizar(A, nora, { obraIds: [], asignaciones: [] });
+    assert.equal((await pedir(quien, 'GET', `/incidents/${id}`)).statusCode, 404);
+    assert.deepEqual(datos(await pedir(quien, 'GET', '/incidents')), []);
 });

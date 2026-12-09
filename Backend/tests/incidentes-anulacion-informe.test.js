@@ -46,11 +46,11 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     const svc = new PersonaService();
-    gestora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    soloHistorial = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Hugo', rol: 'supervisor' })).persona.personaId;
-    trabajadora = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
-    companero = (await svc.crear(A, { rut: '16.666.666-K', nombre: 'Juan', rol: 'trabajador' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
+    gestora = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    soloHistorial = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Hugo', rol: 'supervisor' })).persona.personaId;
+    trabajadora = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    companero = (await svc.crear(A, { obraIds: ['o-1', 'o-2'], rut: '16.666.666-K', nombre: 'Juan', rol: 'trabajador' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: ['o-1', 'o-2'], rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
 });
 afterEach(() => {
     s3Client.send = enviarS3;

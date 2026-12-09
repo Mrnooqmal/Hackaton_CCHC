@@ -6,7 +6,7 @@ import {
     FiCalendar, FiActivity, FiShield, FiZap, FiTrendingUp,
     FiAlertCircle, FiFileText,
     FiPieChart, FiList, FiBarChart2,
-    FiCheckCircle, FiClock, FiCircle
+    FiCheckCircle, FiClock, FiCircle, FiSlash, FiXCircle
 } from 'react-icons/fi';
 import { incidentsApi } from '../api/client';
 import type { Incident, IncidentStats, AnalyticsData, HallazgoGobernanza } from '../api/client';
@@ -22,6 +22,7 @@ import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 import SelectorResponsable from '../components/SelectorResponsable';
+import IncidentesAnulados from '../components/IncidentesAnulados';
 import { abrirHtmlEnPestana, htmlImpresionIncidentes } from '../utils/informesHtml';
 
 const INCIDENT_EVIDENCE_BASE_URL = (import.meta.env.VITE_INCIDENT_EVIDENCE_BASE_URL || '').replace(/\/+$/, '');
@@ -74,7 +75,7 @@ export default function Incidents() {
     // Carrusel de evidencias: índice de la imagen abierta dentro de la galería
     // navegable (o null si el visor está cerrado).
     const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-    const [activeTab, setActiveTab] = useState<'listado' | 'estadisticas'>('listado');
+    const [activeTab, setActiveTab] = useState<'listado' | 'estadisticas' | 'anulados'>('listado');
     const [filters] = useState({
         tipo: '',
         estado: '',
@@ -95,9 +96,11 @@ export default function Incidents() {
     // ─── Reunion 2026-06-10: hallazgos vs incidentes ──────────────────────────
     // Incidentes/accidentes: creacion restringida a supervisor y superiores.
     const canCreateIncidente = hasPermission(PERMISSIONS.INCIDENTES_REPORTAR);
-    const canVerEstadisticas = hasPermission(PERMISSIONS.INCIDENTES_ESTADISTICAS);
-    const canVerHistorial = hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
+    const [obraAjena, setObraAjena] = useState(false);
+    const canVerEstadisticas = !obraAjena && hasPermission(PERMISSIONS.INCIDENTES_ESTADISTICAS);
+    const canVerHistorial = !obraAjena && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
     const canCalificarAccidente = hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE);
+    const canVerAnulados = canVerHistorial && hasPermission(PERMISSIONS.INCIDENTES_ANULAR);
     const [listTab, setListTab] = useState<'hallazgos' | 'incidentes'>('incidentes');
     const soloReporta = !canVerHistorial && !canVerEstadisticas;
 
@@ -106,6 +109,9 @@ export default function Incidents() {
     const [gobForm, setGobForm] = useState({ responsableId: '', plazoRespuestaISO: '', estadoCierre: 'abierto', comentarioCierre: '' });
     const [gobSaving, setGobSaving] = useState(false);
     const [gobError, setGobError] = useState('');
+
+    const contables = incidents.filter((i) => !i.noCorrespondeEl);
+    const badgeNoCorresponde = <span className="badge badge-neutral"><FiXCircle size={11} /> No corresponde</span>;
 
     const estadoDeCierre = (inc: Incident) => (incidenteCerrado(inc) ? 'cerrado' : inc.gobernanza?.estadoCierre || 'abierto');
 
@@ -191,6 +197,7 @@ export default function Incidents() {
                 // (registros legacy sin obraId, o respuesta sin filtrar), la tabla solo
                 // muestra reportes cuya obraId coincide EXACTAMENTE con la obra activa.
                 setIncidents(response.data.filter((inc) => inc.obraId === selectedObraId));
+                setObraAjena(Boolean(response.obraAjena));
                 setSinDatos(false);
             } else if (response.sinRed) {
                 setSinDatos(true);
@@ -363,7 +370,7 @@ export default function Incidents() {
             const dateStr = date.toISOString().split('T')[0];
 
             // Find incidents on this day
-            const dayIncidents = incidents.filter(inc => inc.fecha === dateStr);
+            const dayIncidents = contables.filter(inc => inc.fecha === dateStr);
             const hasIncident = dayIncidents.length > 0;
 
             // Get worst severity for the day
@@ -406,7 +413,7 @@ export default function Incidents() {
         if (format === 'csv') {
             // Generate CSV
             const headers = ['Fecha', 'Tipo', 'Centro de Trabajo', 'Trabajador', 'Gravedad', 'Estado', 'Días Perdidos'];
-            const rows = incidents.map(inc => [
+            const rows = contables.map(inc => [
                 inc.fecha,
                 getTipoLabel(inc.tipo),
                 inc.centroTrabajo,
@@ -432,7 +439,7 @@ export default function Incidents() {
             URL.revokeObjectURL(url);
         } else {
             // For PDF, create a printable version
-            abrirHtmlEnPestana(htmlImpresionIncidentes({ incidents, stats, tipoLabel: getTipoLabel }));
+            abrirHtmlEnPestana(htmlImpresionIncidentes({ incidents: contables, stats, tipoLabel: getTipoLabel }));
         }
     };
 
@@ -495,9 +502,10 @@ export default function Incidents() {
                     tabs={selectedObraId && (canVerHistorial || canVerEstadisticas) ? [
                         ...(canVerHistorial ? [{ id: 'listado', label: 'Listado', icon: <FiList size={15} /> }] : []),
                         ...(canVerEstadisticas ? [{ id: 'estadisticas', label: 'Estadísticas', icon: <FiPieChart size={15} /> }] : []),
+                        ...(canVerAnulados ? [{ id: 'anulados', label: 'Anulados', icon: <FiSlash size={15} /> }] : []),
                     ] : undefined}
                     activeTab={activeTab}
-                    onTabChange={(id) => setActiveTab(id as 'listado' | 'estadisticas')}
+                    onTabChange={(id) => setActiveTab(id as 'listado' | 'estadisticas' | 'anulados')}
                     tabsLabel="Vista de incidentes"
                     tabsAncla={ancla('incidentes.pestanas')}
                     actions={hay ? (
@@ -555,12 +563,12 @@ export default function Incidents() {
                 {/* Statistics Dashboard Tab */}
                 {activeTab === 'estadisticas' && canVerEstadisticas && (() => {
                     if (loading) return <IncidentesStatsSkeleton />;
-                    const hallazgosCount = incidents.filter(esHallazgo).length;
-                    const accidentesCount = incidents.filter(i => i.tipo === 'accidente').length;
-                    const incidentesCount = incidents.filter(i => !esHallazgo(i) && i.tipo === 'incidente').length;
-                    const total = incidents.length;
+                    const hallazgosCount = contables.filter(esHallazgo).length;
+                    const accidentesCount = contables.filter(i => i.tipo === 'accidente').length;
+                    const incidentesCount = contables.filter(i => !esHallazgo(i) && i.tipo === 'incidente').length;
+                    const total = contables.length;
                     const tasaCorregida = total > 0 ? (accidentesCount / total * 100) : 0;
-                    const hallazgosCerrados = incidents.filter(i => esHallazgo(i) && incidenteCerrado(i)).length;
+                    const hallazgosCerrados = contables.filter(i => esHallazgo(i) && incidenteCerrado(i)).length;
                     const pctCerrados = hallazgosCount > 0 ? (hallazgosCerrados / hallazgosCount * 100) : 0;
                     const indiceProactivo = total > 0 ? (hallazgosCount / total * 100) : 0;
 
@@ -569,7 +577,7 @@ export default function Incidents() {
                         const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
                         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
                         const label = d.toLocaleDateString('es-CL', { month: 'short' });
-                        const monthIncs = incidents.filter(inc => (inc.fecha || '').startsWith(key));
+                        const monthIncs = contables.filter(inc => (inc.fecha || '').startsWith(key));
                         return {
                             label,
                             hallazgos: monthIncs.filter(esHallazgo).length,
@@ -580,15 +588,15 @@ export default function Incidents() {
                     const maxTrend = Math.max(...trendMonths.map(m => m.hallazgos + m.incidentes + m.accidentes), 1);
 
                     const etapaData = ETAPAS_CONSTRUCTIVAS
-                        .map(e => ({ label: e, count: incidents.filter(i => i.etapaConstructiva === e).length }))
+                        .map(e => ({ label: e, count: contables.filter(i => i.etapaConstructiva === e).length }))
                         .filter(e => e.count > 0)
                         .sort((a, b) => b.count - a.count);
                     const maxEtapa = Math.max(...etapaData.map(e => e.count), 1);
 
                     const gravedadTotal = Math.max(
-                        incidents.filter(i => i.gravedad === 'leve').length +
-                        incidents.filter(i => i.gravedad === 'grave').length +
-                        incidents.filter(i => i.gravedad === 'fatal').length, 1
+                        contables.filter(i => i.gravedad === 'leve').length +
+                        contables.filter(i => i.gravedad === 'grave').length +
+                        contables.filter(i => i.gravedad === 'fatal').length, 1
                     );
 
                     const barW = 40;
@@ -719,9 +727,9 @@ export default function Incidents() {
                                         las barras verde/ámbar/rojo que traía esta tarjeta. */}
                                     <div className="chart-container" style={{ height: 'auto', padding: 'var(--space-4)' }}>
                                         {(() => {
-                                            const leveN = incidents.filter(i => i.gravedad === 'leve').length;
-                                            const graveN = incidents.filter(i => i.gravedad === 'grave').length;
-                                            const fatalN = incidents.filter(i => i.gravedad === 'fatal').length;
+                                            const leveN = contables.filter(i => i.gravedad === 'leve').length;
+                                            const graveN = contables.filter(i => i.gravedad === 'grave').length;
+                                            const fatalN = contables.filter(i => i.gravedad === 'fatal').length;
                                             const pLeve = (leveN / gravedadTotal) * 100;
                                             const pGrave = (graveN / gravedadTotal) * 100;
                                             return (
@@ -800,6 +808,8 @@ export default function Incidents() {
                     );
                 })()}
 
+                {activeTab === 'anulados' && canVerAnulados && <IncidentesAnulados obraId={selectedObraId} />}
+
                 {/* Listado Tab Content */}
                 {activeTab === 'listado' && canVerHistorial && (() => {
                     const base = incidents.filter((i) => listTab === 'hallazgos' ? esHallazgo(i) : !esHallazgo(i));
@@ -807,12 +817,14 @@ export default function Incidents() {
                         if (listSearch && !(i.descripcion || '').toLowerCase().includes(listSearch.toLowerCase())) return false;
                         if (filtroGravedad && i.gravedad !== filtroGravedad) return false;
                         if (filtroCierre === 'abierto' && incidenteCerrado(i)) return false;
-                        if (filtroCierre === 'cerrado' && !incidenteCerrado(i)) return false;
+                        if (filtroCierre === 'cerrado' && (!incidenteCerrado(i) || i.noCorrespondeEl)) return false;
+                        if (filtroCierre === 'no_corresponde' && !i.noCorrespondeEl) return false;
                         if (filtroEtapa && i.etapaConstructiva !== filtroEtapa) return false;
                         return true;
                     });
                     const abiertos = base.filter((i) => !incidenteCerrado(i)).length;
-                    const cerrados = base.length - abiertos;
+                    const descartados = base.filter((i) => i.noCorrespondeEl).length;
+                    const cerrados = base.length - abiertos - descartados;
 
                     return (
                         <div className="card">
@@ -845,13 +857,14 @@ export default function Incidents() {
                                         { value: '', label: 'Cierre: Todos' },
                                         { value: 'abierto', label: 'Abiertos' },
                                         { value: 'cerrado', label: 'Cerrados' },
+                                        { value: 'no_corresponde', label: 'No corresponde' },
                                     ]}
                                 />
                                 <Select ariaLabel="Etapa constructiva" value={filtroEtapa} onChange={setFiltroEtapa}
                                     placeholder="Etapa: Todas" searchable
                                     options={[{ value: '', label: 'Etapa: Todas' }, ...ETAPAS_CONSTRUCTIVAS.map((e) => ({ value: e, label: e }))]}
                                 />
-                                <span className="inc-toolbar-count">{abiertos} abiertos · {cerrados} cerrados</span>
+                                <span className="inc-toolbar-count">{abiertos} abiertos · {cerrados} cerrados{descartados > 0 ? ` · ${descartados} no corresponden` : ''}</span>
                             </div>
 
                             <div className="incident-list" {...ancla('incidentes.lista')}>
@@ -901,7 +914,7 @@ export default function Incidents() {
                                                     </div>
                                                 </div>
                                                 <div className="incident-row-status">
-                                                    {esHallazgo(incident)
+                                                    {incident.noCorrespondeEl ? badgeNoCorresponde : esHallazgo(incident)
                                                         ? renderCierreBadge(estadoDeCierre(incident))
                                                         : renderEstadoBadge(incident.estado)}
                                                     {renderGravedadBadge(incident.gravedad)}
@@ -915,7 +928,14 @@ export default function Incidents() {
                     );
                 })()}
 
-                {soloReporta && (
+                {obraAjena && (
+                    <div className="alert alert-warning" role="status">
+                        <FiAlertCircle size={20} />
+                        <div>No estás asignado a esta obra, así que no puedes ver ni reportar sus incidentes y hallazgos.</div>
+                    </div>
+                )}
+
+                {soloReporta && !obraAjena && (
                     <div className="inc-solo-reporta">
                         <EmptyState
                             large
@@ -961,7 +981,7 @@ export default function Incidents() {
                                                     </div>
                                                 </div>
                                                 <div className="incident-row-status">
-                                                    {esHallazgo(incident)
+                                                    {incident.noCorrespondeEl ? badgeNoCorresponde : esHallazgo(incident)
                                                         ? renderCierreBadge(estadoDeCierre(incident))
                                                         : renderEstadoBadge(incident.estado)}
                                                 </div>
@@ -1017,7 +1037,7 @@ export default function Incidents() {
                             {/* Cabecera: cierre/estado + gravedad como chips, no como
                                 tabla de datos — mismo lenguaje que las filas del listado. */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', paddingBottom: 'var(--space-4)', borderBottom: '1px solid var(--surface-border)' }}>
-                                {esHallazgo(selectedIncident)
+                                {selectedIncident.noCorrespondeEl ? badgeNoCorresponde : esHallazgo(selectedIncident)
                                     ? renderCierreBadge(estadoDeCierre(selectedIncident))
                                     : renderEstadoBadge(selectedIncident.estado)}
                                 {renderGravedadBadge(selectedIncident.gravedad)}

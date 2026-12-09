@@ -57,9 +57,9 @@ beforeEach(async () => {
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    gestora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    prevencionista = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'prevencionista' })).persona.personaId;
+    gestora = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    prevencionista = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: [obraA, 'o-1', 'o-2'], rut: '22.222.222-2', nombre: 'Otra', rol: 'prevencionista' })).persona.personaId;
 });
 afterEach(() => {
     RegistroService.prototype.generarInformeInvestigacion = generarInforme;
@@ -555,7 +555,7 @@ test('el aviso a prevención llega a todos los destinatarios aunque uno falle, e
             const r = 11 - (suma % 11);
             return `${n}-${r === 11 ? '0' : r === 10 ? 'K' : r}`;
         })(18000000 + i);
-        const id = (await svc.crear(A, { rut, nombre: `Prev${i}`, rol: 'prevencionista' })).persona.personaId;
+        const id = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut, nombre: `Prev${i}`, rol: 'prevencionista' })).persona.personaId;
         doble.items('PERSONAS_TABLE').find((x) => x.personaId === id).estado = 'activo';
         ids.push(id);
     }
@@ -571,7 +571,7 @@ test('el aviso a prevención llega a todos los destinatarios aunque uno falle, e
         return enviar.call(this, cmd);
     };
     try {
-        await new IncidentsRepository().avisarPrevencion({ incidentId: 'i-aviso', tenantId: A, tipo: 'accidente', clasificacion: 'incidente', gravedad: 'leve', fecha: '2026-11-20', reportadoPor: gestora }, {});
+        await new IncidentsRepository().avisarPrevencion({ incidentId: 'i-aviso', tenantId: A, obraId: obraA, tipo: 'accidente', clasificacion: 'incidente', gravedad: 'leve', fecha: '2026-11-20', reportadoPor: gestora }, {});
     } finally {
         DynamoDBDocumentClient.prototype.send = enviar;
     }

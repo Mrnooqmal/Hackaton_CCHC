@@ -35,7 +35,7 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    prevencionista = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    prevencionista = (await svc.crear(A, { obraIds: [obraA], rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
     doble.items('PERSONAS_TABLE').find((x) => x.personaId === prevencionista).estado = 'activo';
 });
 afterEach(() => {

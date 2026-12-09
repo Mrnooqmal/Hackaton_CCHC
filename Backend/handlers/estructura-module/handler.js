@@ -23,7 +23,7 @@ const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
 const EP = require('../../lib/estructura-preventiva');
 const { resumenDelCaso } = require('../../lib/casos-servidor');
-const { casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { casosDeLaEmpresa, contable } = require('../../lib/incidentes-lectura');
 const { construirExport, renderHtml } = require('../../lib/completitud-export');
 
 const { QueryCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
@@ -64,7 +64,7 @@ const listarActividadesTenant = async (tenantId) => {
 const listarCasosTenant = async (tenantId) => {
     try {
         const items = await casosDeLaEmpresa(docClient, process.env.INCIDENTS_TABLE, tenantId);
-        return items.map((i) => ({ obraId: i.obraId || null, ...resumenDelCaso(i) }));
+        return items.filter(contable).map((i) => ({ obraId: i.obraId || null, ...resumenDelCaso(i) }));
     } catch (err) {
         registrarFallo('estructura.casos', err);
         return null;

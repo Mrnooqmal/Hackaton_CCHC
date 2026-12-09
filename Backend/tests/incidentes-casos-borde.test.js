@@ -41,11 +41,11 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    gestora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    prevencionista = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
-    responsable = (await svc.crear(A, { rut: '15.555.555-6', nombre: 'Ana', apellido: 'Rojas', rol: 'supervisor' })).persona.personaId;
-    sinHistorial = (await svc.crear(A, { rut: '16.666.666-K', nombre: 'Luis', apellido: 'Mena', rol: 'trabajador' })).persona.personaId;
-    trabajadora = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    gestora = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    prevencionista = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    responsable = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '15.555.555-6', nombre: 'Ana', apellido: 'Rojas', rol: 'supervisor' })).persona.personaId;
+    sinHistorial = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '16.666.666-K', nombre: 'Luis', apellido: 'Mena', rol: 'trabajador' })).persona.personaId;
+    trabajadora = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
     for (const p of [gestora, prevencionista, responsable, sinHistorial]) {
         doble.items('PERSONAS_TABLE').find((x) => x.personaId === p).estado = 'activo';
     }

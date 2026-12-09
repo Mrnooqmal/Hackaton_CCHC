@@ -4,6 +4,10 @@ Lo que se reporta en **Incidentes** se gestiona desde el mismo módulo: cada rep
 
 ## El listado
 
+Cada caso pertenece a una **obra**: solo puedes reportar, ver y gestionar los de las obras que tienes
+asignadas. El administrador ve todas. Si una obra no tiene prevencionista asignado, el aviso de un
+reporte nuevo le llega al administrador.
+
 Quien tiene **Ver historial** ve los eventos separados en **Hallazgos** e **Incidentes**. Busca
 por descripción y filtra por **gravedad**, **estado de cierre** (abiertos o cerrados) y **etapa**.
 Cada evento muestra su estado: un hallazgo, **Abierto**, **En proceso** o **Cerrado**; un
@@ -137,6 +141,20 @@ cierre anterior. Al reabrir un hallazgo se borra su comentario de cierre (el ant
 historial) y habrá que escribir uno nuevo al volver a cerrarlo.
 ::::
 
+:::: solo incidentes.calificar_accidente
+
+### Cuando un reporte no corresponde
+
+Si revisas un hallazgo, incidente o accidente abierto y no era un caso, ábrelo, usa **Marcar como no
+corresponde** y escribe por qué. El caso sigue en el listado con el estado **No corresponde** (puedes
+filtrarlo en **Cierre**), quien lo reportó puede leer tu comentario y deja de contar en estadísticas,
+cumplimiento y registro. Si fue un error, **Reabrir el caso** lo devuelve a gestión.
+
+::::
+
+Quien tiene **Ver historial** ve al final de cada caso su **Historial**: quién lo reportó, clasificó,
+cerró, marcó como no corresponde, reabrió o anuló, cuándo y con qué comentario.
+
 :::: solo incidentes.anular
 ### Anular un reporte
 
@@ -144,6 +162,10 @@ Si un hallazgo, incidente o accidente se creó **por error o como prueba**, ábr
 página, toca **Anular reporte**. El **motivo** es obligatorio. El reporte deja de aparecer en el
 listado, en el Repositorio, en las estadísticas y en el cumplimiento de la obra. No se borra: se
 conserva con el motivo, quién lo anuló y cuándo, y **desde la plataforma no se puede deshacer**.
+Los reportes anulados de la obra se consultan en la pestaña **Anulados** de Incidentes, con su motivo,
+quién los anuló y cuándo. La ven quienes pueden anular. Al tocar uno se abre su página completa, solo
+para consulta: fotos y papeles se pueden ver, pero nada se puede cambiar.
+
 Si el reporte es real y solo está mal clasificado, no lo anules: cambia su clasificación.
 
 El administrador ya tiene este permiso. A otro rol hay que marcarle **Anular reportes** en **Mi

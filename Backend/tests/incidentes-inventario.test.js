@@ -24,6 +24,7 @@ const incidentes = require('../handlers/incidents-module/handler');
 const fuente = FUENTES.find((f) => f.tabla === 'INCIDENTS_TABLE');
 
 const CONSERVADOS = {
+    noCorrespondeEl: 'hecho: caso descartado, fuera de los indicadores',
     incidentId: 'clave',
     tenantId: 'empresa',
     obraId: 'obra',
@@ -78,7 +79,7 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    const crear = async (rut, nombre, rol) => (await svc.crear(A, { rut, nombre, rol })).persona.personaId;
+    const crear = async (rut, nombre, rol) => (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut, nombre, rol })).persona.personaId;
     personas = {
         gestora: await crear('12.345.678-5', 'Sara', 'supervisor'),
         prevencionista: await crear('9.876.543-3', 'Pedro', 'prevencionista'),

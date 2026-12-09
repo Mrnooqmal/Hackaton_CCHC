@@ -43,11 +43,11 @@ beforeEach(async () => {
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    trabajadora = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    trabajadora = (await svc.crear(A, { obraIds: [obraA], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
     supervisora = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    prevA = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
-    prevInactiva = (await svc.crear(A, { rut: '15.555.555-6', nombre: 'Inés', rol: 'prevencionista' })).persona.personaId;
-    prevB = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otro', rol: 'prevencionista' })).persona.personaId;
+    prevA = (await svc.crear(A, { obraIds: [obraA], rut: '12.345.678-5', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    prevInactiva = (await svc.crear(A, { obraIds: [obraA], rut: '15.555.555-6', nombre: 'Inés', rol: 'prevencionista' })).persona.personaId;
+    prevB = (await svc.crear(B, { obraIds: [obraA], rut: '22.222.222-2', nombre: 'Otro', rol: 'prevencionista' })).persona.personaId;
     activar(prevA); activar(prevB); activar(supervisora);
 });
 afterEach(() => {
@@ -89,7 +89,7 @@ test('al reportar un hallazgo, el prevencionista de la empresa recibe el aviso e
 });
 
 test('el aviso de un incidente no lleva el nombre ni el RUT del afectado ni el relato; sí tipo, obra, fecha y gravedad', async () => {
-    const res = await pedir(supervisora, 'incidentes.reportar', 'POST', '/incidents', {
+    const res = await pedir(trabajadora, 'incidentes.reportar', 'POST', '/incidents', {
         clasificacion: 'incidente', tipo: 'accidente', gravedad: 'grave', descripcion: RELATO, obraId: obraA,
         fecha: '2026-11-15', hora: '10:30:00',
         trabajador: { nombre: 'Juan Pérez', rut: '13.333.333-3', genero: 'M', cargo: 'Jornal' },
@@ -119,10 +119,10 @@ test('el aviso de un incidente no lleva el nombre ni el RUT del afectado ni el r
 
 test('destinatariosDelAviso: solo los activos de la empresa pedida, nunca de otra', async () => {
     const repo = new IncidentsRepository();
-    const deA = (await repo.destinatariosDelAviso(A)).map((p) => p.personaId);
+    const deA = (await repo.destinatariosDelAviso(A, { obraId: obraA })).map((p) => p.personaId);
     assert.deepEqual(deA, [prevA]);
     assert.ok(!deA.includes(prevB) && !deA.includes(prevInactiva) && !deA.includes(supervisora));
-    assert.deepEqual((await repo.destinatariosDelAviso(B)).map((p) => p.personaId), [prevB]);
+    assert.deepEqual((await repo.destinatariosDelAviso(B, { obraId: obraA })).map((p) => p.personaId), [prevB]);
 });
 
 const rutCon = (n) => {
@@ -133,11 +133,11 @@ const rutCon = (n) => {
 };
 let siguienteRut = 17000000;
 const crearActiva = async (tenantId, rol, nombre) => {
-    const id = (await new PersonaService().crear(tenantId, { rut: rutCon(siguienteRut++), nombre, rol })).persona.personaId;
+    const id = (await new PersonaService().crear(tenantId, { rut: rutCon(siguienteRut++), nombre, rol, obraIds: [obraA] })).persona.personaId;
     activar(id);
     return id;
 };
-const destinatarios = async (tenantId) => (await new IncidentsRepository().destinatariosDelAviso(tenantId)).map((p) => p.personaId).sort();
+const destinatarios = async (tenantId) => (await new IncidentsRepository().destinatariosDelAviso(tenantId, { obraId: obraA })).map((p) => p.personaId).sort();
 
 const crearEnObras = async (tenantId, rol, nombre, obraIds) => {
     const id = (await new PersonaService().crear(tenantId, { rut: rutCon(siguienteRut++), nombre, rol, obraIds })).persona.personaId;
@@ -157,6 +157,7 @@ const equipoDeDosObras = async () => {
         supObra: await crearEnObras(A, 'supervisor', 'Sergio', [obraA]),
         jefeObra: await crearEnObras(A, 'jefe_obra', 'Julia', [obraA]),
         supOtra: await crearEnObras(A, 'supervisor', 'Samuel', [obraB]),
+        prevOtra: await crearEnObras(A, 'prevencionista', 'Paz', [obraB]),
         jefeOtra: await crearEnObras(A, 'jefe_obra', 'Jorge', [obraB]),
         admin: await crearEnObras(A, 'admin', 'Ana', [obraA]),
         trabObra: await crearEnObras(A, 'trabajador', 'Tomás', [obraA]),
@@ -168,7 +169,7 @@ test('hallazgo: avisa al prevencionista y al supervisor de la obra; no al jefe d
     const res = await reportarEn(e.trabObra, 'hallazgo', obraA);
     assert.equal(res.statusCode, 201, res.body);
     for (const quien of [e.prevObra, e.supObra]) assert.equal(bandejaDe(quien).length, 1);
-    for (const quien of [e.jefeObra, e.admin, e.supOtra, e.jefeOtra, e.trabObra, prevA, supervisora]) {
+    for (const quien of [e.jefeObra, e.admin, e.supOtra, e.jefeOtra, e.prevOtra, e.trabObra, supervisora]) {
         assert.equal(bandejaDe(quien).length, 0);
     }
 });
@@ -178,7 +179,7 @@ test('incidente: avisa al prevencionista, al supervisor y al jefe de la obra; no
     const res = await reportarEn(e.trabObra, 'incidente', obraA, { gravedad: 'leve' });
     assert.equal(res.statusCode, 201, res.body);
     for (const quien of [e.prevObra, e.supObra, e.jefeObra]) assert.equal(bandejaDe(quien).length, 1);
-    for (const quien of [e.admin, e.supOtra, e.jefeOtra, e.trabObra, prevA]) assert.equal(bandejaDe(quien).length, 0);
+    for (const quien of [e.admin, e.supOtra, e.jefeOtra, e.prevOtra, e.trabObra]) assert.equal(bandejaDe(quien).length, 0);
 });
 
 test('quien reporta no se avisa a sí mismo aunque le toque por la regla', async () => {
@@ -188,12 +189,14 @@ test('quien reporta no se avisa a sí mismo aunque le toque por la regla', async
     for (const quien of [e.prevObra, e.jefeObra]) assert.equal(bandejaDe(quien).length, 1);
 });
 
-test('si la obra no tiene prevencionista asignado, el aviso va a los prevencionistas de la empresa', async () => {
-    const sup = await crearEnObras(A, 'supervisor', 'Sergio', [obraA]);
-    const trab = await crearEnObras(A, 'trabajador', 'Tomás', [obraA]);
-    assert.equal((await reportarEn(trab, 'hallazgo', obraA)).statusCode, 201);
-    assert.equal(bandejaDe(prevA).length, 1);
-    assert.equal(bandejaDe(sup).length, 1);
+test('si la obra no tiene prevencionista asignado, el aviso va al administrador y no a prevención de otra obra', async () => {
+    const sinPrevencion = (await new ObraService().crear(A, { nombre: 'Torre Norte' })).obraId;
+    const sup = await crearEnObras(A, 'supervisor', 'Sergio', [sinPrevencion]);
+    const admin = await crearEnObras(A, 'admin', 'Ana', []);
+    const trab = await crearEnObras(A, 'trabajador', 'Tomás', [sinPrevencion]);
+    assert.equal((await reportarEn(trab, 'hallazgo', sinPrevencion)).statusCode, 201);
+    assert.equal(bandejaDe(prevA).length, 0);
+    for (const quien of [sup, admin]) assert.equal(bandejaDe(quien).length, 1);
 });
 
 test('un rol renombrado cuenta por su tipo: el "Capataz" de tipo supervisor recibe el aviso', async () => {

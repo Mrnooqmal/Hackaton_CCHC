@@ -50,12 +50,12 @@ beforeEach(async () => {
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     obraA = (await new ObraService().crear(A, { nombre: 'Edificio Los Robles' })).obraId;
     const svc = new PersonaService();
-    gestora = (await svc.crear(A, { rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
-    prevencionista = (await svc.crear(A, { rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
-    responsable = (await svc.crear(A, { rut: '15.555.555-6', nombre: 'Ana', apellido: 'Rojas', rol: 'supervisor' })).persona.personaId;
-    sinHistorial = (await svc.crear(A, { rut: '16.666.666-K', nombre: 'Luis', apellido: 'Mena', rol: 'trabajador' })).persona.personaId;
-    trabajadora = (await svc.crear(A, { rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
-    ajena = (await svc.crear(B, { rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
+    gestora = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '12.345.678-5', nombre: 'Sara', rol: 'supervisor' })).persona.personaId;
+    prevencionista = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '9.876.543-3', nombre: 'Pedro', rol: 'prevencionista' })).persona.personaId;
+    responsable = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '15.555.555-6', nombre: 'Ana', apellido: 'Rojas', rol: 'supervisor' })).persona.personaId;
+    sinHistorial = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '16.666.666-K', nombre: 'Luis', apellido: 'Mena', rol: 'trabajador' })).persona.personaId;
+    trabajadora = (await svc.crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '11.111.111-1', nombre: 'Rosa', rol: 'trabajador' })).persona.personaId;
+    ajena = (await svc.crear(B, { obraIds: [obraA, 'o-1', 'o-2'], rut: '22.222.222-2', nombre: 'Otra', rol: 'supervisor' })).persona.personaId;
     for (const p of [gestora, prevencionista, responsable, sinHistorial, ajena]) activar(p);
 });
 afterEach(() => {
@@ -266,7 +266,7 @@ test('responsable y plazo de un hallazgo se validan igual al crear, al clasifica
         clasificar: (extra) => triaje(existente, { tipo: 'condicion_subestandar', ...extra }),
         gobernanza: (extra) => pedir(gest(), 'PUT', `/incidents/${existente}/gobernanza`, extra),
     };
-    const pendiente = (await new PersonaService().crear(A, { rut: '13.333.333-9', nombre: 'Nora', rol: 'supervisor' })).persona.personaId;
+    const pendiente = (await new PersonaService().crear(A, { obraIds: [obraA, 'o-1', 'o-2'], rut: '13.333.333-9', nombre: 'Nora', rol: 'supervisor' })).persona.personaId;
     for (const [nombre, ruta] of Object.entries(rutas)) {
         assert.equal((await ruta({ responsableId: ajena })).statusCode, 404, `${nombre}: de otra empresa`);
         assert.equal((await ruta({ responsableId: pendiente })).statusCode, 400, `${nombre}: no está activa`);
@@ -336,7 +336,9 @@ const conPaginas = async (tamano, fn) => {
 test('casos-resumen entrega TODOS los casos de la obra aunque la consulta venga en varias páginas', async () => {
     const ids = [];
     for (let i = 0; i < 5; i++) ids.push(await crearAccidente({ fecha: `2026-11-0${i + 1}` }));
-    await crearAccidente({ obraId: (await new ObraService().crear(A, { nombre: 'Otra obra' })).obraId });
+    const otra = (await new ObraService().crear(A, { nombre: 'Otra obra' })).obraId;
+    await new PersonaService().actualizar(A, gestora, { obraIds: [obraA, otra], asignaciones: [{ obraId: obraA, cargos: [] }, { obraId: otra, cargos: [] }] });
+    await crearAccidente({ obraId: otra });
     await conPaginas(2, async (consultas) => {
         const res = await pedir(gest(), 'GET', '/incidents/casos-resumen', undefined, { obraId: obraA });
         assert.equal(res.statusCode, 200, res.body);

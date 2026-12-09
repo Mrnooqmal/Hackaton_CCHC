@@ -143,12 +143,15 @@ const INCIDENTES = [
 const conRepo = async (fn) => {
     const P = IncidentsRepository.prototype;
     const orig = { list: P.list, get: P.get, getItem: P.getItem, getDocuments: P.getDocuments };
-    const datos = INCIDENTES.map((i) => ({ ...i, tenantId }));
+    const datos = INCIDENTES.map((i) => ({ ...i, tenantId, obraId: 'o-1' }));
+    const { PersonaService } = require('../lib/services/PersonaService');
+    const leerPersona = PersonaService.prototype.getById;
+    PersonaService.prototype.getById = async () => ({ tenantId, rol: 'trabajador', obraIds: ['o-1'] });
     P.list = async () => ({ items: datos, total: datos.length });
     P.getItem = async (id) => datos.find((i) => i.incidentId === id) || null;
     P.get = async (id) => ({ ...datos.find((i) => i.incidentId === id), rut: '12.345.678-5' });
     P.getDocuments = async () => ({ documents: [] });
-    try { return await fn(); } finally { Object.assign(P, orig); }
+    try { return await fn(); } finally { Object.assign(P, orig); PersonaService.prototype.getById = leerPersona; }
 };
 const evInc = (metodo, ruta, permisos) => ({
     rawPath: ruta, routeKey: `ANY /incidents/{proxy+}`,

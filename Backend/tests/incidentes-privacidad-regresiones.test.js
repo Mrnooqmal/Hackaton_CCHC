@@ -56,7 +56,7 @@ beforeEach(async () => {
     A = (await new TenantService().setup({ nombre: 'Constructora A', rutEmpresa: '76.543.210-3' })).tenantId;
     B = (await new TenantService().setup({ nombre: 'Constructora B', rutEmpresa: '77.777.777-7' })).tenantId;
     const svc = new PersonaService();
-    const crear = async (tenantId, rut, nombre, rol) => (await svc.crear(tenantId, { rut, nombre, rol, cargo: 'Enfierrador' })).persona.personaId;
+    const crear = async (tenantId, rut, nombre, rol) => (await svc.crear(tenantId, { obraIds: ['o-1', 'o-2'], rut, nombre, rol, cargo: 'Enfierrador' })).persona.personaId;
     gestora = await crear(A, '12.345.678-5', 'Sara', 'supervisor');
     prevencionista = await crear(A, '9.876.543-3', 'Pedro', 'prevencionista');
     trabajadora = await crear(A, '11.111.111-1', 'Rosa', 'trabajador');

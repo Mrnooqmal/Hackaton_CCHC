@@ -437,7 +437,7 @@ export default function ObraDetalle() {
         }
         setDocumentosPrevencion(uniqueDocsPrev);
 
-        setIncidentes((incidentsRes.success && incidentsRes.data ? incidentsRes.data : []).filter((inc: any) => inc.obraId === obraId));
+        setIncidentes((incidentsRes.success && incidentsRes.data ? incidentsRes.data : []).filter((inc: any) => inc.obraId === obraId && !inc.noCorrespondeEl));
         const faltaPlanPorMirar = (incidentsRes.data || []).some((inc: any) => inc.obraId === obraId && inc.estado !== 'cerrado'
           && (['grave', 'fatal'].includes(inc.gravedad) || inc.esFatal) && !(inc.medidasCorrectivas || []).length);
         if (faltaPlanPorMirar && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL)) incidentsApi.getCasosResumen(obraId as string).then((res) => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { FiAlertCircle, FiArrowRight, FiCheckCircle, FiCircle, FiClock, FiImage } from 'react-icons/fi';
+import { FiAlertCircle, FiArrowRight, FiCheckCircle, FiCircle, FiClock, FiImage, FiSlash, FiXCircle } from 'react-icons/fi';
 import { incidentsApi, type Incident } from '../api/client';
 import { useObraContext } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,8 @@ import ClasificacionDelCaso from '../components/ClasificacionDelCaso';
 import MedidasAnteriores from '../components/MedidasAnteriores';
 import CierreDelCaso from '../components/CierreDelCaso';
 import AnularCaso from '../components/AnularCaso';
+import NoCorrespondeCaso from '../components/NoCorrespondeCaso';
+import HistorialDelCaso from '../components/HistorialDelCaso';
 import AgregarFotosAlCaso from '../components/AgregarFotosAlCaso';
 import {
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
@@ -146,12 +148,15 @@ export default function IncidentDetalle() {
     const comentarioCierre = clase === 'hallazgo' && etapa === 'cerrado' ? incidente.gobernanza?.comentarioCierre : null;
     const siguiente = incidente.siguientePaso ?? calcularSiguientePaso(incidente);
     const cerrado = siguiente.paso === 'cerrado';
-    const puedeAgregarFotos = !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
+    const anulado = Boolean(incidente.anuladoEl);
+    const puedeAgregarFotos = !anulado && !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
     const anonimizado = Boolean(incidente.anonimizadoEl);
+    const noCorresponde = Boolean(incidente.noCorrespondeEl);
+    const motivoNoCorresponde = incidente.cierre?.comentario || incidente.gobernanza?.comentarioCierre;
     const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
     const cargoAfectado = incidente.trabajador?.cargo || '';
     const mostrarAfectado = verPapeles && !anonimizado && clase === 'incidente' && (incidente.tipo === 'accidente' || Boolean(afectado));
-    const meToca = Boolean(siguiente.permiso) && verPapeles && hasPermission(siguiente.permiso as string);
+    const meToca = !anulado && Boolean(siguiente.permiso) && verPapeles && hasPermission(siguiente.permiso as string);
 
     return (
         <div className="page-content">
@@ -176,25 +181,44 @@ export default function IncidentDetalle() {
                     />
                 )}
 
-                <section className="inc-ficha-sigue" aria-label="Qué sigue">
-                    <span className="inc-ficha-sigue-icono"><FiArrowRight size={16} /></span>
-                    <div>
-                        <div className="inc-ficha-label">Qué sigue</div>
-                        <p>{anonimizado ? siguiente.detalle : QUE_SIGUE[clase][siguiente.paso]}</p>
-                        {clase === 'hallazgo' && siguiente.paso === 'cerrar' && plazoLegible(incidente.gobernanza?.plazoRespuestaISO) && (
-                            <p className="inc-ficha-sigue-nota">Plazo para corregirlo: {plazoLegible(incidente.gobernanza?.plazoRespuestaISO)}.</p>
-                        )}
-                        {siguiente.permiso && (meToca
-                            ? <p className="inc-ficha-sigue-turno">Te toca: {siguiente.titulo}. {siguiente.detalle}</p>
-                            : verPapeles && <p className="inc-ficha-sigue-nota">Le toca a {QUIEN_HACE[siguiente.permiso] ?? 'otra persona'}: {siguiente.titulo.charAt(0).toLowerCase()}{siguiente.titulo.slice(1)}.</p>)}
-                        {comentarioCierre && <p className="inc-ficha-sigue-nota">Comentario de cierre: {comentarioCierre}</p>}
+                {anulado ? (
+                    <div className="alert alert-warning" role="status">
+                        <FiSlash size={20} />
+                        <div>
+                            <strong>Reporte anulado</strong> el {new Date(incidente.anuladoEl as string).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })}
+                            {incidente.anulacion?.anuladoPorNombre ? ` por ${incidente.anulacion.anuladoPorNombre}` : ''}. Es solo de consulta.
+                            {incidente.anulacion?.motivo && <div>Motivo: {incidente.anulacion.motivo}</div>}
+                        </div>
                     </div>
-                </section>
+                ) : noCorresponde ? (
+                    <div className="alert alert-warning" role="status">
+                        <FiXCircle size={20} />
+                        <div>
+                            <strong>No corresponde.</strong> Se revisó y no es un caso; no cuenta en los indicadores.
+                            {!anonimizado && motivoNoCorresponde && <div>Comentario: {motivoNoCorresponde}</div>}
+                        </div>
+                    </div>
+                ) : (
+                    <section className="inc-ficha-sigue" aria-label="Qué sigue">
+                        <span className="inc-ficha-sigue-icono"><FiArrowRight size={16} /></span>
+                        <div>
+                            <div className="inc-ficha-label">Qué sigue</div>
+                            <p>{anonimizado ? siguiente.detalle : QUE_SIGUE[clase][siguiente.paso]}</p>
+                            {clase === 'hallazgo' && siguiente.paso === 'cerrar' && plazoLegible(incidente.gobernanza?.plazoRespuestaISO) && (
+                                <p className="inc-ficha-sigue-nota">Plazo para corregirlo: {plazoLegible(incidente.gobernanza?.plazoRespuestaISO)}.</p>
+                            )}
+                            {siguiente.permiso && (meToca
+                                ? <p className="inc-ficha-sigue-turno">Te toca: {siguiente.titulo}. {siguiente.detalle}</p>
+                                : verPapeles && <p className="inc-ficha-sigue-nota">Le toca a {QUIEN_HACE[siguiente.permiso] ?? 'otra persona'}: {siguiente.titulo.charAt(0).toLowerCase()}{siguiente.titulo.slice(1)}.</p>)}
+                            {comentarioCierre && <p className="inc-ficha-sigue-nota">Comentario de cierre: {comentarioCierre}</p>}
+                        </div>
+                    </section>
+                )}
 
                 <section className="inc-ficha-card">
                     <div className="inc-ficha-cabecera">
                         <span className={`badge ${etapa === 'cerrado' ? 'badge-neutral' : etapa === 'en_curso' ? 'badge-secondary' : 'badge-accent'}`}>
-                            <IconoEtapa etapa={etapa} /> {ETIQUETA_ETAPA[clase][etapa]}
+                            <IconoEtapa etapa={etapa} /> {noCorresponde ? 'No corresponde' : ETIQUETA_ETAPA[clase][etapa]}
                         </span>
                         <span className="badge badge-neutral">{ETIQUETA_TIPO[incidente.tipo] || incidente.tipo}</span>
                         {clase === 'incidente' && incidente.gravedad && incidente.gravedad !== 'leve' && (
@@ -264,21 +288,27 @@ export default function IncidentDetalle() {
                     </div>
                 </section>
 
-                {verPapeles && puedeClasificar && !cerrado && !anonimizado && (
+                {verPapeles && puedeClasificar && !cerrado && !anonimizado && !anulado && (
                     <ClasificacionDelCaso key={`clasificacion-${incidente.updatedAt}`} incidente={incidente} onCambio={recargar} />
                 )}
 
-                {verPapeles && !anonimizado && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles} onCambio={recargar} />}
+                {verPapeles && !anonimizado && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles && !anulado} onCambio={recargar} />}
 
                 {verPapeles && <MedidasAnteriores incidente={incidente} />}
 
-                {verPapeles && !anonimizado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
+                {verPapeles && !anonimizado && !anulado && puedeClasificar && !cerrado && (
+                    <NoCorrespondeCaso incidentId={incidente.incidentId} nombre={nombreDelCaso.toLowerCase()} onCambio={recargar} />
+                )}
+
+                {verPapeles && !anonimizado && !anulado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
                 )}
 
-                {verPapeles && !anonimizado && hasPermission(PERMISSIONS.INCIDENTES_ANULAR) && (
+                {verPapeles && !anonimizado && !anulado && hasPermission(PERMISSIONS.INCIDENTES_ANULAR) && (
                     <AnularCaso incidentId={incidente.incidentId} nombre={nombreDelCaso.toLowerCase()} />
                 )}
+
+                {incidente.historial && <HistorialDelCaso hechos={incidente.historial} />}
             </div>
         </div>
     );
