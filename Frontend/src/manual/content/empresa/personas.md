@@ -62,7 +62,7 @@ tres pasos:
 
 1. **Subir** — toca **Descargar plantilla Excel**: trae los roles, cargos y obras de tu empresa
    como desplegables. Complétala (una fila por persona; el supervisor de la cuadrilla se indica
-   por su RUT), arrástrala o búscala en tu equipo y toca **Revisar el archivo**. **Subir el
+   por su RUT, y la cuadrilla se arma por obra: una fila sin obra queda sin supervisor), arrástrala o búscala en tu equipo y toca **Revisar el archivo**. **Subir el
    archivo no crea a nadie todavía.**
 2. **Revisar y corregir** — ves cada fila marcada como **Listo**, **Con advertencia** o **Con
    error**. Con **Solo con problemas** te enfocas en lo que hay que arreglar. Si quieres, marca
@@ -70,7 +70,8 @@ tres pasos:
 3. **Resultado** — la carga se procesa por partes y muestra cuántas personas se **crearon**,
    cuántas están **pendientes** y cuántas **fallaron**, con el motivo. Lo que falló por un
    problema pasajero se puede reintentar; las filas con datos inválidos o duplicados se
-   corrigen en la planilla y se vuelven a cargar.
+   corrigen en la planilla y se vuelven a cargar. Si alguien quedó **sin supervisor**, el
+   resultado dice en qué filas y por qué: se le asigna después desde el equipo de la obra.
 
 Abajo, **Cargas recientes** muestra las cargas anteriores.
 

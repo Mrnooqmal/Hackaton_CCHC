@@ -32,6 +32,7 @@ export interface BulkPreviewRow extends BulkRowInput {
 }
 export interface BulkCatalogos {
     roles: string[];
+    rolesSupervisor?: string[];
     cargos: string[];
     obras: Array<{ label: string; codigo: string | null; obraId: string }>;
     supervisores: Array<{ rut: string; nombre: string; enSistema: boolean }>;
@@ -67,6 +68,8 @@ export interface CargaEstado {
     filasFallidas: Array<{ fila: number; rut: string | null; motivo: string; tipoFallo: 'duplicado' | 'error'; reintentable: boolean }>;
     correosFallidos: Array<{ fila: number; rut: string | null; correo: 'fallido' | 'suprimido' }>;
     avisos: Array<{ fila: number; rut: string | null; aviso: string }>;
+    supervisoresAsignados?: number;
+    sinSupervisor?: Array<{ fila: number; motivo: 'sin_obra' | 'no_encontrado' }>;
 }
 export type CargaResumen = Pick<CargaEstado, 'cargaId' | 'estado' | 'creadaEn' | 'total' | 'procesadas' | 'creadas' | 'fallidas' | 'iniciadaPor'>;
 

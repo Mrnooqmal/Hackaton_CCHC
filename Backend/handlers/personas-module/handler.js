@@ -140,7 +140,7 @@ const TEMPLATE_INSTRUCTIONS = [
     '1. Las columnas rut, nombre y rol son obligatorias.',
     '2. El rol debe coincidir con uno de los roles definidos para la empresa (ej. Prevencionista, Jefe de Obra, Supervisor, Persona trabajadora o Administrador).',
     '3. cargo: cargo del trabajador (ej. Carpintero, Jornal de aseo y acarreo, Maestro albañil, Prevencionista).',
-    '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra (se vincula despues); si la carga se hace desde una obra, se asigna a esa obra.',
+    '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra y sin cuadrilla, aunque tenga supervisorRut (se vincula despues).',
     '5. supervisorRut: el RUT del supervisor de la cuadrilla, no su nombre. El supervisor puede venir en este mismo Excel, en cualquier fila, con rol "Supervisor". Si se deja vacio, la persona queda sin cuadrilla y se le asigna un supervisor despues.',
     '6. fechaNacimiento: formato AAAA-MM-DD (ej. 1990-05-12). Opcional. La columna viene en formato texto para que Excel no la convierta en fecha: escribela tal cual, con guiones.',
     '7. El email es opcional. La primera vez, cada persona entra con su RUT y los 4 primeros digitos de su RUT como contrasena, y se le pide cambiarla y crear su PIN. Esa contrasena inicial vence a los 7 dias si no entra: despues se reactiva desde su ficha, o para toda la obra desde Activar accesos. Si tiene email y se marca la opcion al cargar, tambien se le envia un enlace para que elija su contrasena.',
@@ -1183,6 +1183,10 @@ const filaEsSupervisor = (fila, ctx) => {
     return (r?.tipo || normalizeRol(fila.rol)) === 'supervisor';
 };
 
+const rolesDeSupervisor = (ctx) => ctx.rolesValidos.filter((nombre) => filaEsSupervisor({ rol: nombre }, ctx));
+
+const AVISO_SUPERVISOR_SIN_OBRA = 'Sin obra no se puede armar la cuadrilla: quedará sin supervisor';
+
 // Valida y resuelve una fila. Devuelve errores (bloquean), advertencias (no
 // bloquean) y lo resuelto (obraIds, supervisorRutKey). `seenRut` acumula RUTs
 // del lote; `supRutsLote` = RUTs con rol supervisor presentes en el archivo.
@@ -1217,6 +1221,7 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
             advertencias.push(`El supervisor con RUT ${fila.supervisor} no está en este archivo ni en la empresa`);
         }
     }
+    if (supervisorRutKey && !obraIds.length) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
 
     const estado = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
     return { errores, advertencias, estado, esDuplicado, obraIds, supervisorRutKey };
@@ -1564,6 +1569,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
 
             const catalogos = {
                 roles: ctx.rolesValidos,
+                rolesSupervisor: rolesDeSupervisor(ctx),
                 cargos: Array.isArray(ctx.tenant?.reglas?.cargos) ? ctx.tenant.reglas.cargos.map((c) => c.label || c.codigo).filter(Boolean) : [],
                 obras: (ctx.obrasTenant || []).map((o) => ({ label: obraDisplayLabel(o), codigo: o.codigo || null, obraId: o.obraId })),
                 // Supervisores ofrecibles: existentes + los que vienen en el archivo con rol supervisor.

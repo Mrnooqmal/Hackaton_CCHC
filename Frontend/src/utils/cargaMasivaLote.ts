@@ -22,6 +22,23 @@ export const rutValido = (rut: string): boolean => {
 
 export const rutKey = (r?: string) => (r || '').replace(/[.-]/g, '').toLowerCase();
 
+const normal = (v?: string) => (v || '').trim().toLowerCase();
+
+export const AVISO_SUPERVISOR_SIN_OBRA = 'Sin obra no se puede armar la cuadrilla: quedará sin supervisor';
+
+export function esRolSupervisor(rol: string | undefined, cat: Pick<BulkCatalogos, 'rolesSupervisor'> | null): boolean {
+    const r = normal(rol);
+    if (!r) return false;
+    const declarados = cat?.rolesSupervisor;
+    return declarados ? declarados.some((x) => normal(x) === r) : r === 'supervisor';
+}
+
+export function supervisoresDisponibles(rows: EditableRow[], cat: BulkCatalogos | null): Set<string> {
+    const set = new Set((cat?.supervisores || []).filter((s) => s.enSistema).map((s) => rutKey(s.rut)));
+    rows.forEach((r) => { if (r.incluir && rutKey(r.rut) && esRolSupervisor(r.rol, cat)) set.add(rutKey(r.rut)); });
+    return set;
+}
+
 export function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[] {
     const roleSet = new Set(cat.roles.map((r) => r.trim().toLowerCase()));
     const obraSet = new Set<string>();
@@ -30,7 +47,7 @@ export function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[
         if (o.label) obraSet.add(o.label.toLowerCase());
         if (o.obraId) obraSet.add(o.obraId.toLowerCase());
     });
-    const supSet = new Set(cat.supervisores.map((s) => rutKey(s.rut)));
+    const supSet = supervisoresDisponibles(rows, cat);
     const counts: Record<string, number> = {};
     rows.forEach((r) => { if (r.incluir) { const k = rutKey(r.rut); if (k) counts[k] = (counts[k] || 0) + 1; } });
 
@@ -51,16 +68,13 @@ export function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[
         }
         if (r.supervisor) {
             const sk = rutKey(r.supervisor);
-            const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
-            // Mismo texto que el servidor, y por la misma razon: «no es un RUT» y
-            // «ese RUT no esta» son problemas distintos. El mensaje anterior le
-            // llamaba RUT a un nombre, asi que quien lo leia se ponia a buscar
-            // un RUT que nunca habia escrito. Una empresa mando 133 filas con
-            // el nombre del supervisor en esa columna.
-            if (!supSet.has(sk) && !enArchivo) {
+            if (!supSet.has(sk)) {
                 advertencias.push(rutValido(r.supervisor)
                     ? `El supervisor con RUT ${r.supervisor} no está en este archivo ni en la empresa`
                     : `«${r.supervisor}» no es un RUT: esta columna pide el RUT del supervisor, no su nombre`);
+            } else {
+                const tieneObra = String(r.obra || '').split(',').map((t) => t.trim()).filter(Boolean).some((t) => obraSet.has(t.toLowerCase()));
+                if (!tieneObra) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
             }
         }
         const estado: EditableRow['estado'] = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');

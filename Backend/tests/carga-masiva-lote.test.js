@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { cargarTs } = require('./cargar-ts');
 
-const { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras } = cargarTs('cargaMasivaLote.ts');
+const { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras, supervisoresDisponibles } = cargarTs('cargaMasivaLote.ts');
 
 const CAT = {
     roles: ['Persona trabajadora', 'Supervisor', 'Prevencionista'],
@@ -109,4 +109,39 @@ test('incluir en lote una fila con el mismo RUT que otra la marca como duplicada
     assert.equal(de(rows, 3).estado, 'ok');
     const r = marcarIncluidas(rows, new Set([3]), true, CAT);
     assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
+});
+
+const CAT_CAPATAZ = { ...CAT, roles: ['Persona trabajadora', 'Capataz'], rolesSupervisor: ['Capataz'], supervisores: [] };
+const cuadrilla = (extraSupervisor = {}) => [
+    fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora', obra: 'EN-1', supervisor: '33.333.333-3' }),
+    fila(3, { rut: '33.333.333-3', nombre: 'Carla', rol: 'Capataz', obra: 'EN-1', ...extraSupervisor }),
+];
+
+test('un rol de supervisor renombrado se reconoce por lo que declara el servidor, no por llamarse Supervisor', () => {
+    const rows = revalidar(cuadrilla(), CAT_CAPATAZ);
+    assert.deepEqual(de(rows, 2).advertencias, []);
+    assert.equal(de(rows, 2).estado, 'ok');
+});
+
+test('sin la lista del servidor se mantiene la regla anterior: solo el rol llamado Supervisor', () => {
+    const sinLista = { ...CAT_CAPATAZ, rolesSupervisor: undefined };
+    assert.match(revalidar(cuadrilla(), sinLista)[0].advertencias[0], /no está en este archivo ni en la empresa/);
+    assert.deepEqual(revalidar(cuadrilla({ rol: 'Supervisor' }), { ...sinLista, roles: ['Persona trabajadora', 'Supervisor'] })[0].advertencias, []);
+});
+
+test('un supervisor del archivo que se excluye deja de contar, aunque el servidor lo haya ofrecido al validar', () => {
+    const cat = { ...CAT_CAPATAZ, supervisores: [{ rut: '33.333.333-3', nombre: 'Carla', enSistema: false }] };
+    const rows = revalidar(cuadrilla({ incluir: false }), cat);
+    assert.match(de(rows, 2).advertencias[0], /no está en este archivo ni en la empresa/);
+    assert.equal(supervisoresDisponibles(rows, cat).size, 0);
+});
+
+test('un supervisor que ya está en la empresa cuenta aunque no venga en el archivo', () => {
+    const rows = revalidar([fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora', obra: 'EN-1', supervisor: '11.111.111-1' })], CAT);
+    assert.deepEqual(rows[0].advertencias, []);
+});
+
+test('con supervisor pero sin obra reconocida se avisa que la cuadrilla no se arma', () => {
+    const rows = revalidar([fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora', obra: '', supervisor: '11.111.111-1' })], CAT);
+    assert.deepEqual(rows[0].advertencias, ['Sin obra no se puede armar la cuadrilla: quedará sin supervisor']);
 });
