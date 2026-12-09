@@ -63,6 +63,8 @@ export const PERMISSIONS = {
 
 export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 
+export const PERMISOS_MI_EMPRESA: readonly PermissionKey[] = [PERMISSIONS.EMPRESA_VER, PERMISSIONS.CARGOS_GESTIONAR];
+
 /**
  * Grupos de permisos con etiquetas legibles (selector del onboarding y de
  * Mi Empresa). El nombre del grupo ya da el contexto, así que la etiqueta de
