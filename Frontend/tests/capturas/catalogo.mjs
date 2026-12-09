@@ -142,5 +142,5 @@ export const CAPTURAS = [
     { archivo: 'tenants/supresiones', ...miEmpresa(/Supresiones/), ver: 'Supresiones', marcar: boton(/Proponer lote/) },
     { archivo: 'onboarding/cargos', quien: 'admin', ambito: 'empresa', ruta: '/cargos-onboarding', ver: 'Documentos de empresa', marcar: texto('Documentos de empresa') },
     { archivo: 'onboarding/item', quien: 'admin', ambito: 'empresa', ruta: '/cargos-onboarding', pasos: clic((p) => p.getByRole('button', { name: /Editar/ }).first()), ver: 'Acción de onboarding', marcar: texto('Acción de onboarding') },
-    { archivo: 'catalogos/inicio', quien: 'admin', ambito: 'empresa', ruta: '/catalogos-actividad', ver: 'Temas tratados', marcar: (p) => p.getByPlaceholder(/Agregar recurso/) },
+    { archivo: 'catalogos/inicio', ...miEmpresa(/Catálogos/), ver: 'Temas tratados', marcar: (p) => p.getByPlaceholder(/Agregar recurso/) },
 ];

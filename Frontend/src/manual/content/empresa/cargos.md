@@ -104,8 +104,9 @@ Los **catálogos** son las listas desplegables que se usan al planificar una cha
 Vienen con un conjunto de fábrica y cada empresa los puede adaptar. Aplican a **todas las obras**
 de la empresa.
 
-Están en la **vista de empresa**: en el menú lateral, **Catálogos**. Requiere el permiso
-**Gestionar cargos y kits**, además de poder entrar a la vista de empresa.
+Están en **Mi Empresa**, en la pestaña **Catálogos**. Requiere el permiso
+**Gestionar cargos y kits**: con ese permiso se puede entrar a Mi Empresa aunque no se
+tenga el de ver la empresa, y se ven solo las pestañas que el rol permite.
 
 ![Catálogos de actividades con sus cuatro listas](/img/catalogos/inicio.png)
 

@@ -39,7 +39,6 @@ export const PANTALLAS = {
     'estructura-constituir': { ruta: '/estructura/constituir', descripcion: 'Constituir órgano preventivo', manual: 'obra/estructura' },
     'estructura-organo': { ruta: '/estructura/organos/:organoId', descripcion: 'Órgano preventivo', manual: 'obra/estructura' },
     'cargos-onboarding': { ruta: '/cargos-onboarding', descripcion: 'Cargos y kits de incorporación', manual: 'empresa/cargos' },
-    'catalogos-actividad': { ruta: '/catalogos-actividad', descripcion: 'Catálogos de actividades', manual: 'empresa/cargos' },
     repositorio: { ruta: '/documents-repository', descripcion: 'Repositorio de documentos', manual: 'obra/documentos', requiereObra: true },
     encuestas: { ruta: '/surveys', descripcion: 'Encuestas', manual: 'terreno/encuestas' },
     'encuesta-nueva': { ruta: '/surveys/nueva', descripcion: 'Crear encuesta', manual: 'obra/encuestas' },

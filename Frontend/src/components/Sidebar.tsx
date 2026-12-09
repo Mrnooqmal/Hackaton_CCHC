@@ -14,7 +14,6 @@ import {
     FiAlertTriangle,
     FiCheckSquare,
     FiLogOut,
-    FiList,
     FiClipboard,
     FiShield,
     FiMapPin,
@@ -25,7 +24,7 @@ import { surveysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { useSoporte } from '../context/SoporteContext';
-import { PERMISSIONS } from '../permissions';
+import { PERMISSIONS, PERMISOS_MI_EMPRESA } from '../permissions';
 import { ancla } from '../ayuda/registro';
 import { resumenDelEquipo } from '../utils/colaFirmas';
 import { contarFirmasPendientes, EVENTO_FIRMAS_CAMBIARON } from '../utils/firmasPendientes';
@@ -40,6 +39,7 @@ interface NavItem {
     icon: IconType;
     label: string;
     permission?: string;
+    anyPermission?: readonly string[];
     badge?: number;
 }
 
@@ -82,9 +82,8 @@ const NAV_EMPRESA: NavSection[] = [
     {
         section: 'Sistema',
         items: [
-            { path: '/mi-empresa', icon: FiBriefcase, label: 'Mi Empresa', permission: PERMISSIONS.EMPRESA_VER },
+            { path: '/mi-empresa', icon: FiBriefcase, label: 'Mi Empresa', anyPermission: PERMISOS_MI_EMPRESA },
             { path: '/cargos-onboarding', icon: FiCheckSquare, label: 'Onboarding', permission: PERMISSIONS.CARGOS_GESTIONAR },
-            { path: '/catalogos-actividad', icon: FiList, label: 'Catálogos', permission: PERMISSIONS.CARGOS_GESTIONAR },
         ]
     }
 ];
@@ -314,7 +313,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
                     {navSections.map((section: NavSection) => {
                         // Permissions are already filtered by role, but keep this for double-checking
                         const visibleItems = section.items.filter((item: NavItem) =>
-                            !item.permission || hasPermission(item.permission)
+                            (!item.permission || hasPermission(item.permission))
+                            && (!item.anyPermission || item.anyPermission.some((p) => hasPermission(p)))
                         );
 
                         if (visibleItems.length === 0) return null;

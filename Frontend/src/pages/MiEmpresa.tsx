@@ -5,8 +5,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     FiBriefcase, FiShield, FiTag, FiPlus, FiTrash2, FiSave, FiLock,
     FiUpload, FiX, FiInfo, FiUsers, FiAlertTriangle, FiChevronRight,
-    FiCheck, FiFile, FiFileText, FiEye, FiEdit3, FiHeart, FiSearch,
+    FiCheck, FiFile, FiFileText, FiEye, FiEdit3, FiHeart, FiSearch, FiList,
 } from 'react-icons/fi';
+import CatalogosActividad from './CatalogosActividad';
 import { LuHardHat } from 'react-icons/lu';
 import {
     AlertBanner, Modal, Select, PageHeader, CollectionView,
@@ -90,7 +91,7 @@ function contrastVsWhite(hex: string): number | null {
 
 interface RoleDraft { _id: string; id: string; nombre: string; descripcion: string; permisos: string[]; locked?: boolean; tipo?: string | null; protegido?: boolean; }
 
-type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria';
+type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'catalogos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria';
 
 export default function MiEmpresa() {
     const { user, hasPermission, updateUser } = useAuth();
@@ -102,6 +103,7 @@ export default function MiEmpresa() {
         identidad: hasPermission(PERMISSIONS.EMPRESA_IDENTIDAD),
         roles: hasPermission(PERMISSIONS.EMPRESA_ROLES),
         cargos: hasPermission(PERMISSIONS.EMPRESA_CARGOS),
+        catalogos: hasPermission(PERMISSIONS.CARGOS_GESTIONAR),
         epp: hasPermission(PERMISSIONS.EMPRESA_EPP),
         salud: hasPermission(PERMISSIONS.EMPRESA_FICHA_SALUD),
         datos: hasPermission(PERMISSIONS.EMPRESA_DERECHOS_TITULARES),
@@ -113,6 +115,7 @@ export default function MiEmpresa() {
         ...(can.identidad ? [{ key: 'ds44' as const, label: 'DS44', icon: FiFileText }] : []),
         ...(can.roles ? [{ key: 'roles' as const, label: 'Roles y permisos', icon: FiShield }] : []),
         ...(can.cargos ? [{ key: 'cargos' as const, label: 'Cargos', icon: FiTag }] : []),
+        ...(can.catalogos ? [{ key: 'catalogos' as const, label: 'Catálogos', icon: FiList }] : []),
         ...(can.epp ? [{ key: 'epp' as const, label: 'EPP', icon: LuHardHat }] : []),
         ...(can.salud ? [{ key: 'salud' as const, label: 'Ficha de salud', icon: FiHeart }] : []),
         ...(can.datos ? [{ key: 'datos' as const, label: 'Datos personales', icon: FiLock }] : []),
@@ -158,7 +161,7 @@ export default function MiEmpresa() {
             <PageHeader
                 banner
                 title="Mi Empresa"
-                description="Identidad, DS44, roles, cargos, elementos de protección y ficha de salud de la empresa."
+                description="Identidad, DS44, roles, cargos, catálogos de actividades, elementos de protección y ficha de salud de la empresa."
                 tabs={tabs.map((t) => {
                     const Icon = t.icon;
                     return { id: t.key, label: t.label, icon: <Icon size={15} /> };
@@ -220,6 +223,7 @@ export default function MiEmpresa() {
                     canEditKits={hasPermission(PERMISSIONS.CARGOS_GESTIONAR)}
                 />
             )}
+            {tab === 'catalogos' && can.catalogos && <CatalogosActividad />}
             {tab === 'epp' && can.epp && (
                 <EppTab tenantId={tenantId} toast={toast} nuevo={eppNuevo} />
             )}
