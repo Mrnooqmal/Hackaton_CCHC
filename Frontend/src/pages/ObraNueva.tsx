@@ -14,6 +14,7 @@ interface ObraForm {
   comuna: string;
   region: string;
   mandante: string;
+  fechaInicio: string;
   estado: string;
   trabajadoresAprobados: string[];
   faenaCompartida: boolean;
@@ -98,6 +99,7 @@ const INITIAL_FORM: ObraForm = {
   comuna: '',
   region: '',
   mandante: '',
+  fechaInicio: '',
   estado: 'activa',
   trabajadoresAprobados: [],
   faenaCompartida: false,
@@ -321,6 +323,20 @@ export default function ObraNueva() {
             placeholder={resolvedCompanyName || 'Empresa mandante'}
             disabled
           />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="obra-fecha-inicio">Fecha de inicio de la obra *</label>
+          <input
+            id="obra-fecha-inicio"
+            required
+            type="date"
+            name="fechaInicio"
+            value={formData.fechaInicio}
+            onChange={handleInputChange}
+            className="form-input"
+            min="1990-01-01"
+          />
+          <span className="form-hint">Cuándo empezó la faena. Puede ser anterior a hoy.</span>
         </div>
         <div className="form-group full-width">
           <label className="form-label">Estado</label>

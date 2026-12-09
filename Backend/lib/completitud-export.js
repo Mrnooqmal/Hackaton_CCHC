@@ -57,7 +57,7 @@ const COLOR_ESTADO = {
  * Estructura del export, independiente del formato. El HTML se construye desde
  * acá, y cualquier otro formato (CSV, PDF) debe hacerlo también.
  */
-function construirExport(completitud, { nombreEmpresa = null, nombreObra = null, generadoEn = new Date() } = {}) {
+function construirExport(completitud, { nombreEmpresa = null, nombreObra = null, fechaInicioObra = null, generadoEn = new Date() } = {}) {
     const organos = completitud.organos || [];
     return {
         tipoDocumento: 'Cumplimiento del Formulario Único de Fiscalización',
@@ -65,6 +65,7 @@ function construirExport(completitud, { nombreEmpresa = null, nombreObra = null,
         ambito: completitud.ambito,
         nombreAmbito: completitud.ambito === 'obra' ? nombreObra : nombreEmpresa,
         obraId: completitud.obraId,
+        fechaInicioObra: completitud.ambito === 'obra' ? fechaInicioObra : null,
         generadoEn: generadoEn.toISOString(),
         dotacion: completitud.dotacion,
         resumen: completitud.resumen,
@@ -129,7 +130,8 @@ function renderHtml(exp) {
 <h1>${esc(exp.tipoDocumento)}</h1>
 <div class="muted">${esc(exp.alcance)}</div>
 <div class="muted">
-  Ámbito: ${esc(exp.nombreAmbito || (exp.ambito === 'obra' ? 'Obra' : 'Entidad empleadora'))}
+  Ámbito: ${esc(exp.nombreAmbito || (exp.ambito === 'obra' ? 'Obra' : 'Entidad empleadora'))}${exp.fechaInicioObra ? `
+  · Inicio de la obra: ${esc(exp.fechaInicioObra)}` : ''}
   · Dotación: ${plural(esc(d.dotacion), 'persona', 'personas')}${d.origen === 'declarada' ? ' (declarada)' : ' (calculada del sistema)'}
   · Generado: ${esc(String(exp.generadoEn).slice(0, 19).replace('T', ' '))}
 </div>

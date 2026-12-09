@@ -324,7 +324,7 @@ async function contrasenaEntreEmpresas(c, stageActual, tokenAdmin, personasCread
 async function firmaSinConexion(c, empresa, token, trabajadora) {
     console.log('\n  Firma sin conexión (vales)');
     const crearObra = async (nombre) => {
-        const r = await c.pedir('POST', '/obras', { token, cuerpo: { nombre } });
+        const r = await c.pedir('POST', '/obras', { token, cuerpo: { nombre, fechaInicio: new Date().toISOString().slice(0, 10) } });
         comprobar(`admin: crea la obra "${nombre}"`, r.status === 201, resumen(r), { detener: true });
         return r.cuerpo.data.obra.obraId;
     };

@@ -1518,6 +1518,7 @@ export default function ObraDetalle() {
   const handleEditToggle = () => {
     setEditData({
       nombre: obra.nombre || '',
+      fechaInicio: obra.fechaInicio || '',
       estado: obra.estado || 'activa',
       faenaCompartida: Boolean(obra.faenaCompartida),
       tieneMaquinaria: obra.tieneMaquinaria !== undefined ? Boolean(obra.tieneMaquinaria) : true,
@@ -1536,6 +1537,7 @@ export default function ObraDetalle() {
     if (!obraId || !editData) return;
     const res = await obrasApi.update(obraId, {
       nombre: editData.nombre,
+      ...(editData.fechaInicio ? { fechaInicio: editData.fechaInicio } : {}),
       estado: editData.estado,
       faenaCompartida: editData.faenaCompartida,
       tieneMaquinaria: editData.tieneMaquinaria,
@@ -2156,6 +2158,7 @@ export default function ObraDetalle() {
             codigo={obra.codigo || obraId || ''}
             esIdInterno={!obra.codigo}
             mandante={obra.mandante}
+            fechaInicio={obra.fechaInicio}
             registradaEn={obra.createdAt}
             direccion={obra.direccion}
             comuna={obra.comuna}
@@ -3249,6 +3252,10 @@ export default function ObraDetalle() {
           <div className="form-group">
             <label className="form-label">Nombre</label>
             <input className="form-input" name="nombre" value={editData?.nombre || ''} onChange={handleEditChange} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="obra-editar-fecha-inicio">Fecha de inicio de la obra</label>
+            <input id="obra-editar-fecha-inicio" className="form-input" type="date" name="fechaInicio" min="1990-01-01" value={editData?.fechaInicio || ''} onChange={handleEditChange} />
           </div>
           <div className="form-group">
             <label className="form-label">Estado</label>

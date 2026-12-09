@@ -8,11 +8,24 @@
 const { v4: uuidv4 } = require('uuid');
 const { PutCommand, GetCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../clients/dynamodb');
-const { Obra } = require('../models/Obra');
+const { Obra, validarFechaInicio } = require('../models/Obra');
 const { PersonaService } = require('./PersonaService');
 const { validateRequired } = require('../utils/validation');
 
 const OBRAS_TABLE = process.env.OBRAS_TABLE || 'Obras';
+
+const FALTA_FECHA_INICIO = 'La fecha de inicio de la obra es obligatoria.';
+
+function fechaInicioDe(valor, { obligatoria }) {
+    const vacia = valor === undefined || valor === null || String(valor).trim() === '';
+    if (vacia) {
+        if (obligatoria) throw Object.assign(new Error(FALTA_FECHA_INICIO), { statusCode: 400 });
+        return null;
+    }
+    const r = validarFechaInicio(valor);
+    if (!r.valida) throw Object.assign(new Error(r.error), { statusCode: 400 });
+    return r.fecha;
+}
 
 class ObraService {
     constructor() {
@@ -43,6 +56,8 @@ class ObraService {
             }
         }
 
+        const fechaInicio = fechaInicioDe(data.fechaInicio, { obligatoria: false });
+
         const obraId = uuidv4();
         const obra = new Obra({
             obraId,
@@ -53,6 +68,7 @@ class ObraService {
             comuna: data.comuna,
             region: data.region,
             mandante: data.mandante,
+            fechaInicio,
             imagenKey: data.imagenKey,
             // Flags que definen que elementos del DO aplican (DS44 Excel).
             faenaCompartida: data.faenaCompartida,
@@ -160,8 +176,12 @@ class ObraService {
             }
         }
 
+        if (updates.fechaInicio !== undefined) {
+            updates = { ...updates, fechaInicio: fechaInicioDe(updates.fechaInicio, { obligatoria: true }) };
+        }
+
         const allowedFields = ['nombre', 'codigo', 'direccion', 'comuna',
-            'region', 'mandante', 'estado', 'etapaConstructivaActual', 'etapaActual',
+            'region', 'mandante', 'fechaInicio', 'estado', 'etapaConstructivaActual', 'etapaActual',
             'faenaCompartida', 'tieneMaquinaria', 'agentesFQB', 'dotacionDeclarada', 'dotacionObservacion',
             'fasesConfig', 'faseDeming', 'cumplimientoDS44', 'imagenKey',
             'plantillasOnboarding', 'aplicabilidadKit'];
@@ -259,4 +279,4 @@ class ObraService {
     }
 }
 
-module.exports = { ObraService };
+module.exports = { fechaInicioDe, ObraService };
