@@ -10,6 +10,7 @@ import PapelesDelCaso from '../components/PapelesDelCaso';
 import ClasificacionDelCaso from '../components/ClasificacionDelCaso';
 import MedidasAnteriores from '../components/MedidasAnteriores';
 import CierreDelCaso from '../components/CierreDelCaso';
+import ReclasificarComoHallazgo from '../components/ReclasificarComoHallazgo';
 import AgregarFotosAlCaso from '../components/AgregarFotosAlCaso';
 import {
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
@@ -196,6 +197,11 @@ export default function IncidentDetalle() {
                             <IconoEtapa etapa={etapa} /> {ETIQUETA_ETAPA[clase][etapa]}
                         </span>
                         <span className="badge badge-neutral">{ETIQUETA_TIPO[incidente.tipo] || incidente.tipo}</span>
+                        {incidente.reclasificacion && (
+                            <span className="badge badge-neutral">
+                                Reclasificado desde {((ETIQUETA_TIPO as Record<string, string>)[incidente.reclasificacion.tipoOriginal] || incidente.reclasificacion.tipoOriginal).toLowerCase()}
+                            </span>
+                        )}
                         {clase === 'incidente' && incidente.gravedad && incidente.gravedad !== 'leve' && (
                             <span className={`badge ${incidente.gravedad === 'fatal' ? 'inc-ficha-badge-critico' : 'inc-ficha-badge-alerta'}`}>
                                 {incidente.gravedad === 'fatal' ? 'Fatal' : 'Grave'}
@@ -273,6 +279,10 @@ export default function IncidentDetalle() {
 
                 {verPapeles && !anonimizado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
+                )}
+
+                {verPapeles && !anonimizado && puedeClasificar && !cerrado && clase === 'incidente' && (
+                    <ReclasificarComoHallazgo key={`reclasificar-${incidente.updatedAt}`} incidente={incidente} onCambio={recargar} />
                 )}
             </div>
         </div>

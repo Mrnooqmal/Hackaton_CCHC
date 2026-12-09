@@ -74,6 +74,9 @@ export const MAX_MEDIDAS_INMEDIATAS = 1000;
 export const MAX_COMENTARIO_CIERRE = 1000;
 export const MAX_MOTIVO_REAPERTURA = 500;
 export const MAX_MOTIVO_ANULACION = 500;
+export const MIN_MOTIVO_RECLASIFICACION = 10;
+export const MAX_MOTIVO_RECLASIFICACION = 500;
+export const CAUSA_CIERRE_RECLASIFICACION = 'reclasificacion';
 export const MAX_EVIDENCIAS_POR_ENVIO = 10;
 export const MAX_EVIDENCIAS_TOTAL = 20;
 export const MAX_BYTES_FOTO = 15 * 1024 * 1024;
@@ -124,6 +127,15 @@ export function papelesDelCaso(inc?: CasoParaPapeles | null): Array<{ tipo?: str
 const hayPapel = (inc: CasoParaPapeles, tipo: TipoPapel) => papelesDelCaso(inc).some((p) => p?.tipo === tipo && !p.anulado);
 
 const tieneInforme = (inc: CasoParaPapeles) => hayPapel(inc, 'informe_investigacion') || hayTexto(inc?.informeDocumentId);
+
+const GRAVEDADES_RESERVADAS = ['grave', 'fatal'];
+
+export function reservadoAlAdministrador(incidente?: CasoParaPapeles | null): 'gravedad' | 'diat' | null {
+    const inc = incidente || {};
+    if (inc.tipo === 'accidente' && GRAVEDADES_RESERVADAS.includes(inc.gravedad ?? '')) return 'gravedad';
+    if (hayPapel(inc, 'diat')) return 'diat';
+    return null;
+}
 
 export function papelesRequeridos(incidente?: CasoParaPapeles | null): PapelRequerido[] {
     const inc = incidente || {};

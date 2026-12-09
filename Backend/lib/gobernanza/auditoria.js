@@ -107,6 +107,7 @@ const OPERACIONES = {
     'derechos.oposicion_retirada': CATEGORIAS.DERECHOS,
     'derechos.supresion_ejecutada': CATEGORIAS.DERECHOS,
     'datos.modificacion': CATEGORIAS.DATOS,
+    'caso.reclasificacion': CATEGORIAS.DATOS,
     // Lecturas de datos personales (punto 6 del simulacro: sin estas, una cuenta
     // comprometida podía llevarse el directorio completo y la auditoría solo
     // decía que había iniciado sesión).
