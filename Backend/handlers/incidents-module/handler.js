@@ -16,10 +16,12 @@ const {
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR,
     medidaTerminada, estaCerrado, pendientesDeCierre, siguientePaso,
     TIPOS_HALLAZGO, TIPOS_INCIDENTE, GRAVEDADES, clasificacionDelTipo, esHallazgo,
+    MIN_MOTIVO_RECLASIFICACION, MAX_MOTIVO_RECLASIFICACION, reservadoAlAdministrador,
     MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, MAX_EVIDENCIAS_POR_ENVIO, MAX_EVIDENCIAS_TOTAL, MIME_FOTOS, EXTENSION_POR_MIME_FOTO,
 } = require('../../lib/casos');
 const { resumenDelCaso, evaluarCierre, ERROR_ANONIMIZADO } = require('../../lib/casos-servidor');
 const auditoria = require('../../lib/gobernanza/auditoria');
+const { normalizeRol } = require('../../lib/utils/validation');
 
 const incidentsRepo = new IncidentsRepository();
 const router = Router();
@@ -130,6 +132,7 @@ router
     .put('/incidents/:id/flash-completar', completarFlash)
     .put('/incidents/:id/medidas/:numero', updateMedidaEstado)
     .put('/incidents/:id/triaje', clasificar)
+    .put('/incidents/:id/reclasificar-hallazgo', reclasificarComoHallazgo)
     .put('/incidents/:id/cerrar', cerrar)
     .put('/incidents/:id/reabrir', reabrir)
     .post('/incidents/:id/documents', pedirSubidaDocumento)
@@ -768,6 +771,60 @@ async function cerrar(request) {
 
         const incident = await incidentsRepo.cerrar(incidente, cierre.comentario, sesion.personaId);
         return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Caso cerrado.' });
+    } catch (err) {
+        return errorResponse(err);
+    }
+}
+
+const RESERVADO_AL_ADMINISTRADOR = {
+    gravedad: 'Un accidente grave o fatal solo lo puede reclasificar el administrador de la empresa.',
+    diat: 'Este caso tiene una DIAT subida: solo el administrador de la empresa lo puede reclasificar.',
+};
+
+async function reclasificarComoHallazgo(request) {
+    try {
+        const ses = sesionDe(request);
+        if (!ses.ok) return ses.respuesta;
+        const sesion = ses.sesion;
+        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const rechazo = rechazoParaGestionar(incidente, sesion, PERMISO_CLASIFICAR, 'Solo quien clasifica incidentes puede reclasificar el caso.');
+        if (rechazo) return rechazo;
+        if (esHallazgo(incidente)) {
+            return jsonResponse({ success: false, error: 'El caso ya es un hallazgo: se cierra con su respuesta.' }, 409);
+        }
+        const cerrado = rechazoSiCerrado(incidente);
+        if (cerrado) return cerrado;
+
+        const body = parseBody(request.event);
+        if (!TIPOS_HALLAZGO.includes(body.tipo)) {
+            return solicitudInvalida(`Indica qué tipo de hallazgo es. Valores válidos: ${TIPOS_HALLAZGO.join(', ')}`);
+        }
+        const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+        if (motivo.length < MIN_MOTIVO_RECLASIFICACION) {
+            return solicitudInvalida(`El motivo de la reclasificación es obligatorio (al menos ${MIN_MOTIVO_RECLASIFICACION} caracteres).`);
+        }
+        if (motivo.length > MAX_MOTIVO_RECLASIFICACION) {
+            return solicitudInvalida(`El motivo admite hasta ${MAX_MOTIVO_RECLASIFICACION} caracteres.`);
+        }
+        const reserva = reservadoAlAdministrador(incidente);
+        if (reserva && normalizeRol(sesion.rol) !== 'admin') return sinPermiso(RESERVADO_AL_ADMINISTRADOR[reserva]);
+
+        const incident = await incidentsRepo.reclasificarComoHallazgo(incidente, { tipo: body.tipo, motivo }, sesion.personaId);
+        await auditoria.registrar({
+            tenantId: sesion.tenantId,
+            operacion: 'caso.reclasificacion',
+            actor: { id: sesion.personaId, tipo: 'persona', rol: sesion.rol },
+            origen: auditoria.origenDe(request.event),
+            recurso: { tipo: 'incidente', id: incidente.incidentId },
+            detalle: {
+                tipoAnterior: incidente.tipo || null,
+                tipoNuevo: body.tipo,
+                gravedadAnterior: incidente.gravedad || null,
+                cerrado: true,
+                reservado: reserva,
+            },
+        });
+        return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Caso reclasificado como hallazgo y cerrado.' });
     } catch (err) {
         return errorResponse(err);
     }

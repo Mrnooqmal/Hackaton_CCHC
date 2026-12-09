@@ -6,7 +6,7 @@ const { HUELLA_SHA256, urlDeSubida, s3Client } = require('../../lib/clients/s3')
 const almacenamiento = require('../../lib/almacenamiento');
 const {
     EXTENSION_POR_MIME, EXTENSION_POR_MIME_FOTO, MIME_PAPELES, MAX_BYTES_PAPEL, MAX_MEDIDAS_INMEDIATAS,
-    tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA,
+    tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA, CAUSA_CIERRE_RECLASIFICACION,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
 const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
@@ -907,6 +907,61 @@ class IncidentsRepository {
             reporteFlash: previa?.reporteFlash ?? incidente.reporteFlash ?? null,
         });
         return actualizado;
+    }
+
+    async reclasificarComoHallazgo(incidente, { tipo, motivo }, personaId) {
+        const ahora = new Date().toISOString();
+        const { anteriores: _historial, ...triajePrevio } = incidente.triaje || {};
+        const anterior = incidente.triaje
+            ? triajePrevio
+            : {
+                tipo: incidente.tipo,
+                clasificacion: incidente.clasificacion || null,
+                gravedad: incidente.gravedad || null,
+                danoMayor: null,
+                granSusto: null,
+                clasificadoPor: incidente.reportadoPor || null,
+                clasificadoEn: incidente.createdAt || null,
+                origen: 'reporte',
+            };
+        const campos = {
+            tipo,
+            clasificacion: 'hallazgo',
+            altoPotencial: false,
+            estado: 'cerrado',
+            triaje: {
+                tipo,
+                clasificacion: 'hallazgo',
+                gravedad: null,
+                danoMayor: null,
+                granSusto: null,
+                clasificadoPor: personaId,
+                clasificadoEn: ahora,
+                origen: CAUSA_CIERRE_RECLASIFICACION,
+                motivo,
+                anteriores: [...(incidente.triaje?.anteriores || []), anterior].slice(-20),
+            },
+            reclasificacion: {
+                tipoOriginal: incidente.tipo,
+                clasificacionOriginal: incidente.clasificacion || 'incidente',
+                gravedadOriginal: incidente.gravedad || null,
+                estadoOriginal: incidente.estado || null,
+                motivo,
+                por: personaId,
+                en: ahora,
+            },
+            gobernanza: {
+                responsableId: null, responsableNombre: null, plazoRespuestaISO: null,
+                ...(incidente.gobernanza || {}),
+                estadoCierre: 'cerrado',
+                comentarioCierre: motivo,
+                verificadoPor: personaId,
+                fechaVerificacion: ahora,
+            },
+            cierre: { comentario: motivo, cerradoPor: personaId, cerradoEn: ahora, causa: CAUSA_CIERRE_RECLASIFICACION },
+        };
+        console.log('[RECLASIFICACION] incidente', incidente.incidentId, '| de', incidente.tipo, 'a', tipo, '| por', personaId);
+        return this.actualizarCaso(incidente, campos, incidente.gravedad !== undefined ? ['gravedad'] : []);
     }
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {

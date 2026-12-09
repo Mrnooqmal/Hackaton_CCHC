@@ -280,6 +280,12 @@ test('el espejo del frontend da lo mismo en siguientePaso, pendientesDeCierre y 
         assert.deepEqual(E.siguientePaso(inc), C.siguientePaso(inc));
         assert.deepEqual(E.pendientesDeCierre(inc, 'x'), C.pendientesDeCierre(inc, 'x'));
     }
+    for (const inc of [...Object.values(ETAPAS), ...Object.values(CASOS), null, {}, { tipo: 'incidente', gravedad: 'grave' }, { tipo: 'accidente', gravedad: 'fatal' }]) {
+        assert.equal(E.reservadoAlAdministrador(inc), C.reservadoAlAdministrador(inc), JSON.stringify(inc));
+    }
+    assert.equal(E.MIN_MOTIVO_RECLASIFICACION, C.MIN_MOTIVO_RECLASIFICACION);
+    assert.equal(E.MAX_MOTIVO_RECLASIFICACION, C.MAX_MOTIVO_RECLASIFICACION);
+    assert.equal(E.CAUSA_CIERRE_RECLASIFICACION, C.CAUSA_CIERRE_RECLASIFICACION);
     assert.equal(E.PERMISO_CLASIFICAR, C.PERMISO_CLASIFICAR);
     assert.equal(E.PERMISO_GESTIONAR, C.PERMISO_GESTIONAR);
     assert.deepEqual(E.ESTADOS_MEDIDA, C.ESTADOS_MEDIDA);
