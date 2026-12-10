@@ -16,6 +16,7 @@ const { TenantService } = require('../../lib/services/TenantService');
 const { success, error, created, cors, headers } = require('../../lib/utils/response');
 const { normalizeRol, validateRut } = require('../../lib/utils/validation');
 const { PERMISSIONS, resolvePersonaPermisos, personaPuede } = require('../../lib/permissions');
+const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { tenantParaPermisosEstricto } = require('../../lib/auth/permisos-empresa');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const auditoria = require('../../lib/gobernanza/auditoria');
@@ -86,10 +87,7 @@ const FILTROS_POR_PERMISO = {
 // Resuelve el rol de la empresa (def. del tenant) que corresponde a persona.rol,
 // matcheando por id o por nombre. Devuelve { nombre, tipo } o null.
 const resolverRol = (rol, tenant) => {
-    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
-    const match = roles.find(
-        (r) => r.id === rol || normalizeRol(r.nombre) === normalizeRol(rol) || r.id === normalizeRol(rol)
-    );
+    const match = rolDeEmpresa(rol, tenant);
     return match ? { nombre: match.nombre, tipo: match.tipo || null } : null;
 };
 
@@ -1199,7 +1197,7 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     else if (!validateRut(fila.rut).valid) errores.push('RUT inválido');
     if (!fila.nombre) errores.push('Falta el nombre');
     if (!fila.rol) errores.push('Falta el rol');
-    else if (ctx.rolesValidos.length && !ctx.rolesValidos.some((r) => normalizeRol(r) === normalizeRol(fila.rol))) {
+    else if (ctx.rolesValidos.length && !rolDeEmpresa(fila.rol, ctx.tenant)) {
         errores.push(`El rol "${fila.rol}" no existe en la empresa`);
     }
     if (rk && seenRut.has(rk)) { errores.push('RUT duplicado en el archivo'); esDuplicado = true; }
@@ -1564,7 +1562,8 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             const filas = parsed.filas.map((f) => {
                 const v = validarFilaBulk(f, ctx, supRutsLote, seenRut);
                 if (bulkRutKey(f.rut)) seenRut.add(bulkRutKey(f.rut));
-                return { ...f, ...v };
+                const rolActual = rolDeEmpresa(f.rol, ctx.tenant)?.nombre;
+                return { ...f, ...(rolActual ? { rol: rolActual } : {}), ...v };
             });
 
             const catalogos = {

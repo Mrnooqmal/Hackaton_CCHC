@@ -26,6 +26,30 @@ lo borra primero. Los detalles están en `scripts/e2e/empresa-desechable.js`.
 Necesita `s3:BypassGovernanceRetention` sobre el bucket de evidencia, que tiene
 Object Lock en modo gobernanza.
 
+## normalizar-roles.js
+
+Pasa a código el rol guardado en cada persona (`"Persona trabajadora"` pasa a
+`trabajador`, `"Supervisor"` a `supervisor`). Desde el 9 de diciembre de 2026 el
+alta, la carga masiva y la edición guardan el código del rol del catálogo de la
+empresa; antes guardaban el texto de la planilla o del formulario, y renombrar
+un rol en Mi Empresa dejaba a esas personas sin tipo de rol: fuera de las
+cuadrillas y sin los permisos del rol. Le pasó el 7 de diciembre de 2026 a una
+empresa con 77 trabajadores. Este script arregla los datos guardados antes del
+cambio.
+
+```
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod --empresa <tenantId> --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` pide escribir
+`NORMALIZAR <n>` y, sin terminal, se niega. Por empresa muestra cuántas personas
+pasan de cada nombre a cada código, y los roles que no están en el catálogo de
+la empresa, que no se tocan. Solo escribe el atributo `rol`, y solo si sigue
+siendo el que vio el ensayo: si alguien lo cambió entretanto, lo cuenta y no lo
+pisa. No imprime RUT ni nombres de personas. Correrlo dos veces no cambia nada.
+
 ## reparar-cuadrillas.js
 
 Vincula al supervisor de las personas creadas por una carga masiva que quedaron

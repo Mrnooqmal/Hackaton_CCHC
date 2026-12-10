@@ -10,6 +10,7 @@ const {
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
 const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
 const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
@@ -66,8 +67,7 @@ const TIPOS_DE_ROL = new Set(['admin', 'jefe_obra', 'prevencionista', 'superviso
 const tipoDeRol = (item, tenant) => {
     const rol = normalizeRol(item.rol);
     if (rol === 'admin') return 'admin';
-    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
-    const def = roles.find((r) => r.id === item.rol || r.id === rol || normalizeRol(r.nombre) === rol);
+    const def = rolDeEmpresa(item.rol, tenant);
     if (def?.tipo) return def.tipo;
     return TIPOS_DE_ROL.has(rol) ? rol : null;
 };

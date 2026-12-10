@@ -50,7 +50,7 @@ const confirmar = async (filas) => {
     return r.data.cargaId;
 };
 const estado = async (id) => (await pedir('GET', `/personas/cargas/${id}`)).data;
-const personasCreadas = () => doble.items('PERSONAS_TABLE').filter((p) => p.rol === 'Persona trabajadora');
+const personasCreadas = () => doble.items('PERSONAS_TABLE').filter((p) => p.rol === 'trabajador');
 const trabajadoresEmpresa = () => doble.items('TENANTS_TABLE').find((t) => t.SK === `METADATA#${T}`)?.cantidadTrabajadores || 0;
 /** Hace fallar las próximas `n` escrituras que cumplan `si`. */
 const fallarEscrituras = (n, si) => {
@@ -162,7 +162,7 @@ test('fase 2: el supervisor que viene en la misma planilla se asigna aunque su f
     cola.colas.cargas.reverse();
     await cola.drenar();
     assert.equal((await estado(id)).estado, 'completada');
-    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Supervisor');
+    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'supervisor');
     const trab = personasCreadas()[0];
     const asig = (trab.asignaciones || []).find((a) => a.obraId === 'o-1');
     assert.equal(asig?.supervisorPersonaId, sup.personaId);
@@ -201,7 +201,7 @@ test('cuadrillas: con el rol de supervisor renombrado a Capataz, la validación 
     await cola.drenar();
     const e = await estado(id);
     assert.deepEqual([e.estado, e.supervisoresAsignados, e.sinSupervisor], ['completada', 1, []]);
-    const capataz = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Capataz');
+    const capataz = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'supervisor');
     const asig = (personasCreadas()[0].asignaciones || []).find((a) => a.obraId === 'o-1');
     assert.equal(asig?.supervisorPersonaId, capataz.personaId);
 });
@@ -303,7 +303,7 @@ const cuadrillaCargada = async () => {
         fila(4, RUTS[2], { rol: 'Supervisor', obra: 'NORTE' }),
     ]);
     await cola.drenar();
-    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Supervisor').personaId;
+    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'supervisor').personaId;
     const [a, b] = personasCreadas().sort((x, y) => (x.nombre < y.nombre ? -1 : 1)).map((p) => p.personaId);
     return { id, sup, a, b };
 };
