@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { cargarTs } = require('./cargar-ts');
 
-const { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, valorObras, supervisoresDisponibles } = cargarTs('cargaMasivaLote.ts');
+const { aplicarEnLote, editablesDesdeValidacion, filasConProblemas, marcarIncluidas, pieDeRevision, resumenRevision, revalidar, seCarga, sinSupervisor, textoSinSupervisor, valorObras, supervisoresDisponibles } = cargarTs('cargaMasivaLote.ts');
 
 const CAT = {
     roles: ['Persona trabajadora', 'Supervisor', 'Prevencionista'],
@@ -93,12 +93,12 @@ test('volver a incluir una fila con el mismo RUT que otra la marca como duplicad
     assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
 });
 
-test('excluir e incluir en lote cambia solo las seleccionadas, y una fila con error no se incluye', () => {
+test('excluir e incluir en lote cambia solo las seleccionadas, y una fila con error queda pedida pero no se carga hasta corregirla', () => {
     const rows = lote();
     const fuera = marcarIncluidas(rows, new Set([2, 4]), false, CAT);
     assert.deepEqual(fuera.map((r) => [r.filaExcel, r.incluir]), [[2, false], [3, false], [4, false]]);
     const dentro = marcarIncluidas(fuera, new Set([2, 3, 4]), true, CAT);
-    assert.deepEqual(dentro.map((r) => [r.filaExcel, r.incluir]), [[2, true], [3, false], [4, true]]);
+    assert.deepEqual(dentro.map((r) => [r.filaExcel, r.incluir, seCarga(r)]), [[2, true, true], [3, true, false], [4, true, true]]);
 });
 
 test('incluir en lote una fila con el mismo RUT que otra la marca como duplicada', () => {
@@ -125,14 +125,14 @@ test('un rol de supervisor renombrado se reconoce por lo que declara el servidor
 
 test('sin la lista del servidor se mantiene la regla anterior: solo el rol llamado Supervisor', () => {
     const sinLista = { ...CAT_CAPATAZ, rolesSupervisor: undefined };
-    assert.match(revalidar(cuadrilla(), sinLista)[0].advertencias[0], /no está en este archivo ni en la empresa/);
+    assert.match(revalidar(cuadrilla(), sinLista)[0].advertencias[0], /está en la fila 3, pero con rol «Capataz»/);
     assert.deepEqual(revalidar(cuadrilla({ rol: 'Supervisor' }), { ...sinLista, roles: ['Persona trabajadora', 'Supervisor'] })[0].advertencias, []);
 });
 
 test('un supervisor del archivo que se excluye deja de contar, aunque el servidor lo haya ofrecido al validar', () => {
     const cat = { ...CAT_CAPATAZ, supervisores: [{ rut: '33.333.333-3', nombre: 'Carla', enSistema: false }] };
     const rows = revalidar(cuadrilla({ incluir: false }), cat);
-    assert.match(de(rows, 2).advertencias[0], /no está en este archivo ni en la empresa/);
+    assert.match(de(rows, 2).advertencias[0], /está en la fila 3, pero esa fila está excluida de la carga/);
     assert.equal(supervisoresDisponibles(rows, cat).size, 0);
 });
 
@@ -144,4 +144,70 @@ test('un supervisor que ya está en la empresa cuenta aunque no venga en el arch
 test('con supervisor pero sin obra reconocida se avisa que la cuadrilla no se arma', () => {
     const rows = revalidar([fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora', obra: '', supervisor: '11.111.111-1' })], CAT);
     assert.deepEqual(rows[0].advertencias, ['Sin obra no se puede armar la cuadrilla: quedará sin supervisor']);
+});
+
+const CAT_REPORTE = {
+    roles: ['Administrador', 'Jefe de Obra', 'Prevencionista', 'Supervisor', 'Persona trabajadora'],
+    rolesSupervisor: ['Supervisor'],
+    cargos: [], obras: [],
+    supervisores: [{ rut: '26443156-5', nombre: 'Lucía Lopez', enSistema: false }],
+};
+const filaServidor = (filaExcel, campos, estado = 'ok', errores = [], advertencias = []) => ({
+    filaExcel, rut: '', nombre: '', apellidoPaterno: '', apellidoMaterno: '', rol: '', cargo: '', obra: '', supervisor: '',
+    errores, advertencias, estado, esDuplicado: false, obraIds: [], supervisorRutKey: null, ...campos,
+});
+const MIRIAN = { rut: '26474349-4', nombre: 'Mirian', apellidoPaterno: 'Perez', apellidoMaterno: 'Soto', rol: 'Persona trabajadora', supervisor: '26443156-5' };
+const LUCIA = { rut: '26443156-5', nombre: 'Lucía', apellidoPaterno: 'Lopez', apellidoMaterno: 'Diaz', rol: 'Supervisor' };
+
+test('reporte de dev: Mirian con supervisorRut de Lucía y Lucía Supervisor en la fila 3 entran las dos, y el pie y el botón dicen lo mismo', () => {
+    const rows = revalidar(editablesDesdeValidacion([
+        filaServidor(2, MIRIAN, 'advertencia', [], ['Sin obra no se puede armar la cuadrilla: quedará sin supervisor']),
+        filaServidor(3, LUCIA),
+    ]), CAT_REPORTE);
+    assert.deepEqual(rows.map((r) => [r.filaExcel, r.incluir, seCarga(r)]), [[2, true, true], [3, true, true]]);
+    const resumen = resumenRevision(rows);
+    assert.deepEqual(resumen, { seCargan: 2, conError: 0, excluidas: 0 });
+    assert.equal(pieDeRevision(resumen.conError, resumen.excluidas), 'Ninguna fila queda fuera.');
+    assert.ok(!de(rows, 2).advertencias.some((a) => /no está en este archivo/.test(a)), de(rows, 2).advertencias.join(' | '));
+    assert.deepEqual(sinSupervisor(rows, CAT_REPORTE), []);
+});
+
+test('reporte de dev: si las dos filas llegaron con error y se corrigen en la tabla, entran solas a la carga', () => {
+    const llegada = revalidar(editablesDesdeValidacion([
+        filaServidor(2, { ...MIRIAN, rol: 'Trabajadora' }, 'error', ['El rol "Trabajadora" no existe en la empresa']),
+        filaServidor(3, { ...LUCIA, rol: 'Supervisora' }, 'error', ['El rol "Supervisora" no existe en la empresa']),
+    ]), CAT_REPORTE);
+    assert.deepEqual(resumenRevision(llegada), { seCargan: 0, conError: 2, excluidas: 0 });
+    assert.match(pieDeRevision(2, 0), /Quedan fuera 2 filas: 2 con error/);
+
+    const corregidas = revalidar(llegada.map((r) => ({ ...r, rol: r.filaExcel === 2 ? 'Persona trabajadora' : 'Supervisor' })), CAT_REPORTE);
+    assert.deepEqual(corregidas.map((r) => [r.filaExcel, r.estado === 'error', seCarga(r)]), [[2, false, true], [3, false, true]]);
+    assert.deepEqual(resumenRevision(corregidas), { seCargan: 2, conError: 0, excluidas: 0 });
+    assert.ok(!de(corregidas, 2).advertencias.some((a) => /no está en este archivo/.test(a)));
+});
+
+test('reporte de dev: si se excluye la fila del supervisor, el pie lo cuenta, el botón también, y el aviso dice qué fila y qué hacer', () => {
+    const rows = revalidar(editablesDesdeValidacion([filaServidor(2, MIRIAN), filaServidor(3, LUCIA)]), CAT_REPORTE);
+    const sinLucia = marcarIncluidas(rows, new Set([3]), false, CAT_REPORTE);
+    const resumen = resumenRevision(sinLucia);
+    assert.deepEqual(resumen, { seCargan: 1, conError: 0, excluidas: 1 });
+    assert.equal(pieDeRevision(resumen.conError, resumen.excluidas), 'Queda fuera 1 fila: 1 excluida por ti.');
+    const [aviso] = sinSupervisor(sinLucia, CAT_REPORTE);
+    assert.deepEqual([aviso.fila, aviso.nombre, aviso.motivo, aviso.filaSupervisor], [2, 'Mirian Perez', 'fila_excluida', 3]);
+    assert.equal(textoSinSupervisor(aviso), 'El supervisor 26443156-5 está en la fila 3, pero esa fila está excluida de la carga. Inclúyela para que se arme la cuadrilla.');
+    assert.equal(de(sinLucia, 2).advertencias[0], textoSinSupervisor(aviso));
+});
+
+test('el aviso de supervisor explica cada caso con la fila y qué hacer', () => {
+    const base = (sup, extra = []) => revalidar(editablesDesdeValidacion([filaServidor(2, { ...MIRIAN, supervisor: sup }), ...extra]), CAT_REPORTE);
+    assert.match(de(base('Lucía Lopez'), 2).advertencias[0], /no es un RUT: esta columna pide el RUT del supervisor/);
+    assert.match(de(base('11.111.111-1'), 2).advertencias[0], /no está en este archivo ni en la empresa\. Agrega su fila con rol de supervisor o corrige el RUT/);
+    assert.match(de(base('26443156-5', [filaServidor(3, { ...LUCIA, rol: 'Persona trabajadora' })]), 2).advertencias[0], /está en la fila 3, pero con rol «Persona trabajadora»/);
+    assert.match(de(base('26443156-5', [filaServidor(3, { ...LUCIA, nombre: '' })]), 2).advertencias[0], /está en la fila 3, pero esa fila tiene un error/);
+});
+
+test('las filas que se excluyen no cuentan como quienes quedarán sin supervisor', () => {
+    const rows = revalidar(editablesDesdeValidacion([filaServidor(2, { ...MIRIAN, supervisor: '11.111.111-1' })]), CAT_REPORTE);
+    assert.equal(sinSupervisor(rows, CAT_REPORTE).length, 1);
+    assert.equal(sinSupervisor(marcarIncluidas(rows, new Set([2]), false, CAT_REPORTE), CAT_REPORTE).length, 0);
 });
