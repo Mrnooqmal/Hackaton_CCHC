@@ -65,7 +65,12 @@ tres pasos:
    por su RUT, y la cuadrilla se arma por obra: una fila sin obra queda sin supervisor), arrástrala o búscala en tu equipo y toca **Revisar el archivo**. **Subir el
    archivo no crea a nadie todavía.**
 2. **Revisar y corregir** — ves cada fila marcada como **Listo**, **Con advertencia** o **Con
-   error**. Con **Solo con problemas** te enfocas en lo que hay que arreglar. Si quieres, marca
+   error**. Con **Solo con problemas** te enfocas en lo que hay que arreglar. Toda fila sin
+   error entra en la carga; una fila con error entra sola apenas la corriges en la tabla. Si no
+   quieres cargar a alguien, selecciona su fila y toca **Excluir de la carga**: queda marcada
+   **Excluida por ti**, con un botón **Incluir** para volver atrás. Abajo se lee cuántas filas
+   quedan fuera y por qué, y el botón dice cuántas personas se crearán. Si alguien quedará sin
+   supervisor, un aviso arriba dice en qué fila y qué hacer. Si quieres, marca
    **Enviar enlace de activación a quienes tienen correo**.
 3. **Resultado** — la carga se procesa por partes y muestra cuántas personas se **crearon**,
    cuántas están **pendientes** y cuántas **fallaron**, con el motivo. Lo que falló por un
