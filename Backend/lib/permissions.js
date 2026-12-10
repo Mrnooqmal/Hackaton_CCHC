@@ -7,6 +7,7 @@
  */
 
 const { normalizeRol } = require('./utils/validation');
+const { rolDeEmpresa } = require('./rolesEmpresa');
 
 const PERMISSIONS = {
     // Obras
@@ -150,10 +151,7 @@ const resolvePersonaPermisos = (persona, tenant) => {
     if (normRol === 'admin') return [...ALL_PERMISSION_KEYS];
 
     const preset = DEFAULT_ROLE_PRESETS[normRol] || [];
-    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
-    const role = roles.find(
-        (r) => r.id === persona.rol || normalizeRol(r.nombre) === normalizeRol(persona.rol)
-    );
+    const role = rolDeEmpresa(persona.rol, tenant);
     if (role && Array.isArray(role.permisos)) {
         // Para colaborador/trabajador se garantiza el MÍNIMO de acceso (ver/firmar lo
         // asignado) uniéndolo con el preset, aunque el rol guardado venga con permisos

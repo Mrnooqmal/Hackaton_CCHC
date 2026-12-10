@@ -170,7 +170,7 @@ test('carga masiva con filas sin correo: se crean todas', async () => {
         assert.equal(estado.creadas, 3, JSON.stringify(estado.filasFallidas));
         assert.equal(estado.fallidas, 0);
         assert.equal(estado.estado, 'completada');
-        const sinCorreo = doble.items('PERSONAS_TABLE').filter((i) => i.rol === 'Persona trabajadora' && !('email' in i));
+        const sinCorreo = doble.items('PERSONAS_TABLE').filter((i) => i.rol === 'trabajador' && !('email' in i));
         assert.equal(sinCorreo.length, 2);
     } finally {
         cola.restaurar();

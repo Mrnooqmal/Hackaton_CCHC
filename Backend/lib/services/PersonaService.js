@@ -60,6 +60,7 @@ const {
     validateRut, validateRequired, hashPin, verifyPin,
     validatePin, generateSignatureToken, hashPassword, normalizeRol,
 } = require('../utils/validation');
+const { idDeRol } = require('../rolesEmpresa');
 
 const PERSONAS_TABLE = process.env.PERSONAS_TABLE || 'Personas';
 
@@ -67,6 +68,15 @@ class PersonaService {
     constructor() {
         this.dynamo = docClient;
         this.table = PERSONAS_TABLE;
+    }
+
+    async _idDeRol(tenantId, rol) {
+        if (typeof rol !== 'string' || normalizeRol(rol) === 'admin') return rol;
+        const res = await this.dynamo.send(new GetCommand({
+            TableName: process.env.TENANTS_TABLE || 'Tenants',
+            Key: { PK: `TENANT#${tenantId}`, SK: `METADATA#${tenantId}` },
+        }));
+        return idDeRol(rol.trim(), res.Item);
     }
 
     /**
@@ -165,11 +175,12 @@ class PersonaService {
             throw new Error('El campo rol es requerido');
         }
 
+        const rol = await this._idDeRol(tenantId, data.rol);
         const resolvedPersonaId = personaId || uuidv4();
         const now = new Date().toISOString();
         // Los roles del sistema tienen permisos predefinidos; los roles personalizados del tenant no.
         // Se normaliza para admitir nombres con mayúsculas o espacios ("Jefe de Obra", "Prevencionista").
-        const rolConfig = ROLES[normalizeRol(data.rol)];
+        const rolConfig = ROLES[normalizeRol(rol)];
         const tieneAccesoWeb = data.tieneAccesoWeb !== undefined ? data.tieneAccesoWeb : Boolean(rolConfig);
 
         const apellidoPaterno = data.apellidoPaterno || '';
@@ -186,7 +197,7 @@ class PersonaService {
             apellido,
             fechaNacimiento: data.fechaNacimiento || null,
             email: correoONada(data.email),
-            rol: data.rol,
+            rol,
             permisos: rolConfig ? rolConfig.permisos : [],
             // El cargo es el oficio DS44 (del catálogo de /onboarding), NO el rol.
             // Si no se indica, queda vacío: antes se rellenaba con el nombre del rol
@@ -516,6 +527,7 @@ class PersonaService {
      */
     async actualizar(tenantId, personaId, updates) {
         if (updates.fechaNacimiento) exigirEdadMinima(updates.fechaNacimiento);
+        if (typeof updates.rol === 'string') updates = { ...updates, rol: await this._idDeRol(tenantId, updates.rol) };
         const allowedFields = ['nombre', 'apellido', 'apellidoPaterno', 'apellidoMaterno', 'email',
             'fechaNacimiento', 'fotoPerfil',
             'rol', 'cargo', 'estado', 'preferencias', 'obraIds', 'asignaciones', 'historialAsignaciones', 'evidencias',

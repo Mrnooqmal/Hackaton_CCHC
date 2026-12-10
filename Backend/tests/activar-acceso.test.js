@@ -201,7 +201,7 @@ test('la carga masiva con correo manda enlaces de activación, y todas quedan co
         assert.equal(correos.length, 1);
         assert.equal(correos[0].email, 'ana@ejemplo.cl');
         assert.match(correos[0].enlace, /activar=1/);
-        const nuevas = (await filas('PERSONAS_TABLE')).filter((i) => i.rol === 'Persona trabajadora');
+        const nuevas = (await filas('PERSONAS_TABLE')).filter((i) => i.rol === 'trabajador' && i.apellidoPaterno === 'Paz');
         assert.equal(nuevas.length, 2);
         assert.ok(nuevas.every((i) => i.activacionPendiente === true && i.credencialInicial === true && i.passwordTemporal === true));
         assert.ok(nuevas.every((i) => Math.abs(Date.parse(i.passwordTemporalVence) - (Date.now() + 7 * 24 * 3600e3)) < 60e3));
