@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LuKeyRound, LuCircleAlert, LuCheck, LuMail } from 'react-icons/lu';
 import { Modal } from './ui';
 import { personasApi } from '../api/personas.api';
-import { estadoAcceso, fechaCorta, horaCorta, reactivable, textoEstadoAcceso, type DatosAcceso } from '../utils/accesoPersona';
+import { DIAS_ACCESO_INICIAL, estadoAcceso, fechaCorta, horaCorta, reactivable, textoEstadoAcceso, type DatosAcceso } from '../utils/accesoPersona';
 
 interface PersonaAcceso extends DatosAcceso {
     personaId: string;
@@ -177,12 +177,12 @@ export default function AccesoPlataforma({ tenantId, persona, puedeActivar, esLa
                 {reactivacion?.estado === 'confirmar' && (
                     <div className="acceso-web__confirmar" role="group" aria-label="Confirmar reactivación">
                         <p className="acceso-web__nota">
-                            Durante 7 días podrá entrar con los cuatro primeros dígitos de su RUT, y cualquiera que conozca su RUT también.
+                            Durante {DIAS_ACCESO_INICIAL} días podrá entrar con los cuatro primeros dígitos de su RUT, y cualquiera que conozca su RUT también.
                             Queda registrado que tú lo reactivaste, y recibe un aviso con tu nombre.
                         </p>
                         <div className="acceso-web__acciones">
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion(null)}>Cancelar</button>
-                            <button type="button" className="btn btn-primary btn-sm" onClick={reactivar}>Reactivar por 7 días</button>
+                            <button type="button" className="btn btn-primary btn-sm" onClick={reactivar}>Reactivar por {DIAS_ACCESO_INICIAL} días</button>
                         </div>
                     </div>
                 )}

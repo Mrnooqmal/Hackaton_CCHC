@@ -26,6 +26,57 @@ lo borra primero. Los detalles están en `scripts/e2e/empresa-desechable.js`.
 Necesita `s3:BypassGovernanceRetention` sobre el bucket de evidencia, que tiene
 Object Lock en modo gobernanza.
 
+## renovar-acceso-inicial.js
+
+Deja vigente por el plazo de la contraseña inicial (`diasVigencia` en
+`lib/acceso-inicial.json`, 14 días desde el 15 de diciembre de 2026), contado
+desde que se corre, el acceso inicial de todas las personas que todavía no eligen
+su contraseña, en todas las empresas o en una. Lo pidió la marcha blanca de
+diciembre de 2026 para que nadie quede fuera mientras se activa el personal.
+
+```
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` muestra el mismo
+resumen y pide escribir `RENOVAR <n>`; sin terminal, se niega antes de leer nada.
+No imprime RUT ni nombres de personas: por empresa (su identificador y su nombre)
+muestra cuántas renovaría con la inicial todavía vigente, cuántas vencidas o sin
+vencimiento, cuántas ya vencen dentro del plazo completo y cuántas tienen una
+temporal de terreno vigente.
+
+Quién se renueva: tiene acceso web, nunca eligió su contraseña (la misma
+condición del botón: `activacionPendiente`, o una ficha vieja de D-13 con los
+cuatro dígitos y sin vencimiento) y no está desvinculada, suspendida ni inactiva.
+Incluye a quien tiene la inicial vencida, a quien tenía una temporal de terreno
+que venció sin usarse y a las fichas pendientes sin contraseña. No toca:
+
+- a quien ya eligió su contraseña;
+- a quien tiene una temporal de terreno de 2 horas vigente;
+- a las personas desvinculadas, suspendidas o inactivas, ni a las que no tienen
+  acceso web;
+- a quien ya tiene la inicial vigente hasta menos de un día antes del plazo
+  completo (por ejemplo, una segunda corrida el mismo día, o alguien registrado
+  hoy con el plazo nuevo). Así, repetir el script no vuelve a avisar a nadie.
+
+Cada renovación pasa por el mismo camino que «Reactivar acceso inicial»
+(`PersonaService.reactivarInicial`), con el operador (`aws sts
+get-caller-identity`) como actor y «Soporte de Build & Serve» como nombre: en una
+sola transacción fija el nuevo vencimiento, deja el aviso en la bandeja de la
+persona y el registro sellado `credencial.inicial_reactivada` en la auditoría de
+accesos. Además exige que la ficha siga como la vio el ensayo (mismo
+`updatedAt`): si alguien la cambió entretanto (eligió su contraseña, la
+desvincularon, la activaron en terreno), no la toca y la cuenta como «cambió».
+Una ficha cuyo RUT no da contraseña inicial se cuenta aparte y se activa a mano.
+Si falla algo inesperado (por ejemplo, un límite de DynamoDB), se detiene,
+muestra lo que alcanzó a hacer y termina con error; volver a correrlo retoma sin
+repetir lo hecho.
+
+El plazo, el texto del aviso y el vencimiento salen del código con que se corre
+el script, no del desplegado: córrelo desde el commit que está en prod.
+
 ## normalizar-roles.js
 
 Pasa a código el rol guardado en cada persona (`"Persona trabajadora"` pasa a

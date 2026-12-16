@@ -232,10 +232,11 @@ test('al cambiar la temporal se borra el vencimiento', async () => {
     assert.equal(item.activacionPendiente, undefined, 'elegir su contraseña termina la activación');
 });
 
-test('una ficha nueva entra con los cuatro dígitos durante 7 días; vencidos, responde igual que una contraseña equivocada', async () => {
+test(`una ficha nueva entra con los cuatro dígitos durante ${credenciales.DIAS_INICIAL} días; vencidos, responde igual que una contraseña equivocada`, async () => {
     const item = await new PersonaService().getItemById(personaId);
     assert.equal(item.activacionPendiente, true);
     assert.equal(item.credencialInicial, true);
+    assert.ok(Math.abs(Date.parse(item.passwordTemporalVence) - (Date.now() + credenciales.DIAS_INICIAL * 24 * 3600e3)) < 60e3);
     assert.equal((await ingresar('1234')).status, 200);
 
     await docClient.send(new UpdateCommand({

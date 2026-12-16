@@ -63,6 +63,7 @@ process.env.AWS_REGION = process.env.AWS_REGION || 'us-east-1';
 
 const crypto = require('crypto');
 const sobreFirma = require('../lib/sobreFirma');
+const { DIAS_INICIAL } = require('../lib/credenciales');
 const desechable = require('./e2e/empresa-desechable');
 const { ambiente, crearCliente } = require('./e2e/cliente');
 
@@ -162,8 +163,8 @@ async function recorrer(c, empresa, personasCreadas, empresasExtra) {
         conInicial.status === 200 && conInicial.cuerpo?.data?.requiereCambioPassword === true, resumen(conInicial));
     const fichaNueva = await c.pedir('GET', `/personas/${personaId}`, { token: tokenAdmin });
     const venceInicial = fichaNueva.cuerpo?.data?.passwordTemporalVence;
-    comprobar('su contraseña inicial vence en 7 días',
-        fichaNueva.cuerpo?.data?.credencialInicial === true && Math.abs(new Date(venceInicial).getTime() - (Date.now() + 7 * 24 * 3600e3)) < 10 * 60e3,
+    comprobar(`su contraseña inicial vence en ${DIAS_INICIAL} días`,
+        fichaNueva.cuerpo?.data?.credencialInicial === true && Math.abs(new Date(venceInicial).getTime() - (Date.now() + DIAS_INICIAL * 24 * 3600e3)) < 10 * 60e3,
         resumen(fichaNueva));
 
     const activacion = await c.pedir('POST', `/personas/${personaId}/activar-acceso`, { token: tokenAdmin, cuerpo: {} });
