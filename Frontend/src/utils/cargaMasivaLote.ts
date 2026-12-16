@@ -1,4 +1,5 @@
 import type { BulkPreviewRow, BulkCatalogos } from '../api/personas.api';
+import { normalizarFechaNacimiento } from './fechaNacimiento';
 
 export type EditableRow = BulkPreviewRow & { incluir: boolean; _origRut: string; _origTenantDup: boolean };
 
@@ -99,6 +100,8 @@ function erroresDe(r: EditableRow, roleSet: Set<string>, counts: Record<string, 
     if (!r.rut) errores.push('Falta el RUT');
     else if (!rutValido(r.rut)) errores.push('RUT inválido');
     if (!r.nombre) errores.push('Falta el nombre');
+    const nacimiento = normalizarFechaNacimiento(r.fechaNacimiento);
+    if (nacimiento.error) errores.push(nacimiento.error);
     if (!r.rol) errores.push('Falta el rol');
     else if (roleSet.size && !roleSet.has(r.rol.trim().toLowerCase())) errores.push(`El rol "${r.rol}" no existe en la empresa`);
     if (r.incluir && rutKey(r.rut) && counts[rutKey(r.rut)] > 1) errores.push('RUT duplicado en el archivo');

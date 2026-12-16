@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
+import { normalizarFechaNacimiento } from '../utils/fechaNacimiento';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
 import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, resumenRevision, revalidar, seCarga, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
@@ -68,6 +69,7 @@ function Pasos({ actual }: { actual: 'form' | 'review' | 'result' }) {
 const campoCulpable = (msg: string): keyof BulkPreviewRow | null => {
     if (msg === AVISO_SUPERVISOR_SIN_OBRA) return 'obra';
     const m = msg.toLowerCase();
+    if (m.startsWith('la fecha de nacimiento') || m.includes('menor de 18')) return 'fechaNacimiento';
     if (m.includes('supervisor')) return 'supervisor';
     if (m.includes('rut')) return 'rut';
     if (m.includes('nombre')) return 'nombre';
@@ -562,7 +564,7 @@ export default function PersonasCargaMasiva() {
                                                 <td><input className="cm-input" style={{ width: 110 }} value={r.apellidoPaterno || ''} onChange={e => updateRow(idx, { apellidoPaterno: e.target.value })} placeholder="—" /></td>
                                                 <td><input className="cm-input" style={{ width: 110 }} value={r.apellidoMaterno || ''} onChange={e => updateRow(idx, { apellidoMaterno: e.target.value })} placeholder="—" /></td>
                                                 <td><input className={cls('rut')} style={{ width: 110, fontFamily: 'monospace' }} value={r.rut} onChange={e => updateRow(idx, { rut: e.target.value })} /></td>
-                                                <td><input className="cm-input" style={{ width: 120 }} value={r.fechaNacimiento || ''} onChange={e => updateRow(idx, { fechaNacimiento: e.target.value })} placeholder="AAAA-MM-DD" /></td>
+                                                <td><input className={cls('fechaNacimiento')} style={{ width: 120 }} value={r.fechaNacimiento || ''} onChange={e => updateRow(idx, { fechaNacimiento: e.target.value })} onBlur={e => { const n = normalizarFechaNacimiento(e.target.value); if (!n.error && n.fecha !== e.target.value) updateRow(idx, { fechaNacimiento: n.fecha }); }} placeholder="AAAA-MM-DD" /></td>
                                                 <td><input className="cm-input" style={{ width: 170 }} value={r.email || ''} onChange={e => updateRow(idx, { email: e.target.value })} placeholder="—" /></td>
                                                 <td>
                                                     <select className={cls('rol')} style={{ width: 140 }} value={r.rol} onChange={e => updateRow(idx, { rol: e.target.value })}>

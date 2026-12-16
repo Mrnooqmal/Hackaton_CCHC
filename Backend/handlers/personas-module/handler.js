@@ -25,6 +25,7 @@ const { consentimientoVigente } = require('../../lib/gobernanza/consentimiento')
 const { seOpone } = require('../../lib/gobernanza/derechos');
 const { eventBus } = require('../../lib/events/EventBus');
 const cargas = require('../../lib/cargas');
+const { normalizarFechaNacimiento } = require('../../lib/fechaNacimientoCarga');
 const { normalizeCargoCodigo, resolveCargoKitFromCatalog, resolveKitUnion, esEvidenciaReutilizable } = require('../../lib/ds44');
 const { InboxRepository } = require('../inbox-module/inbox.repository');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
@@ -140,7 +141,7 @@ const TEMPLATE_INSTRUCTIONS = [
     '3. cargo: cargo del trabajador (ej. Carpintero, Jornal de aseo y acarreo, Maestro albañil, Prevencionista).',
     '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra y sin cuadrilla, aunque tenga supervisorRut (se vincula despues).',
     '5. supervisorRut: el RUT del supervisor de la cuadrilla, no su nombre. El supervisor puede venir en este mismo Excel, en cualquier fila, con rol "Supervisor". Si se deja vacio, la persona queda sin cuadrilla y se le asigna un supervisor despues.',
-    '6. fechaNacimiento: formato AAAA-MM-DD (ej. 1990-05-12). Opcional. La columna viene en formato texto para que Excel no la convierta en fecha: escribela tal cual, con guiones.',
+    '6. fechaNacimiento: opcional. Escribela como AAAA-MM-DD (ej. 1990-05-12) o como DD-MM-AAAA (ej. 12-05-1990), con guiones o con barras (12/05/1990). Una fecha que no exista o en otro formato se rechaza al revisar el archivo. La columna viene en formato texto para que Excel no la convierta en fecha.',
     '7. El email es opcional. La primera vez, cada persona entra con su RUT y los 4 primeros digitos de su RUT como contrasena, y se le pide cambiarla y crear su PIN. Esa contrasena inicial vence a los 7 dias si no entra: despues se reactiva desde su ficha, o para toda la obra desde Activar accesos. Si tiene email y se marca la opcion al cargar, tambien se le envia un enlace para que elija su contrasena.',
     '8. cursos: separar varios por punto y coma (;). Ej: Manejo de extintores; Trabajo en altura.',
     '9. nivelEscolar y contacto de emergencia son opcionales pero recomendados para la ficha.',
@@ -1196,6 +1197,8 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     if (!fila.rut) errores.push('Falta el RUT');
     else if (!validateRut(fila.rut).valid) errores.push('RUT inválido');
     if (!fila.nombre) errores.push('Falta el nombre');
+    const nacimiento = normalizarFechaNacimiento(fila.fechaNacimiento);
+    if (nacimiento.error) errores.push(nacimiento.error);
     if (!fila.rol) errores.push('Falta el rol');
     else if (ctx.rolesValidos.length && !rolDeEmpresa(fila.rol, ctx.tenant)) {
         errores.push(`El rol "${fila.rol}" no existe en la empresa`);
@@ -1222,7 +1225,7 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     if (supervisorRutKey && !obraIds.length) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
 
     const estado = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
-    return { errores, advertencias, estado, esDuplicado, obraIds, supervisorRutKey };
+    return { errores, advertencias, estado, esDuplicado, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
 };
 
 // Broadcast retroactivo de plantillas (lo invoca el guardado de cargos del tenant).
@@ -1613,6 +1616,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 for (const c of CAMPOS_FILA_CARGA) fila[c] = f[c] == null ? '' : String(f[c]).slice(0, 500);
                 const v = validarFilaBulk(fila, ctx, supRutsLote, seenRut);
                 if (bulkRutKey(fila.rut)) seenRut.add(bulkRutKey(fila.rut));
+                fila.fechaNacimiento = v.fechaNacimiento;
                 return {
                     fila, valida: !v.errores.length,
                     motivo: v.errores.join('; ') || undefined, tipoFallo: v.esDuplicado ? 'duplicado' : 'error',
