@@ -307,7 +307,7 @@ const pendienteDeActivacion = (persona) => Boolean(persona?.activacionPendiente)
 
 const CONDICION_PENDIENTE = '(activacionPendiente = :si OR (passwordTemporal = :si AND attribute_not_exists(passwordTemporalVence)))';
 
-const DIAS_INICIAL = 7;
+const DIAS_INICIAL = require('./acceso-inicial.json').diasVigencia;
 
 const passwordInicialDeRut = (rut) => {
     const digitos = String(rut || '').replace(/[^0-9kK]/g, '').slice(0, -1).replace(/[^0-9]/g, '');

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { cargarTs, FRONTEND } = require('./cargar-ts');
+const credenciales = require('../lib/credenciales');
 
 const ahora = new Date('2026-12-03T12:00:00Z');
 const antes = '2026-12-03T11:00:00Z';
@@ -35,18 +36,52 @@ test('la pantalla de activación no guarda la contraseña temporal en el navegad
     }
 });
 
-test('toda pantalla que habla de los cuatro dígitos del RUT dice también que vencen a los 7 días', () => {
-    const malos = [];
+test('la contraseña inicial vence a los 14 días, en el servidor y en las pantallas', () => {
+    const ahora = new Date('2026-12-15T12:00:00Z');
+    assert.equal(credenciales.DIAS_INICIAL, 14);
+    assert.equal(credenciales.venceInicial(ahora), '2026-12-29T12:00:00.000Z');
+    assert.equal(cargarTs('accesoPersona.ts').DIAS_ACCESO_INICIAL, credenciales.DIAS_INICIAL);
+    assert.match(fs.readFileSync(path.join(FRONTEND, 'vite.config.ts'), 'utf8'), /__DIAS_ACCESO_INICIAL__: JSON\.stringify\(diasAccesoInicial\(\)\)/);
+    assert.match(fs.readFileSync(path.join(FRONTEND, 'vite.config.ts'), 'utf8'), /'\.\.\/Backend\/lib\/acceso-inicial\.json'/);
+});
+
+test('los textos del estado de acceso dicen el plazo de la contraseña inicial', () => {
+    const { textoEstadoAcceso } = cargarTs('accesoPersona.ts');
+    const base = { tieneAccesoWeb: true, activacionPendiente: true, credencialInicial: true, passwordTemporal: true };
+    assert.match(textoEstadoAcceso({ ...base, passwordTemporalVence: despues }, ahora), new RegExp(`\\(${credenciales.DIAS_INICIAL} días desde el registro`));
+    assert.match(textoEstadoAcceso({ ...base, passwordTemporalVence: antes }, ahora), new RegExp(`^Pasaron ${credenciales.DIAS_INICIAL} días sin que entrara`));
+});
+
+test('toda pantalla que habla de los cuatro dígitos del RUT dice el plazo desde la constante, sin escribir el número', () => {
+    const sinPlazo = [];
+    const conNumero = [];
     const recorrer = (dir) => {
         for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
             const p = path.join(dir, e.name);
             if (e.isDirectory()) recorrer(p);
             else if (/\.(tsx?|md)$/.test(e.name)) {
                 const texto = fs.readFileSync(p, 'utf8');
-                if (/cuatro primeros d[ií]gitos|primeros 4 d[ií]gitos|4 primeros d[ií]gitos/i.test(texto) && !/7 d[ií]as|siete d[ií]as/i.test(texto)) malos.push(path.relative(FRONTEND, p));
+                if (!/cuatro primeros d[ií]gitos|primeros 4 d[ií]gitos|4 primeros d[ií]gitos/i.test(texto)) continue;
+                if (!/DIAS_ACCESO_INICIAL|\{\{diasAccesoInicial\}\}/.test(texto)) sinPlazo.push(path.relative(FRONTEND, p));
+                if (/\b(7|14) d[ií]as|siete d[ií]as|catorce d[ií]as/i.test(texto)) conNumero.push(path.relative(FRONTEND, p));
             }
         }
     };
     recorrer(path.join(FRONTEND, 'src'));
-    assert.deepEqual(malos, []);
+    assert.deepEqual(sinPlazo, []);
+    assert.deepEqual(conNumero, []);
+});
+
+test('el manual solo usa marcadores que el cargador reemplaza', () => {
+    const marcadores = new Set();
+    const recorrer = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) recorrer(p);
+            else if (e.name.endsWith('.md')) for (const m of fs.readFileSync(p, 'utf8').matchAll(/\{\{[^}]*\}\}/g)) marcadores.add(m[0]);
+        }
+    };
+    recorrer(path.join(FRONTEND, 'src', 'manual', 'content'));
+    assert.deepEqual([...marcadores], ['{{diasAccesoInicial}}']);
+    assert.match(fs.readFileSync(path.join(FRONTEND, 'src', 'manual', 'content.ts'), 'utf8'), /replaceAll\('\{\{diasAccesoInicial\}\}', String\(DIAS_ACCESO_INICIAL\)\)/);
 });

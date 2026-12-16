@@ -12,6 +12,7 @@ const path = require('path');
 const Module = require('module');
 
 const FRONTEND = path.join(__dirname, '..', '..', 'Frontend');
+globalThis.__DIAS_ACCESO_INICIAL__ = require('../lib/acceso-inicial.json').diasVigencia;
 let ts;
 try { ts = require(path.join(FRONTEND, 'node_modules', 'typescript')); } catch { ts = null; }
 

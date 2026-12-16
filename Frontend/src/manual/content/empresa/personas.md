@@ -35,9 +35,9 @@ Lo que ves en **Personas** depende de dónde estás:
 
 ::: info Su primer acceso
 Toda persona registrada entra la primera vez con su RUT y los **cuatro primeros dígitos de su
-RUT** como contraseña, durante **7 días**. Al entrar elige su contraseña y crea su PIN de firma.
-Si pasan los 7 días sin que entre, abre su ficha y toca **Reactivar acceso inicial**, o en
-**Activar accesos** elige la obra y toca **Reactivar acceso inicial** para darles otros 7 días a
+RUT** como contraseña, durante **{{diasAccesoInicial}} días**. Al entrar elige su contraseña y crea su PIN de firma.
+Si pasan los {{diasAccesoInicial}} días sin que entre, abre su ficha y toca **Reactivar acceso inicial**, o en
+**Activar accesos** elige la obra y toca **Reactivar acceso inicial** para darles otros {{diasAccesoInicial}} días a
 todas las personas de esa obra que todavía no entran. Queda registrado quién lo hizo, y cada
 persona recibe un aviso.
 
@@ -140,7 +140,7 @@ El **rol** define qué puede hacer en la plataforma. El **cargo** define su trab
 con eso, qué documentos y capacitaciones necesita.
 
 **Creé a la persona, pero no puede entrar.**
-Si no ha entrado nunca, entra con los cuatro primeros dígitos de su RUT. Si pasaron los 7 días,
+Si no ha entrado nunca, entra con los cuatro primeros dígitos de su RUT. Si pasaron los {{diasAccesoInicial}} días,
 toca **Reactivar acceso inicial** en su ficha, o activa su acceso con la persona presente. Si la
 contraseña temporal venció sin usarse, toca **Activar de nuevo**. Si ya eligió su contraseña y no
 la recuerda, puede usar **¿Olvidaste tu contraseña?** (si tiene correo registrado).

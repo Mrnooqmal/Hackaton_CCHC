@@ -1128,12 +1128,15 @@ class PersonaService {
         return { correo: r.sent ? 'enviado' : (r.code === 'DIRECCION_SUPRIMIDA' ? 'suprimido' : 'fallido'), vence };
     }
 
-    async reactivarInicial(tenantId, personaId, { actor, origen = null, ahora = new Date() }) {
+    async reactivarInicial(tenantId, personaId, { actor, origen = null, ahora = new Date(), vistoEn }) {
         if (!actor?.id || !actor?.nombre) throw errorPin('Falta quién reactiva el acceso inicial', 'TEMPORAL_SIN_ACTOR');
         const auditoria = require('../gobernanza/auditoria');
 
         const item = await this.getItemById(personaId);
         if (!item || item.tenantId !== tenantId) throw errorPin('Persona no encontrada', 'PERSONA_NO_ENCONTRADA');
+        if (vistoEn !== undefined && (item.updatedAt ?? null) !== vistoEn) {
+            throw errorPin('La cuenta de esta persona cambió mientras se procesaba la solicitud. Revisa su estado y vuelve a intentar.', 'TEMPORAL_CONFLICTO');
+        }
         if (!item.tieneAccesoWeb) throw errorPin('Esta persona no tiene acceso web.', 'SIN_ACCESO_WEB');
         if (!credenciales.pendienteDeActivacion(item)) {
             throw errorPin('Esta persona ya eligió su contraseña: su acceso está activado.', 'TEMPORAL_CONFLICTO');
@@ -1188,6 +1191,7 @@ class PersonaService {
                             ConditionExpression: [
                                 item.passwordHash ? 'passwordHash = :anterior' : '(attribute_not_exists(passwordHash) OR passwordHash = :nulo)',
                                 credenciales.CONDICION_PENDIENTE,
+                                ...(vistoEn === undefined ? [] : [vistoEn === null ? 'attribute_not_exists(updatedAt)' : 'updatedAt = :visto']),
                             ].join(' AND '),
                             ExpressionAttributeValues: {
                                 ':hash': passwordHash,
@@ -1197,6 +1201,7 @@ class PersonaService {
                                 ':vacia': [],
                                 ':evento': [evento],
                                 ...(item.passwordHash ? { ':anterior': item.passwordHash } : { ':nulo': null }),
+                                ...(vistoEn ? { ':visto': vistoEn } : {}),
                             },
                         },
                     },

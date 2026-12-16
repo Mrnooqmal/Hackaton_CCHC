@@ -19,7 +19,7 @@ const notificaciones = require('../handlers/notifications/handler');
 const personas = require('../handlers/personas-module/handler');
 const auth = require('../handlers/auth/handler');
 
-const SIETE_DIAS = 7 * 24 * 3600e3;
+const PLAZO_INICIAL = credenciales.DIAS_INICIAL * 24 * 3600e3;
 const OBRA = 'obra-norte';
 const OTRA_OBRA = 'obra-sur';
 
@@ -89,13 +89,13 @@ const fijar = (tenantId, personaId, expresion, valores = {}) => docClient.send(n
 const vencer = (personaId, tenantId = tenantA) => fijar(tenantId, personaId, 'SET passwordTemporalVence = :v', { ':v': new Date(Date.now() - 1000).toISOString() });
 const cercaDe = (iso, ms) => Math.abs(Date.parse(iso) - ms) < 60e3;
 
-test('reactivar la ficha de alguien con la inicial vencida le da otros 7 días con los cuatro dígitos', async () => {
+test(`reactivar la ficha de alguien con la inicial vencida le da otros ${credenciales.DIAS_INICIAL} días con los cuatro dígitos`, async () => {
     await vencer(ids.trabajador);
     assert.equal((await ingresar('12.345.678-5', '1234')).status, 401);
 
     const r = await reactivarFicha('admin', ids.trabajador);
     assert.equal(r.status, 200, JSON.stringify(r.cuerpo));
-    assert.ok(cercaDe(r.cuerpo.data.vence, Date.now() + SIETE_DIAS));
+    assert.ok(cercaDe(r.cuerpo.data.vence, Date.now() + PLAZO_INICIAL));
 
     const entrada = await ingresar('12.345.678-5', '1234');
     assert.equal(entrada.status, 200, JSON.stringify(entrada.cuerpo));
@@ -289,7 +289,7 @@ test('el RUT con dígito verificador K da los cuatro primeros dígitos del núme
     assert.equal(credenciales.passwordInicialDeRut(''), null);
 });
 
-test('migración: quien no ha entrado queda con la inicial por 7 días; el resto no se toca; una segunda corrida no hace nada', async () => {
+test(`migración: quien no ha entrado queda con la inicial por ${credenciales.DIAS_INICIAL} días; el resto no se toca; una segunda corrida no hace nada`, async () => {
     const { migrar } = require('../scripts/migrar-acceso-inicial');
     const operador = { id: 'arn:aws:iam::000000000000:user/prueba', tipo: 'operador', nombre: 'Soporte de Build & Serve' };
     await fijar(tenantA, ids.trabajador, 'REMOVE passwordTemporalVence, credencialInicial, activacionPendiente');
@@ -316,7 +316,7 @@ test('migración: quien no ha entrado queda con la inicial por 7 días; el resto
         assert.equal((await ingresar(rut, inicial)).status, 200, rut);
     }
     const migrada = await item(ids.trabajador);
-    assert.ok(cercaDe(migrada.passwordTemporalVence, Date.now() + SIETE_DIAS));
+    assert.ok(cercaDe(migrada.passwordTemporalVence, Date.now() + PLAZO_INICIAL));
     assert.equal((await ingresar('19.191.919-K', '1919')).status, 401, 'quien eligió su contraseña sigue igual');
     assert.ok((await filas('AUDITORIA_ACCESOS_TABLE')).filter((x) => x.operacion === 'credencial.inicial_reactivada').every((x) => x.actorId === operador.id));
 

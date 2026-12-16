@@ -1,3 +1,5 @@
+export const DIAS_ACCESO_INICIAL: number = __DIAS_ACCESO_INICIAL__;
+
 export interface DatosAcceso {
     tieneAccesoWeb?: boolean;
     activacionPendiente?: boolean;
@@ -41,8 +43,8 @@ export function textoEstadoAcceso(p: DatosAcceso, ahora: Date = new Date()): str
         case 'sin-acceso': return 'Sin acceso a la plataforma.';
         case 'activo': return 'Activo: eligió su contraseña.';
         case 'pendiente': return 'Pendiente de activación. No puede entrar hasta que se active o se reactive su acceso.';
-        case 'inicial-vigente': return `Todavía no entra. Puede entrar con los cuatro primeros dígitos de su RUT hasta el ${fechaCorta(p.passwordTemporalVence as string)} (7 días desde el registro o la última reactivación).`;
-        case 'inicial-vencida': return 'Pasaron 7 días sin que entrara y su contraseña inicial venció. Reactiva su acceso inicial o actívalo en terreno.';
+        case 'inicial-vigente': return `Todavía no entra. Puede entrar con los cuatro primeros dígitos de su RUT hasta el ${fechaCorta(p.passwordTemporalVence as string)} (${DIAS_ACCESO_INICIAL} días desde el registro o la última reactivación).`;
+        case 'inicial-vencida': return `Pasaron ${DIAS_ACCESO_INICIAL} días sin que entrara y su contraseña inicial venció. Reactiva su acceso inicial o actívalo en terreno.`;
         case 'temporal-vigente': return `Activado: su contraseña temporal vence a las ${horaCorta(p.passwordTemporalVence as string)}. Debe entrar y elegir su contraseña antes.`;
         case 'temporal-vencida': return 'La contraseña temporal venció sin usarse. Activa su acceso de nuevo o reactiva su acceso inicial.';
     }

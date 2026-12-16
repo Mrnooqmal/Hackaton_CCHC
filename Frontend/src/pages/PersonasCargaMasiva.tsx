@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, resumenRevision, revalidar, seCarga, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { textoProximoIntento, tituloEnReintento } from '../utils/cargaMasivaReintento';
 import { PageHeader } from '../components/ui';
+import { DIAS_ACCESO_INICIAL } from '../utils/accesoPersona';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
     FiCheck, FiFilter, FiFileText, FiRefreshCw, FiClock,
@@ -651,7 +652,7 @@ export default function PersonasCargaMasiva() {
                                 </div>
                                 {carga.creadas > 0 && (
                                     <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--text-secondary)', maxWidth: '72ch' }}>
-                                        Cada persona entra con su RUT y los cuatro primeros dígitos de su RUT durante 7 días, y al entrar elige su contraseña y crea su PIN.
+                                        Cada persona entra con su RUT y los cuatro primeros dígitos de su RUT durante {DIAS_ACCESO_INICIAL} días, y al entrar elige su contraseña y crea su PIN.
                                         Si a alguien se le vencen, en <strong>Activar accesos</strong> elige la obra y toca <strong>Reactivar acceso inicial</strong>.
                                         Quien tiene correo también puede elegir su contraseña con el enlace, si lo marcaste.
                                     </p>

@@ -27,7 +27,7 @@ nada más.
 
 **Lo normal:** cuando tu empresa te registra, entras con tu **RUT** y, como contraseña, los
 **cuatro primeros dígitos de tu RUT** (si tu RUT es 12.345.678-5, la contraseña es *1234*). Sirve
-durante **7 días** desde que te registran. Si pasan los 7 días sin que entres, pide en la obra que
+durante **{{diasAccesoInicial}} días** desde que te registran. Si pasan los {{diasAccesoInicial}} días sin que entres, pide en la obra que
 **reactiven tu acceso**.
 
 Hay otras dos maneras, que solo aplican en estos casos:
@@ -132,7 +132,7 @@ No. Solo necesitas el enlace, tu RUT y tu contraseña.
 
 **Escribo mi RUT y contraseña, pero no entra.**
 Revisa que el RUT tenga guion y dígito verificador. Si es tu primer ingreso, prueba con los cuatro
-primeros dígitos de tu RUT; si pasaron más de 7 días desde que te registraron, o si la
+primeros dígitos de tu RUT; si pasaron más de {{diasAccesoInicial}} días desde que te registraron, o si la
 contraseña temporal venció, pide en la obra que reactiven tu acceso. Si ya elegiste tu
 contraseña y no la recuerdas, usa **¿Olvidaste tu contraseña?**.
 
