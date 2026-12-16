@@ -134,6 +134,8 @@ function edadEn(fechaNacimiento, ahora = new Date()) {
     if (!fechaNacimiento) return null;
     const f = new Date(`${String(fechaNacimiento).slice(0, 10)}T12:00:00Z`);
     if (Number.isNaN(f.getTime())) return null;
+    const partes = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fechaNacimiento));
+    if (partes && (f.getUTCFullYear() !== Number(partes[1]) || f.getUTCMonth() + 1 !== Number(partes[2]) || f.getUTCDate() !== Number(partes[3]))) return null;
     let edad = ahora.getUTCFullYear() - f.getUTCFullYear();
     const m = ahora.getUTCMonth() - f.getUTCMonth();
     if (m < 0 || (m === 0 && ahora.getUTCDate() < f.getUTCDate())) edad -= 1;
