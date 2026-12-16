@@ -53,6 +53,16 @@ export interface Capacitacion {
     firmaToken: string | null;
     firmadaEn: string | null;
 }
+export interface FilaEnReintento {
+    fila: number;
+    rut: string | null;
+    intentos: number;
+    maxIntentos: number;
+    explicacion: string;
+    detalle: string | null;
+    reintentandoAhora: boolean;
+    proximoIntentoEn: string | null;
+}
 /** Estado de una carga masiva en cola (D-24): el progreso vive en el servidor. */
 export type EstadoCarga = 'en_proceso' | 'completada' | 'completada_con_errores' | 'encolado_incompleto';
 export interface CargaEstado {
@@ -66,6 +76,7 @@ export interface CargaEstado {
     creadas: number;
     fallidas: number;
     filasFallidas: Array<{ fila: number; rut: string | null; motivo: string; tipoFallo: 'duplicado' | 'error'; reintentable: boolean }>;
+    filasEnReintento?: FilaEnReintento[];
     correosFallidos: Array<{ fila: number; rut: string | null; correo: 'fallido' | 'suprimido' }>;
     avisos: Array<{ fila: number; rut: string | null; aviso: string }>;
     supervisoresAsignados?: number;

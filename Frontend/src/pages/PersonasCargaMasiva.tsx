@@ -4,6 +4,7 @@ import { apiBaseUrl, personasApi } from '../api/client';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
 import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, resumenRevision, revalidar, seCarga, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { textoProximoIntento, tituloEnReintento } from '../utils/cargaMasivaReintento';
 import { PageHeader } from '../components/ui';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
@@ -629,6 +630,7 @@ export default function PersonasCargaMasiva() {
                         const pct = carga.total ? Math.round((carga.procesadas / carga.total) * 100) : 100;
                         const reintentables = carga.filasFallidas.filter((f) => f.reintentable).length;
                         const pendientes = carga.total - carga.procesadas;
+                        const enReintento = carga.filasEnReintento ?? [];
                         return (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', paddingBottom: 'var(--space-8)' }}>
                                 <div>
@@ -651,6 +653,31 @@ export default function PersonasCargaMasiva() {
                                         Si a alguien se le vencen, en <strong>Activar accesos</strong> elige la obra y toca <strong>Reactivar acceso inicial</strong>.
                                         Quien tiene correo también puede elegir su contraseña con el enlace, si lo marcaste.
                                     </p>
+                                )}
+                                {enReintento.length > 0 && (
+                                    <div className="cm-reintento" role="status">
+                                        <strong>{tituloEnReintento(enReintento.length)}</strong>
+                                        <p>
+                                            Algo falló al crearlas y el sistema las vuelve a intentar solo: no tienes que hacer nada.
+                                            Si después de {enReintento[0].maxIntentos} intentos siguen fallando, quedan como fallidas con su motivo.
+                                        </p>
+                                        <table className="cm-table">
+                                            <thead><tr><th style={{ width: 60 }}>Fila</th><th>RUT</th><th>Qué pasó</th><th>Próximo intento</th></tr></thead>
+                                            <tbody>
+                                                {enReintento.map((f) => (
+                                                    <tr key={`r${f.fila}-${f.rut}`}>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.fila}</td>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.rut || '—'}</td>
+                                                        <td>
+                                                            {f.explicacion}
+                                                            {f.detalle && <span className="cm-reintento-detalle">{f.detalle}</span>}
+                                                        </td>
+                                                        <td>{textoProximoIntento(f)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
                                 )}
                                 {carga.filasFallidas.length > 0 && (
                                     <div style={{ border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
@@ -853,6 +880,16 @@ export default function PersonasCargaMasiva() {
                 /* Mientras se arrastra encima, el recuadro tiene que responder:
                    si no, no se sabe si va a aceptarlo hasta soltarlo. */
                 .cm-dropzone--sobre { border-color: var(--accent, var(--primary-600)); background: var(--surface-hover); }
+
+                .cm-reintento {
+                    padding: 10px 14px;
+                    border-radius: var(--radius-md);
+                    background: rgba(234, 179, 8, 0.08);
+                    border: 1px solid rgba(234, 179, 8, 0.3);
+                    font-size: 12.5px;
+                }
+                .cm-reintento p { margin: 4px 0 8px; color: var(--text-secondary); max-width: 72ch; }
+                .cm-reintento-detalle { display: block; margin-top: 2px; color: var(--text-secondary); }
 
                 .cm-cuadrillas {
                     margin-bottom: var(--space-3);
