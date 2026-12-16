@@ -40,6 +40,7 @@ const MAX_FILAS = 1000;
 const MAX_INTENTOS = 4;               // entrega número 4 de SQS: se da por fallida
 const ARRIENDO_MS = 3 * 60 * 1000;    // mayor que el timeout del trabajador
 const VIGENCIA_S = 30 * 24 * 3600;
+const ESPERA_REINTENTO_S = 360;
 
 const ESTADOS_CARGA = { EN_PROCESO: 'en_proceso', COMPLETADA: 'completada', CON_ERRORES: 'completada_con_errores', ENCOLADO_INCOMPLETO: 'encolado_incompleto' };
 const TERMINAL = new Set(['creada', 'fallida']);
@@ -176,7 +177,7 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
             return terminar(meta, fila, 'fallida', { motivo: `No se pudo crear tras ${intento} intentos: ${err.message}`, tipoFallo: 'error', reintentable: true });
         }
         // Transitorio: se libera la fila y la cola reintenta.
-        await liberar(cargaId, sk, err);
+        await liberar(cargaId, sk, err, ahora);
         throw err;
     }
 
@@ -186,7 +187,7 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
     } catch (err) {
         // No se pudo contar: se libera la fila para que el reintento no choque
         // con su propio arriendo. La ficha ya existe y el reintento la encuentra.
-        await liberar(cargaId, sk, err);
+        await liberar(cargaId, sk, err, ahora);
         throw err;
     }
     if (contada && meta.enviarCorreo && persona.email) {
@@ -200,12 +201,16 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
 }
 
 /** Devuelve la fila a `pendiente` para que la cola la reintente. */
-async function liberar(cargaId, sk, err) {
+async function liberar(cargaId, sk, err, recibidaEn) {
     await docClient.send(new UpdateCommand({
         TableName: TABLA(), Key: { cargaId, sk },
-        UpdateExpression: 'SET estado = :pendiente, ultimoError = :e REMOVE arriendoHasta',
+        UpdateExpression: 'SET estado = :pendiente, ultimoError = :e, ultimoErrorTipo = :tipo, proximoIntentoEn = :prox REMOVE arriendoHasta',
         ConditionExpression: 'estado = :p',
-        ExpressionAttributeValues: { ':pendiente': 'pendiente', ':p': 'procesando', ':e': String(err?.message).slice(0, 300) },
+        ExpressionAttributeValues: {
+            ':pendiente': 'pendiente', ':p': 'procesando', ':e': String(err?.message).slice(0, 300),
+            ':tipo': String(err?.name || err?.code || 'Error').slice(0, 100),
+            ':prox': new Date(recibidaEn + ESPERA_REINTENTO_S * 1000).toISOString(),
+        },
     })).catch(() => null);
 }
 
@@ -222,8 +227,8 @@ async function terminar(meta, fila, estado, extra = {}, tenantsTable = null) {
                 TableName: TABLA(), Key: { cargaId, sk },
                 UpdateExpression: creada
                     // Creada: los datos del Excel ya viven en la ficha.
-                    ? `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, motivo, tipoFallo, reintentable`
-                    : 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta',
+                    ? `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, motivo, tipoFallo, reintentable`
+                    : 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta, proximoIntentoEn',
                 ConditionExpression: 'estado = :p',
                 ExpressionAttributeValues: {
                     ':e': estado, ':t': new Date().toISOString(), ':p': 'procesando',
@@ -397,6 +402,13 @@ async function estadoDe(cargaId, tenantId) {
         creadas: meta.creadas, fallidas: meta.fallidas,
         filasFallidas: filas.filter((f) => f.estado === 'fallida')
             .map((f) => ({ fila: f.filaExcel, rut: f.rut, motivo: f.motivo, tipoFallo: f.tipoFallo, reintentable: Boolean(f.reintentable) })),
+        filasEnReintento: filas.filter((f) => (f.estado === 'pendiente' || f.estado === 'procesando') && f.ultimoError)
+            .map((f) => ({
+                fila: f.filaExcel, rut: f.rut || null, intentos: f.intentos || 0, maxIntentos: MAX_INTENTOS,
+                ...explicarError(f.ultimoError, f.ultimoErrorTipo),
+                reintentandoAhora: f.estado === 'procesando',
+                proximoIntentoEn: f.estado === 'pendiente' ? f.proximoIntentoEn || null : null,
+            })),
         correosFallidos: filas.filter((f) => f.correo === 'fallido' || f.correo === 'suprimido').map((f) => ({ fila: f.filaExcel, rut: f.rut, correo: f.correo })),
         avisos: filas.filter((f) => f.aviso).map((f) => ({ fila: f.filaExcel, rut: f.rut, aviso: f.aviso })),
         supervisoresAsignados: filas.filter((f) => f.vinculoSupervisor === VINCULOS.ASIGNADO).length,
@@ -433,7 +445,7 @@ async function reintentar(cargaId, tenantId) {
                     {
                         Update: {
                             TableName: TABLA(), Key: { cargaId, sk: f.sk },
-                            UpdateExpression: 'SET estado = :p, intentos = :cero REMOVE motivo, tipoFallo, reintentable, terminadaEn',
+                            UpdateExpression: 'SET estado = :p, intentos = :cero REMOVE motivo, tipoFallo, reintentable, terminadaEn, ultimoError, ultimoErrorTipo, proximoIntentoEn',
                             ConditionExpression: 'estado = :f AND reintentable = :si',
                             ExpressionAttributeValues: { ':p': 'pendiente', ':f': 'fallida', ':si': true, ':cero': 0 },
                         },
@@ -464,6 +476,21 @@ async function reintentar(cargaId, tenantId) {
 
 // ─── Apoyo ──────────────────────────────────────────────────────────────────
 
+const EXPLICACIONES = [
+    [/Throttl|TooManyRequests|Rate exceeded|ProvisionedThroughputExceeded|RequestLimitExceeded|SlowDown/i, 'El sistema estaba con demasiado trabajo en ese momento.'],
+    [/ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|EPIPE|socket hang up|timed? ?out|Timeout|NetworkingError|fetch failed/i, 'Se cortó la conexión con un servicio interno.'],
+    [/InternalServerError|InternalFailure|ServiceUnavailable|no disponible/i, 'Un servicio interno no respondió.'],
+    [/AccessDenied|ExpiredToken|UnrecognizedClient|InvalidSignature|KMS/i, 'Un servicio interno rechazó la operación.'],
+];
+
+function explicarError(mensaje, tipo) {
+    const texto = `${tipo || ''} ${mensaje || ''}`;
+    const hallada = EXPLICACIONES.find(([patron]) => patron.test(texto));
+    return hallada
+        ? { explicacion: hallada[1], detalle: null }
+        : { explicacion: 'Hubo un problema al crear a esta persona.', detalle: mensaje || null };
+}
+
 async function leer(cargaId, sk) {
     const r = await docClient.send(new GetCommand({ TableName: TABLA(), Key: { cargaId, sk }, ConsistentRead: true }));
     return r.Item || null;
@@ -488,5 +515,5 @@ function trozos(a, n) { const r = []; for (let i = 0; i < a.length; i += n) r.pu
 module.exports = {
     crearCarga, procesarFila, fase2, estadoDe, listarDeEmpresa, reintentar, verificarTermino,
     repararCuadrillas, cargasRecientes,
-    personaIdDe, Reintentar, ESTADOS_CARGA, VINCULOS, REPARACION, MAX_FILAS, MAX_INTENTOS,
+    personaIdDe, Reintentar, ESTADOS_CARGA, VINCULOS, REPARACION, MAX_FILAS, MAX_INTENTOS, ESPERA_REINTENTO_S, explicarError,
 };
