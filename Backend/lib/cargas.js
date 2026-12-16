@@ -167,12 +167,11 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
             aviso = `Creada, pero sin sus documentos de onboarding: ${String(err.message).slice(0, 200)}`;
         }
     } catch (err) {
-        const permanente = /Ya existe una persona/i.test(err.message)
-            ? { motivo: 'Ya existe una persona con este RUT', tipoFallo: 'duplicado', reintentable: false }
-            : /inv[aá]lido|requerid|faltante/i.test(err.message)
-                ? { motivo: err.message, tipoFallo: 'error', reintentable: false }
-                : null;
-        if (permanente) return terminar(meta, fila, 'fallida', permanente);
+        if (err?.permanente) {
+            return terminar(meta, fila, 'fallida', err.tipoFallo === 'duplicado'
+                ? { motivo: 'Ya existe una persona con este RUT', tipoFallo: 'duplicado', reintentable: false }
+                : { motivo: err.message, tipoFallo: 'error', reintentable: false });
+        }
         if (intento >= MAX_INTENTOS) {
             return terminar(meta, fila, 'fallida', { motivo: `No se pudo crear tras ${intento} intentos: ${err.message}`, tipoFallo: 'error', reintentable: true });
         }
