@@ -43,6 +43,8 @@ const SIN_RESTABLECIMIENTO = '(attribute_not_exists(pinRestablecido) OR pinResta
  *  correcto sin interpretar mensajes. */
 const errorPin = (mensaje, codigo) => Object.assign(new Error(mensaje), { codigo });
 
+const errorDeDatos = (mensaje, extra = {}) => Object.assign(new Error(mensaje), { permanente: true, ...extra });
+
 const temporalDeActivacionVigente = (item, ahora) => Boolean(item.passwordTemporal) && !item.credencialInicial
     && Boolean(item.passwordTemporalVence) && !credenciales.temporalVencida(item, ahora);
 const { fechaHoraChile } = require('../utils/fechaChile');
@@ -53,7 +55,7 @@ const { problemaEdadMinima } = require('../gobernanza/consentimiento');
 /** Lanza un 400 si la fecha de nacimiento es de un menor de edad o no sirve. */
 const exigirEdadMinima = (fechaNacimiento) => {
     const problema = problemaEdadMinima(fechaNacimiento);
-    if (problema) throw Object.assign(new Error(problema), { statusCode: 400, codigo: 'EDAD_MINIMA' });
+    if (problema) throw Object.assign(new Error(problema), { statusCode: 400, codigo: 'EDAD_MINIMA', permanente: true });
 };
 const { llaveDeTenant, PROPOSITOS } = require('../llaveTenant');
 const {
@@ -166,13 +168,13 @@ class PersonaService {
      */
     async _datosBaseAlta(tenantId, data, { personaId } = {}) {
         const rutValidation = validateRut(data.rut);
-        if (!rutValidation.valid) throw new Error('RUT invalido');
+        if (!rutValidation.valid) throw errorDeDatos('RUT invalido');
         // No hay titulares menores de edad en el sistema: el trabajo en faenas de
         // construcción les está prohibido (lib/gobernanza/consentimiento.js).
         exigirEdadMinima(data.fechaNacimiento);
 
         if (!data.rol || typeof data.rol !== 'string' || !data.rol.trim()) {
-            throw new Error('El campo rol es requerido');
+            throw errorDeDatos('El campo rol es requerido');
         }
 
         const rol = await this._idDeRol(tenantId, data.rol);
@@ -255,15 +257,15 @@ class PersonaService {
     async crear(tenantId, data, { personaId } = {}) {
         const validation = validateRequired(data, ['rut', 'nombre', 'rol']);
         if (!validation.valid) {
-            throw new Error(`Campos requeridos faltantes: ${validation.missing.join(', ')}`);
+            throw errorDeDatos(`Campos requeridos faltantes: ${validation.missing.join(', ')}`);
         }
 
         const rutValidation = validateRut(data.rut);
-        if (!rutValidation.valid) throw new Error('RUT invalido');
+        if (!rutValidation.valid) throw errorDeDatos('RUT invalido');
 
         // Verificar unicidad por RUT dentro del tenant (via GSI)
         const existente = await this.getByRut(tenantId, rutValidation.formatted);
-        if (existente) throw new Error('Ya existe una persona con este RUT en este tenant');
+        if (existente) throw errorDeDatos('Ya existe una persona con este RUT en este tenant', { tipoFallo: 'duplicado' });
 
         const { personaData } = await this._datosBaseAlta(tenantId, data, { personaId });
         const persona = new Persona(personaData);
