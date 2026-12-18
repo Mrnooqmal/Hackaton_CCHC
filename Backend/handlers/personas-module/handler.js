@@ -9,7 +9,7 @@ const ExcelJS = require('exceljs');
 const { v4: uuidv4 } = require('uuid');
 const { PutCommand, QueryCommand, UpdateCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
-const { PersonaService } = require('../../lib/services/PersonaService');
+const { PersonaService, salidaDeObra } = require('../../lib/services/PersonaService');
 const { ObraService } = require('../../lib/services/ObraService');
 const { EppService } = require('../../lib/services/EppService');
 const { TenantService } = require('../../lib/services/TenantService');
@@ -1758,7 +1758,29 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
         // GET /personas — Listar personas del tenant
         if (method === 'GET' && !personaId) {
             if (!sesion) return sesionRes.respuesta;
-            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo } = event.queryStringParameters || {};
+            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo, exDeObra } = event.queryStringParameters || {};
+
+            // `?exDeObra=<obraId>`: quienes trabajaron en la obra y ya no están
+            // (quitadas de la obra o desvinculadas de la empresa). Su ficha se
+            // conserva y sigue abriéndose para ver sus historiales. Es el mismo
+            // dato que el listado completo, así que pide el mismo permiso.
+            if (exDeObra) {
+                if (!puede(PERMISSIONS.PERSONAS_VER)) return error('No tienes permiso para ver el personal', 403);
+                const todas = await personaService.listByTenant(tenantId, { incluirDesvinculadas: true, incluirBloqueadas: true });
+                const estaBloqueada = (p) => Array.isArray(p.solicitudesBloqueo) && p.solicitudesBloqueo.length > 0;
+                const ex = todas
+                    .filter((p) => !estaBloqueada(p))
+                    .map((p) => ({ p, salida: salidaDeObra(p, exDeObra) }))
+                    .filter((x) => x.salida)
+                    .sort((a, b) => String(b.salida.fecha || '').localeCompare(String(a.salida.fecha || '')));
+                await anotarLectura('datos.lectura_directorio', {
+                    detalle: { personas: ex.length, alcance: 'ex_obra', filtros: { exDeObra } },
+                });
+                return success({
+                    total: ex.length,
+                    personas: ex.map(({ p, salida }) => ({ ...p.toSafeFormat({ incluirSalud: false }), salida })),
+                });
+            }
             if (conPermiso !== undefined && !(Object.prototype.hasOwnProperty.call(FILTROS_POR_PERMISO, conPermiso) && FILTROS_POR_PERMISO[conPermiso].some(puede))) {
                 return error('Filtro por permiso no disponible', 400);
             }
@@ -1924,7 +1946,18 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             }
 
             const previousObraIds = new Set(previousPersona.obraIds || []);
-            const persona = await personaService.actualizar(tenantId, personaId, body);
+            // Quién hizo el cambio queda en el historial de cargo/rol. El nombre
+            // se copia: el registro tiene que seguir legible si esa persona se va.
+            const cambiaCargoORol = body.cargo !== undefined || body.rol !== undefined;
+            const yoActor = cambiaCargoORol
+                ? await personaService.getById(sesion.personaId).catch(() => null)
+                : null;
+            const persona = await personaService.actualizar(tenantId, personaId, body, {
+                actor: cambiaCargoORol ? {
+                    personaId: sesion.personaId,
+                    nombre: yoActor ? [yoActor.nombre, yoActor.apellido].filter(Boolean).join(' ').trim() || null : null,
+                } : null,
+            });
 
             // Auditoría: qué campos cambió quién sobre qué persona; nunca los
             // valores. Un cambio de rol se registra aparte (alimenta la detección

@@ -95,6 +95,9 @@ export interface ResumenReactivacion {
     vence: string;
 }
 
+/** Cómo salió una persona de una obra: 'obra' = la quitaron de ella; 'empresa' = la desvincularon. */
+export interface SalidaDeObra { tipo: 'obra' | 'empresa'; fecha: string | null; motivo: string }
+
 export const personasApi = {
     create: (tenantId: string, data: {
         rut: string;
@@ -129,6 +132,12 @@ export const personasApi = {
         if (filters?.obraId) params.append('obraId', filters.obraId);
         return apiRequest<{ total: number; personas: PersonaResponse[] }>(`/personas?${params}`);
     },
+
+    /** Quienes trabajaron en la obra y ya no están: quitadas de ella o
+     *  desvinculadas de la empresa. Su ficha se conserva; `salida` dice cómo y cuándo. */
+    listExDeObra: (tenantId: string, obraId: string) =>
+        apiRequest<{ total: number; personas: Array<PersonaResponse & { salida: SalidaDeObra }> }>(
+            `/personas?${new URLSearchParams({ tenantId, exDeObra: obraId })}`),
 
     get: (id: string) =>
         apiRequest<PersonaResponse>(`/personas/${id}`),

@@ -1,82 +1,31 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-    activitiesApi, tenantsApi, workersApi,
-    type CatalogosActividad, type PermisosTrabajoDef, type PermisoTrabajo,
-    type PlanificacionActividad, type Worker,
-} from '../api/client';
-import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { useToast } from '../context/ToastContext';
 import { FormPage, FieldSection, PageHeader, Select, SegmentedControl } from '../components/ui';
 import WorkerPicker from '../components/actividades/WorkerPicker';
 import PlanificacionDiariaForm from '../components/actividades/PlanificacionDiariaForm';
 import PermisosTrabajoForm from '../components/actividades/PermisosTrabajoForm';
-import { hoyISO } from '../utils/seguimientoActividad';
 import { ACTIVITY_TYPES, CAPACITACION_SUBTIPOS, FRECUENCIA_OPCIONES, labelFrecuencia } from '../utils/actividadCatalogos';
-
-const INITIAL_FORM = {
-    tipo: 'CHARLA_5MIN',
-    subtipo: '',
-    titulo: '',
-    descripcion: '',
-    relatorId: '',
-    fecha: hoyISO(),
-    horaInicio: new Date().toTimeString().slice(0, 5),
-    horaFin: '',
-    ubicacion: '',
-    asistentesRequeridos: [] as string[],
-    // Periodicidad: 'unica' (sin repetición) o repetir hasta una fecha.
-    frecuencia: 'unica' as 'unica' | 'diaria' | 'semanal' | 'mensual',
-    repetirHasta: '',
-    // Vínculo con un ítem de onboarding (si se agendó desde el Equipo).
-    kitItemKey: '' as string,
-    // Evaluación de aprendizaje (solo CAPACITACION). El kit del cargo exige
-    // 70% general y 90% en altura/SPDC: son las dos únicas notas admitidas.
-    evaluacionExigida: false,
-    evaluacionNotaMinima: 70 as 70 | 90,
-    planificacion: { observaciones: '' } as PlanificacionActividad,
-    permisosTrabajo: [] as PermisoTrabajo[],
-};
+import { useNuevaActividad, TIPOS_CON_PLANIFICACION, TIPOS_CON_PERMISOS } from '../hooks/useNuevaActividad';
 
 export default function ActivityNueva() {
     const navigate = useNavigate();
     const location = useLocation();
-    const { user } = useAuth();
     const { selectedObraId } = useObraContext();
     const { toast } = useToast();
 
-    const [workers, setWorkers] = useState<Worker[]>([]);
-    const [catalogos, setCatalogos] = useState<CatalogosActividad | null>(null);
-    const [permisosDef, setPermisosDef] = useState<PermisosTrabajoDef>({});
-    const [form, setForm] = useState(INITIAL_FORM);
+    // Formulario, catálogos, trabajadores y envío: compartidos con la ficha de la persona.
+    const { form, setForm, workers, catalogos, permisosDef, enviando: submitting, grupoDelRelator, alternarAsistente: toggleAttendee, crear } =
+        useNuevaActividad(selectedObraId, {
+            onErrorCatalogos: () => toast.error('No se pudieron cargar los catálogos de actividades. Recarga la página para crear charlas o ART.'),
+        });
     // Filtrado de asistentes por relator: por defecto se muestra solo su grupo
     // (su cuadrilla, o las cuadrillas de sus supervisores). El toggle expande
     // a toda la obra por si algún vínculo no está cargado.
     const [verTodaLaObra, setVerTodaLaObra] = useState(false);
     const [attendeeSearch, setAttendeeSearch] = useState('');
-    const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
-
-    useEffect(() => {
-        if (!selectedObraId) return;
-        workersApi.list({ obraId: selectedObraId }).then((res) => {
-            if (res.success && res.data) setWorkers(res.data);
-        }).catch(() => {});
-    }, [selectedObraId]);
-
-    useEffect(() => {
-        if (!user?.tenantId) return;
-        tenantsApi.getCatalogosActividad(user.tenantId).then((res) => {
-            if (res.success && res.data) {
-                setCatalogos(res.data.catalogos);
-                setPermisosDef(res.data.permisosTrabajoDef);
-            }
-        }).catch(() => {
-            toast.error('No se pudieron cargar los catálogos de actividades. Recarga la página para crear charlas o ART.');
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.tenantId]);
 
     // Prefill: desde el panel del día del calendario (solo la fecha) o desde
     // "Agendar" en el Equipo de la obra (una capacitación para una persona).
@@ -99,106 +48,20 @@ export default function ActivityNueva() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Trabajadores visibles para un relator: si es supervisor, su cuadrilla; si
-    // es prevencionista, los supervisores a su cargo y las cuadrillas de ellos.
-    // Si el relator está por encima de la cadena o no hay vínculos cargados,
-    // se muestra toda la obra.
-    const scopeWorkersFor = (relatorId: string): { list: Worker[]; scoped: boolean } => {
-        if (!relatorId) return { list: workers, scoped: false };
-        const asigOf = (w: Worker) => (w.asignaciones || []).find((a) => a.obraId === selectedObraId);
-        const supsDelPrev = new Set(
-            workers.filter((w) => asigOf(w)?.prevencionistaPersonaId === relatorId).map((w) => w.personaId)
-        );
-        const list = workers.filter((w) => {
-            const a = asigOf(w);
-            if (!a) return false;
-            if (a.supervisorPersonaId === relatorId) return true;
-            if (supsDelPrev.has(w.personaId)) return true;
-            if (a.supervisorPersonaId && supsDelPrev.has(a.supervisorPersonaId)) return true;
-            return false;
-        });
-        return list.length ? { list, scoped: true } : { list: workers, scoped: false };
-    };
-    const visibleWorkersFor = (relatorId: string): { list: Worker[]; scoped: boolean } => {
-        const s = scopeWorkersFor(relatorId);
+    const visibleWorkersFor = (relatorId: string) => {
+        const s = grupoDelRelator(relatorId);
         if (verTodaLaObra || !s.scoped) return { list: workers, scoped: s.scoped };
         return s;
-    };
-
-    const toggleAttendee = (personaId: string) => {
-        setForm((prev) => ({
-            ...prev,
-            asistentesRequeridos: prev.asistentesRequeridos.includes(personaId)
-                ? prev.asistentesRequeridos.filter((id) => id !== personaId)
-                : [...prev.asistentesRequeridos, personaId],
-        }));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (submitting) return;
-        if (!selectedObraId) {
-            setError('Selecciona una obra antes de crear una actividad.');
-            return;
-        }
-        if (!form.titulo) { setError('El título es obligatorio.'); return; }
-        if (!form.relatorId) { setError('Debes asignar un relator.'); return; }
-        if (['CHARLA_5MIN', 'ART'].includes(form.tipo) && !catalogos) {
-            setError('No se pudieron cargar los catálogos de actividades. Recarga la página para crear charlas o ART.');
-            return;
-        }
-
         setError('');
-        setSubmitting(true);
-        try {
-            const payload: any = { ...form, obraId: selectedObraId };
-            // El subtipo solo aplica a capacitaciones.
-            if (payload.tipo !== 'CAPACITACION') delete payload.subtipo;
-            // La evaluación viaja como bloque; los flags del form no son del API.
-            delete payload.evaluacionExigida;
-            delete payload.evaluacionNotaMinima;
-            if (payload.tipo === 'CAPACITACION' && form.evaluacionExigida) {
-                payload.evaluacion = { exigida: true, notaMinima: form.evaluacionNotaMinima };
-            }
-            if (!payload.horaFin) delete payload.horaFin;
-            if (!payload.ubicacion) delete payload.ubicacion;
-            // Periodicidad: validar que la repetición tenga fecha de término.
-            if (payload.frecuencia === 'unica') {
-                delete payload.frecuencia;
-                delete payload.repetirHasta;
-            } else if (!payload.repetirHasta) {
-                setError('Indica hasta qué fecha se debe repetir la actividad.');
-                setSubmitting(false);
-                return;
-            } else if (payload.repetirHasta < payload.fecha) {
-                setError('La fecha de término debe ser posterior a la fecha de inicio.');
-                setSubmitting(false);
-                return;
-            }
-            // La planificación completa solo aplica a charlas/ART; para el resto
-            // solo viajan las observaciones (si las hay).
-            if (!['CHARLA_5MIN', 'ART'].includes(payload.tipo)) {
-                const obs = payload.planificacion?.observaciones?.trim();
-                payload.planificacion = obs ? { observaciones: obs } : undefined;
-                payload.permisosTrabajo = undefined;
-            }
-            const res = await activitiesApi.create(payload);
-            if (res.success && res.data) {
-                const data = res.data as any;
-                if (data?.serie) {
-                    toast.success(`${data.count} actividades creadas (serie ${labelFrecuencia(form.frecuencia)})`);
-                } else {
-                    toast.success('Actividad creada correctamente');
-                }
-                navigate('/activities');
-            } else {
-                setError(res.error || 'Error al crear la actividad.');
-            }
-        } catch {
-            setError('Error de conexión. Intenta nuevamente.');
-        } finally {
-            setSubmitting(false);
-        }
+        const r = await crear();
+        if (!r.ok) { setError(r.error); return; }
+        toast.success(r.serie ? `${r.count} actividades creadas (serie ${labelFrecuencia(form.frecuencia)})` : 'Actividad creada correctamente');
+        navigate('/activities');
     };
 
     if (!selectedObraId) {
@@ -377,7 +240,7 @@ export default function ActivityNueva() {
                 </FieldSection>
 
                 {/* Planificación del día: solo charlas y ART (DS 44). */}
-                {catalogos && ['CHARLA_5MIN', 'ART', 'REUNION_COMITE'].includes(form.tipo) && (
+                {catalogos && TIPOS_CON_PLANIFICACION.includes(form.tipo) && (
                     <FieldSection title="Planificación del día" inline description="Exigida por el DS 44 para charlas y ART" cols={3}>
                         <PlanificacionDiariaForm
                             value={form.planificacion}
@@ -389,7 +252,7 @@ export default function ActivityNueva() {
                 )}
 
                 {/* Permisos de trabajo especiales: solo charlas y ART. */}
-                {['CHARLA_5MIN', 'ART'].includes(form.tipo) && Object.keys(permisosDef).length > 0 && (
+                {TIPOS_CON_PERMISOS.includes(form.tipo) && Object.keys(permisosDef).length > 0 && (
                     <FieldSection title="Permisos de trabajo especiales" inline description="Solo si la actividad los requiere">
                         <div style={{ gridColumn: '1 / -1' }}>
                             <PermisosTrabajoForm

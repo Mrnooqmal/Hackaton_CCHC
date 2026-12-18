@@ -370,8 +370,32 @@ module.exports.list = async (event) => {
         const items = (result.Items || []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         // Si algún día la proyección vuelve a traer `recipients`, esto sigue sin
         // mandarlos: el listado nunca los expone, así que tampoco los descifra.
-        const visibles = items.map(({ recipients, preguntas, ...resto }) => resto);
+        let visibles = items.map(({ recipients, preguntas, ...resto }) => resto);
         const contenido = await leerContenido(visibles.map((e) => e.surveyId));
+
+        // `?asignadoA=<personaId>`: las encuestas de UNA persona, para su ficha.
+        // Solo a quien puede ver el detalle de personas (el mismo permiso que ya
+        // ve quién respondió el kit), y solo el estado de su asignación: nunca
+        // lo que respondió. Sin el permiso, el filtro no se aplica a medias: 403.
+        const asignadoA = event.queryStringParameters?.asignadoA;
+        if (asignadoA) {
+            if (asignadoA !== ses.sesion.personaId && !sesionPuede(ses.sesion, PERMISSIONS.PERSONAS_DETALLE)) {
+                return error('No tienes permiso para ver las encuestas de otra persona', 403);
+            }
+            const asignacionDe = new Map();
+            for (const e of visibles) {
+                const suya = (contenido.get(e.surveyId)?.recipients || []).find((r) => idDestinatario(r) === asignadoA);
+                if (suya) asignacionDe.set(e.surveyId, { estado: suya.estado || 'pendiente', respondedAt: suya.respondedAt || null });
+            }
+            visibles = visibles.filter((e) => asignacionDe.has(e.surveyId));
+            return success({
+                total: visibles.length,
+                surveys: visibles.map((e) => ({
+                    ...resumenParaListado(e, contenido.get(e.surveyId), ses.sesion),
+                    asignacionDe: asignacionDe.get(e.surveyId),
+                })),
+            });
+        }
 
         const respuesta = {
             total: visibles.length,

@@ -85,16 +85,29 @@ Abajo, **Cargas recientes** muestra las cargas anteriores.
 
 ## La ficha de una persona
 
-Al tocar a una persona se abre su **ficha**, con su foto, nombre, cargo y estado, y dos
+Al tocar a una persona se abre su **ficha**, con su foto, nombre, cargo y estado, y estas
 pestañas:
 
-- **Datos** — datos personales, **contacto de emergencia**, **vigilancia de salud**,
-  **entregas de EPP**, su **acceso a la plataforma** (activarlo) y su **PIN de firma**.
+- **Datos** — datos personales, **contacto de emergencia** y su **currículum** (cursos y
+  certificaciones, capacitaciones y actividades). Al final, la sección **Administración** reúne
+  su **acceso a la plataforma** (activarlo), su **PIN de firma** y cómo sacarla: viendo una obra,
+  **Quitar de la obra**; desde **Gestionar la empresa**, **Eliminar persona**.
 - **Asignaciones** — su **onboarding DS 44** (qué está completado, pendiente o no aplica), sus
-  **obras** actuales y anteriores, el **historial de cumplimiento** con todas sus firmas, sus
-  **cursos y certificaciones**, sus **capacitaciones y actividades** y sus **evidencias vigentes**
-  (examen de altura, certificados). En **Asignar contenido** hay atajos para dirigirle un
-  **Documento**, una **Actividad** o una **Encuesta**.
+  **asignaciones generales** y sus **obras** actuales. Las asignaciones generales son todo lo que
+  tiene pendiente fuera del onboarding: documentos y solicitudes por firmar, actividades a las que
+  está convocada o que dicta, y encuestas sin responder, de cualquier obra. Cada una desaparece de
+  la lista cuando la completa; si una fecha límite ya pasó, aparece como **Atrasado**. En **Asignar contenido** le creas, sin salir de la ficha, un **Documento
+  para firmar** o una **Actividad** (participa como asistente o como
+  relator; puedes convocar a más personas). El documento lleva los mismos campos que el
+  **Repositorio** (tipo de documento, título, descripción y archivo), se guarda en el repositorio
+  de la obra que estás viendo y queda asignado a la persona para que lo firme; puedes darle una
+  fecha límite. La actividad también queda en esa obra.
+- **Historial** — arriba, su **cargo y rol** actuales con la fecha del último cambio y quién lo
+  hizo; **Ver historial** despliega todos los cambios desde su creación. Debajo, el **historial de
+  cumplimiento** con todas sus firmas, con un buscador al lado de su título, y sus **obras
+  anteriores**, con el motivo de egreso.
+- **Vigilancia de salud**, **Historial de EPP** (entregas y reposiciones) y **Evidencias**
+  (examen de altura, certificados, con su vigencia).
 
 Arriba están **Editar** y **Exportar ficha**.
 
@@ -125,13 +138,27 @@ solo el administrador) toca **Restablecer PIN** en la ficha y escribe el **motiv
 recibe un aviso con tu nombre y el motivo, y crea uno nuevo desde **Configuración**.
 ::::
 
+### Quitar a alguien de una obra
+
+Con una obra abierta, la ficha ofrece **Quitar de la obra** en **Administración** (si puedes
+asignar personas a obras). Eliges el motivo de salida y la persona deja de trabajar en esa obra:
+sigue en la empresa, sus documentos de onboarding de esa obra se archivan con sus firmas, y en el
+equipo de la obra aparece en **Ex trabajadores**. Si vuelve, se le asigna de nuevo desde el equipo.
+
 :::: solo persona.desvincular
 ### Eliminar a alguien de la empresa
 
-**Eliminar persona** la desvincula de la empresa y de todas sus obras. **No se puede
-deshacer**, y por eso pide escribir una confirmación. Sus firmas y documentos se conservan para
-una eventual fiscalización.
+**Eliminar persona** solo aparece al entrar a la ficha desde **Gestionar la empresa**: con una
+obra abierta, lo que se ofrece es quitarla de esa obra. La saca de la empresa y de todas sus
+obras, y **no se puede deshacer**, por eso pide escribir una confirmación.
 ::::
+
+### Ex trabajadores
+
+Quitar a alguien de una obra o eliminarlo de la empresa **no borra su ficha**: sus datos, firmas,
+documentos e historiales se conservan para una eventual fiscalización. En el equipo de cada obra,
+la sección **Ex trabajadores** lista a quienes estuvieron en ella y ya no están, con la fecha y el
+motivo de su salida; al tocar a una persona se abre su ficha, marcada como **Ex trabajador**.
 
 ## Preguntas frecuentes
 

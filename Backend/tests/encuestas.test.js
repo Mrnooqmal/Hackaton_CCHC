@@ -291,3 +291,32 @@ test('un rechazo de la firma responde 400, no 401: el cliente lee 401 como sesi�
         FirmaService.crear = crearOriginal;
     }
 });
+
+// ─── La ficha de una persona lista sus encuestas ────────────────────────────
+
+const listarDe = (persona, personaId, permisos = '') => {
+    const evento = ev(persona, { permisos });
+    evento.queryStringParameters = { asignadoA: personaId };
+    return encuestas.list(evento);
+};
+
+test('con asignadoA, el listado trae solo las encuestas de esa persona y su estado, sin respuestas', async () => {
+    await crearEncuesta({ audienceType: 'todos' });
+    await crearEncuesta({ audienceType: 'personalizado', ruts: [RUT_ADMIN] });
+    const res = await listarDe(admin, trabajador.personaId, PERMISOS_ADMIN);
+    assert.equal(res.statusCode, 200, res.body);
+    const { surveys } = cuerpo(res);
+    assert.equal(surveys.length, 1);
+    assert.deepEqual(surveys[0].asignacionDe, { estado: 'pendiente', respondedAt: null });
+    assert.equal(surveys[0].recipients, undefined);
+    assert.equal(surveys[0].alcance, undefined);
+});
+
+test('sin permiso de ver personas, asignadoA de otra persona se rechaza; la propia sí', async () => {
+    await crearEncuesta({ audienceType: 'todos' });
+    const ajena = await listarDe(trabajador, admin.personaId);
+    assert.equal(ajena.statusCode, 403);
+    const propia = await listarDe(trabajador, trabajador.personaId);
+    assert.equal(propia.statusCode, 200, propia.body);
+    assert.equal(cuerpo(propia).surveys.length, 1);
+});

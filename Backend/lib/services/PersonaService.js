@@ -66,6 +66,31 @@ const { idDeRol } = require('../rolesEmpresa');
 
 const PERSONAS_TABLE = process.env.PERSONAS_TABLE || 'Personas';
 
+/**
+ * Cómo salió una persona de una obra, o null si no es ex trabajadora de ella.
+ *
+ * Es ex trabajadora de la obra quien estuvo en ella y ya no está: la quitaron
+ * de la obra (el tramo quedó en `historialAsignaciones` con su egreso) o la
+ * desvincularon de la empresa (su ficha se conserva con estado 'desvinculado';
+ * la asignación puede seguir anotada, pero ya no trabaja en ninguna obra).
+ * Si la quitaron y después la volvieron a asignar, no es ex: está.
+ */
+function salidaDeObra(persona, obraId) {
+    const tramos = (persona.historialAsignaciones || []).filter((h) => h.obraId === obraId);
+    const ultimoTramo = tramos.sort((a, b) => String(a.fechaEgreso || '').localeCompare(String(b.fechaEgreso || ''))).pop() || null;
+    const estaAsignada = (persona.obraIds || []).includes(obraId);
+    if (persona.estado === 'desvinculado') {
+        if (!estaAsignada && !ultimoTramo) return null;
+        return {
+            tipo: 'empresa',
+            fecha: persona.desvinculacion?.fechaDesvinculacion || persona.fechaTerminoVinculo || ultimoTramo?.fechaEgreso || null,
+            motivo: 'desvinculacion',
+        };
+    }
+    if (estaAsignada || !ultimoTramo) return null;
+    return { tipo: 'obra', fecha: ultimoTramo.fechaEgreso || null, motivo: ultimoTramo.motivo || 'egreso' };
+}
+
 class PersonaService {
     constructor() {
         this.dynamo = docClient;
@@ -489,7 +514,7 @@ class PersonaService {
             filterExpression += filterExpression ? ' AND #estado = :estado' : '#estado = :estado';
             expressionNames['#estado'] = 'estado';
             expressionValues[':estado'] = filters.estado;
-        } else {
+        } else if (!filters.incluirDesvinculadas) {
             // Por defecto excluir personas desvinculadas
             filterExpression += filterExpression ? ' AND #estado <> :desvinculado' : '#estado <> :desvinculado';
             expressionNames['#estado'] = 'estado';
@@ -527,9 +552,12 @@ class PersonaService {
     /**
      * Actualizar datos de una persona
      */
-    async actualizar(tenantId, personaId, updates) {
+    async actualizar(tenantId, personaId, updates, { actor = null } = {}) {
         if (updates.fechaNacimiento) exigirEdadMinima(updates.fechaNacimiento);
         if (typeof updates.rol === 'string') updates = { ...updates, rol: await this._idDeRol(tenantId, updates.rol) };
+        // El historial de cargo/rol lo escribe solo el servidor: lo que mande el
+        // cliente con ese nombre se ignora (no está en allowedFields).
+        const historialCargoRol = await this._historialCargoRolTrasCambio(tenantId, personaId, updates, actor);
         const allowedFields = ['nombre', 'apellido', 'apellidoPaterno', 'apellidoMaterno', 'email',
             'fechaNacimiento', 'fotoPerfil',
             'rol', 'cargo', 'estado', 'preferencias', 'obraIds', 'asignaciones', 'historialAsignaciones', 'evidencias',
@@ -575,6 +603,12 @@ class PersonaService {
             }
         }
 
+        if (historialCargoRol) {
+            updateExpressions.push('#historialCargoRol = :historialCargoRol');
+            expressionNames['#historialCargoRol'] = 'historialCargoRol';
+            expressionValues[':historialCargoRol'] = historialCargoRol;
+        }
+
         if (updateExpressions.length === 0 && quitar.length === 0) throw new Error('No hay campos para actualizar');
 
         // Reloj de la conservación: el plazo de retención de la evidencia de una
@@ -616,6 +650,39 @@ class PersonaService {
         }));
 
         return this._hidratar(Persona.fromDynamoItem(result.Attributes));
+    }
+
+    /**
+     * Si `updates` cambia de verdad el cargo o el rol de la persona, devuelve su
+     * historial de cargo/rol con la entrada nueva al final; si no cambia nada
+     * (p. ej. el formulario de la ficha reenvía el mismo cargo), null.
+     *
+     * Antes del primer cambio el historial está vacío: entonces se escribe
+     * primero el estado previo, fechado en la creación de la persona, para que
+     * el registro parta de cómo existía en el sistema y no del primer cambio.
+     */
+    async _historialCargoRolTrasCambio(tenantId, personaId, updates, actor) {
+        if (updates.cargo === undefined && updates.rol === undefined) return null;
+        const actual = await this.getById(personaId);
+        if (!actual) return null;
+        const cargoAntes = actual.cargo || null;
+        // Un rol guardado por nombre (anterior a guardar el id) no es un cambio
+        // si resuelve al mismo id que llega ahora.
+        const rolAntes = (updates.rol !== undefined && actual.rol ? await this._idDeRol(tenantId, actual.rol) : actual.rol) || null;
+        const cargo = updates.cargo !== undefined ? (updates.cargo || null) : cargoAntes;
+        const rol = updates.rol !== undefined ? (updates.rol || null) : rolAntes;
+        const cambios = [cargo !== cargoAntes && 'cargo', rol !== rolAntes && 'rol'].filter(Boolean);
+        if (cambios.length === 0) return null;
+
+        const previo = Array.isArray(actual.historialCargoRol) ? actual.historialCargoRol : [];
+        const inicial = previo.length ? [] : [{
+            en: actual.createdAt || null, cargo: cargoAntes, rol: rolAntes, inicial: true,
+        }];
+        const entrada = {
+            en: new Date().toISOString(), cargo, rol, cambios,
+            ...(actor?.personaId ? { por: { personaId: actor.personaId, nombre: actor.nombre || null } } : {}),
+        };
+        return [...previo, ...inicial, entrada];
     }
 
     /**
@@ -1361,4 +1428,4 @@ class PersonaService {
     }
 }
 
-module.exports = { PersonaService };
+module.exports = { PersonaService, salidaDeObra };

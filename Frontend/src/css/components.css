@@ -982,6 +982,52 @@
     .idp-strip-item + .idp-strip-item { padding-left: 0; border-left: none; }
     /* Al apuntar con el dedo no hay hover que revele la acción. */
     .idp-field-action { opacity: 1; }
+
+    /* Credencial de bolsillo: retrato chico con el nombre y el estado al lado;
+       debajo, a todo el ancho, la tira de datos en dos columnas, con las
+       acciones en la celda libre junto al último dato. El rótulo ("Ficha de
+       persona") sobra: lo dicen el nombre y las pestañas. */
+    .idp-main {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr);
+        column-gap: var(--space-3);
+        align-items: center;
+    }
+    .idp-portrait { width: 64px; padding: 3px; border-radius: 12px; grid-row: 1 / span 2; }
+    .idp-portrait--landscape { width: 64px; }
+    .idp-portrait-inner { border-radius: 9px; }
+    .idp-portrait-fallback { font-size: 1.35rem; }
+    .idp-portrait-badge { width: 20px; height: 20px; right: 3px; bottom: 3px; }
+    .idp-portrait-badge svg { width: 11px; height: 11px; }
+    .idp-body { display: contents; }
+    .idp-eyebrow { display: none; }
+    .idp-name { grid-column: 2; grid-row: 1; align-self: end; font-size: 1.3rem; line-height: 1.2; }
+    .idp-status { grid-column: 2; grid-row: 2; align-self: start; margin-top: 4px; font-size: 0.8rem; }
+    .idp-datos {
+        grid-column: 1 / -1;
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3) var(--space-4);
+        align-items: center;
+        margin-top: var(--space-4); padding-top: var(--space-3);
+        border-top: 1px solid var(--surface-border);
+    }
+    .idp-strip { display: contents; }
+    .idp-strip-item, .idp-strip-item + .idp-strip-item { flex: none; padding: 0; border-left: none; }
+    /* Un dato que sobra en la última fila toma el ancho entero, salvo que las
+       acciones ocupen la celda de al lado. */
+    .idp-datos:not(:has(.idp-actions-movil)) .idp-strip-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .idp-body > .idp-actions { grid-column: 1 / -1; margin-top: var(--space-4); }
+    .idp-actions-movil { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+    .idp-bar .idp-actions { display: none; }
+    .idp-bar { margin-top: var(--space-4); }
+    /* Las pestañas siguen de largo: un desvanecido en el borde lo anuncia. */
+    .idp-tabs {
+        flex: 1; min-width: 0;
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+    .idp-tab { padding: 0 var(--space-3); }
+}
+@media (min-width: 641px) {
+    .idp-actions-movil { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
     .idp-spinner { animation-duration: 1.4s; }

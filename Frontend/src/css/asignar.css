@@ -1,0 +1,84 @@
+/* Modales "Asignar contenido" de la ficha de una persona (documento para
+   firmar, actividad). Mismo material que la ficha: secciones con regla,
+   recuadros solo donde agrupan, color solo en la acción principal. */
+.asg-modal { display: flex; flex-direction: column; gap: 22px; }
+
+.asg-persona {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 14px; border: 1px solid var(--surface-border); border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.asg-avatar {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden;
+    width: 38px; height: 38px; border-radius: 10px; background: var(--surface-hover);
+    font-size: 13px; font-weight: 700; color: var(--accent-text);
+}
+.asg-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.asg-persona-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+.asg-persona-nombre { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.asg-persona-cargo { font-weight: 400; color: var(--text-secondary); }
+.asg-persona-nota { font-size: 12.5px; color: var(--text-secondary); }
+.asg-persona-accion { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.asg-persona-accion > .form-label { margin: 0; white-space: nowrap; }
+
+.asg-seccion { display: flex; flex-direction: column; gap: 12px; }
+.asg-seccion-cabeza { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--surface-border); }
+.asg-seccion-cabeza h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.asg-seccion-cabeza span { font-size: 11.5px; color: var(--text-secondary); }
+.asg-rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.asg-rejilla--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.asg-rejilla--4 { grid-template-columns: 1.3fr 1fr 1fr 1.6fr; }
+.asg-ancho { grid-column: 1 / -1; }
+.asg-campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.asg-campo .form-label { margin: 0; }
+.asg-requerido { color: var(--accent-text); }
+.asg-opcional { font-weight: 400; color: var(--text-muted); }
+.asg-ayuda { font-size: 11.5px; color: var(--text-muted); }
+
+/* Archivo: zona de arrastre compacta y los archivos ya subidos como filas. */
+.asg-zona {
+    display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; cursor: pointer;
+    border: 1.5px dashed var(--surface-border); border-radius: 12px; background: none; text-align: left;
+    font-family: inherit; color: var(--text-primary);
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.asg-zona:hover, .asg-zona--arrastrando { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.asg-zona:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.asg-zona-icono { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; background: var(--surface-hover); color: var(--text-secondary); }
+.asg-zona-texto { display: flex; flex-direction: column; gap: 2px; }
+.asg-zona-titulo { font-size: 13.5px; font-weight: 600; }
+.asg-zona-sub { font-size: 12px; color: var(--text-secondary); }
+.asg-archivos { display: flex; flex-direction: column; border: 1px solid var(--surface-border); border-radius: 10px; overflow: hidden; }
+.asg-archivo { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--surface-border); font-size: 13px; }
+.asg-archivo:last-child { border-bottom: none; }
+.asg-archivo > svg { flex-shrink: 0; color: var(--success-apagado); }
+.asg-archivo-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Plegables: lo poco frecuente no se ve hasta pedirlo. */
+.asg-plegable { border: 1px solid var(--surface-border); border-radius: 12px; }
+.asg-plegable-boton {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: none; background: none;
+    font-family: inherit; text-align: left; color: var(--text-primary); cursor: pointer; border-radius: 12px;
+}
+.asg-plegable-boton:hover { background: var(--surface-elevated); }
+.asg-plegable-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.asg-plegable-titulo { font-size: 13.5px; font-weight: 600; }
+.asg-plegable-sub { font-size: 12px; color: var(--text-secondary); }
+.asg-plegable-chevron { margin-left: auto; flex-shrink: 0; color: var(--text-secondary); transition: transform 200ms ease; }
+.asg-plegable--abierto .asg-plegable-chevron { transform: rotate(180deg); }
+.asg-plegable-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 4px 14px 14px; animation: pd-entra 220ms ease-out both; }
+
+.asg-pie { display: flex; align-items: center; gap: var(--space-2); width: 100%; }
+.asg-pie-estado { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-secondary); }
+.asg-pie-estado--error { color: var(--danger-alerta); }
+.asg-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-primary); cursor: pointer; }
+
+@media (max-width: 720px) {
+    .asg-rejilla, .asg-rejilla--3, .asg-rejilla--4 { grid-template-columns: minmax(0, 1fr); }
+    .asg-persona-accion { margin-left: 50px; }
+    .asg-pie-estado { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .asg-plegable-cuerpo { animation: none; }
+    .asg-plegable-chevron { transition: none; }
+}

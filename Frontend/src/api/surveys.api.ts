@@ -83,6 +83,8 @@ export interface SurveyListItem extends Survey {
     totalPreguntas: number;
     /** La asignación de quien consulta, o null si no es destinatario. */
     miAsignacion: { estado: 'pendiente' | 'respondida'; respondedAt: string | null } | null;
+    /** Solo con `?asignadoA=`: la asignación de esa persona. */
+    asignacionDe?: { estado: 'pendiente' | 'respondida'; respondedAt: string | null };
     /** Solo en encuestas del kit y con permiso para ver fichas de personas. */
     avanceKit?: { asignados: string[]; respondidos: string[] };
 }
@@ -106,10 +108,12 @@ export interface UpdateSurveyResponsePayload {
 }
 
 export const surveysApi = {
-    list: (params?: { empresaId?: string; obraId?: string }) => {
+    /** `asignadoA`: solo las encuestas de esa persona, con `asignacionDe` (su estado, sin respuestas). */
+    list: (params?: { empresaId?: string; obraId?: string; asignadoA?: string }) => {
         const queryParams = new URLSearchParams();
         if (params?.empresaId) queryParams.append('empresaId', params.empresaId);
         if (params?.obraId) queryParams.append('obraId', params.obraId);
+        if (params?.asignadoA) queryParams.append('asignadoA', params.asignadoA);
         const query = queryParams.toString();
         // `alcance` viene solo a quien gestiona encuestas: personas distintas
         // alcanzadas, de las que hoy están en la empresa.

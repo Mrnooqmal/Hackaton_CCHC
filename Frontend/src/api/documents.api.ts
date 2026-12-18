@@ -170,7 +170,7 @@ export interface CreateDocumentData {
     fechaCaducidad?: string;
     obraId?: string;
     /** Sin ella el backend guarda 'diario' (documento asignado a personas). */
-    clasificacion?: 'obra' | 'empresa' | 'diario';
+    clasificacion?: 'obra' | 'empresa' | 'diario' | 'repositorio';
     createdBy?: string;
     creatorName?: string;
 }

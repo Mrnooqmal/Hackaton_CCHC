@@ -144,6 +144,12 @@ export default function IdentityPanel({
                         <span className={`idp-status idp-status--${status.tone}`}>{status.label}</span>
                     )}
 
+                    {/* En el teléfono, con pestañas, las acciones entran en la tira de
+                        datos, en la celda libre junto al último dato: bajo las pestañas
+                        quedaban sueltas en una fila propia. La copia de la barra se
+                        oculta ahí (display: none también la saca del foco). */}
+                    {(meta.length > 0 || (conTabs && acciones)) && (
+                    <div className="idp-datos">
                     {meta.length > 0 && (
                         <dl className="idp-strip">
                             {meta.map((m) => (
@@ -153,6 +159,9 @@ export default function IdentityPanel({
                                 </div>
                             ))}
                         </dl>
+                    )}
+                    {conTabs && acciones && <div className="idp-actions-movil">{acciones}</div>}
+                    </div>
                     )}
 
                     {!conTabs && (acciones)}

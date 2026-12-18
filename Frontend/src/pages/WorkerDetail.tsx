@@ -4,7 +4,6 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
     LuUser,
     LuFileText,
-    LuActivity,
     LuCircleCheck,
     LuCircleAlert,
     LuDownload,
@@ -15,12 +14,23 @@ import {
     LuPlus,
     LuMinus,
     LuTrash2,
-    LuShieldCheck,
     LuTriangleAlert,
     LuPencil,
     LuUpload,
     LuChevronRight,
+    LuChevronDown,
+    LuArrowRight,
     LuHardHat,
+    LuFilePen,
+    LuCalendarPlus,
+    LuUserMinus,
+    LuHistory,
+    LuHeartPulse,
+    LuFileCheck,
+    LuArchive,
+    LuLogOut,
+    LuCalendarDays,
+    LuClipboardList,
     LuBuilding2 as LuBuild
 } from 'react-icons/lu';
 import {
@@ -41,7 +51,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { PERMISSIONS } from '../permissions';
 import { useObraContext } from '../context/ObraContext';
-import { Modal, Select, IdentityPanel } from '../components/ui';
+import { Modal, Select, IdentityPanel, SearchInput } from '../components/ui';
 import WorkerEvidencias from '../components/WorkerEvidencias';
 import PinDeFirma, { type PinRestablecido } from '../components/PinDeFirma';
 import AccesoPlataforma from '../components/AccesoPlataforma';
@@ -49,9 +59,45 @@ import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { eppApi, faltantesLabel, type EppElemento } from '../api/epp.api';
 import { DS44_ONBOARDING_ITEMS, getCargoLabel } from '../utils/ds44';
 import { adjuntarArchivo } from '../utils/adjuntarArchivo';
+import { REQUEST_TYPES } from '../utils/solicitudFirma';
 import { esCopiaDe, tieneFirmas } from '../utils/documentoDePersona';
 import ConfirmModal from '../components/ConfirmModal';
+import PedirFirmaModal from '../components/persona/PedirFirmaModal';
+import ProgramarActividadModal from '../components/persona/ProgramarActividadModal';
+import { useToast } from '../context/ToastContext';
 import '../css/ficha.css';
+
+/** Por qué sale alguien de una obra: queda en su historial de obras. */
+const MOTIVOS_SALIDA_OBRA = [
+    { value: 'termino_faena', label: 'Término de su faena' },
+    { value: 'traslado', label: 'Traslado a otra obra' },
+    { value: 'renuncia', label: 'Renuncia' },
+    { value: 'termino_contrato', label: 'Término de contrato' },
+    { value: 'otro', label: 'Otro motivo' },
+];
+
+/** Algo asignado a la persona fuera del kit de onboarding, aún sin completar. */
+type ClaseAsignacion = 'documento' | 'firma' | 'actividad' | 'encuesta';
+interface AsignacionGeneral {
+    id: string;
+    clase: ClaseAsignacion;
+    titulo: string;
+    detalle: string[];
+    /** Obra donde vive (null: de la empresa). */
+    obraId?: string | null;
+    /** Fecha que manda (límite para firmar, día de la actividad), YYYY-MM-DD. */
+    fecha?: string | null;
+    fechaEtiqueta?: string;
+    estado: string;
+    to?: string;
+}
+
+const GRUPOS_ASIGNACION: { clase: ClaseAsignacion; titulo: string }[] = [
+    { clase: 'documento', titulo: 'Documentos' },
+    { clase: 'firma', titulo: 'Solicitudes de firma' },
+    { clase: 'actividad', titulo: 'Actividades' },
+    { clase: 'encuesta', titulo: 'Encuestas' },
+];
 
 interface WorkerStats {
     totalFirmas: number;
@@ -78,6 +124,24 @@ interface EppItemDraft {
     cantidad: number;
     talla: string;
 }
+
+// Aptitud laboral (Art. 67): valores cerrados. Si la ficha trae otro texto
+// (registros anteriores, escritos a mano) se conserva y se muestra tal cual.
+const APTITUD_OPTIONS = [
+    { value: 'apto', label: 'Apto' },
+    { value: 'apto con restricciones', label: 'Apto con restricciones' },
+    { value: 'no apto', label: 'No apto' },
+];
+const aptitudLabel = (v: string) => APTITUD_OPTIONS.find((o) => o.value === v.trim().toLowerCase())?.label
+    || v.charAt(0).toUpperCase() + v.slice(1);
+
+// Para buscar sin que importen mayúsculas ni tildes ("induccion" encuentra "Inducción").
+const normalizar = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// Pestañas de la ficha. `?tab=` acepta cualquiera de ellas; `cumplimiento`
+// (enlace del listado) abre Asignaciones, donde está el onboarding.
+const TABS_FICHA = ['datos', 'asignaciones', 'historial', 'salud', 'epp', 'evidencias'] as const;
+type TabFicha = typeof TABS_FICHA[number];
 
 const getSigIcon = (sig: DigitalSignature) => {
     const type = (sig as any).requestTipo || sig.tipoFirma;
@@ -132,7 +196,7 @@ export default function WorkerDetail() {
     const { rut } = useParams<{ rut: string }>();
     const navigate = useNavigate();
     const location = useLocation();
-    const { selectedObraId } = useObraContext();
+    const { selectedObraId, selectedObra, scope } = useObraContext();
     const { user, hasPermission } = useAuth();
     const authTenantId = user?.tenantId || localStorage.getItem('tenant_id') || '';
     // Permisos de la ficha del trabajador
@@ -141,11 +205,17 @@ export default function WorkerDetail() {
     const canOnboarding = hasPermission(PERMISSIONS.PERSONA_ONBOARDING);
     const canVigilancia = hasPermission(PERMISSIONS.PERSONA_VIGILANCIA_SALUD);
     const canDesvincular = hasPermission(PERMISSIONS.PERSONA_DESVINCULAR);
+    // Quitar de una obra es lo mismo que el backend exige para asignar a ella.
+    const canQuitarDeObra = hasPermission(PERMISSIONS.OBRA_ASIGNAR_TRABAJADORES) || hasPermission(PERMISSIONS.PERSONAS_CREAR);
     const canRestablecerPin = hasPermission(PERMISSIONS.PERSONA_RESTABLECER_PIN);
     const canActivarAcceso = hasPermission(PERMISSIONS.PERSONA_ACTIVAR_ACCESO);
     // Editar datos sensibles de la persona (cargo, correo, etc.): mismo permiso
     // que gestionar/añadir personas.
     const canEditarDatos = hasPermission(PERMISSIONS.PERSONAS_CREAR);
+    // Asignar contenido desde la ficha: los mismos permisos que en sus módulos.
+    const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
+    const canCrearActividad = hasPermission(PERMISSIONS.ACTIVIDADES_CREAR);
+    const { toast } = useToast();
     const { options: cargoOptions } = useCargoCatalog();
 
     const [worker, setWorker] = useState<WorkerWithRole | null>(null);
@@ -199,15 +269,28 @@ export default function WorkerDetail() {
     const [eppValidating, setEppValidating] = useState<string | null>(null);
     // Desvinculación de la persona de la empresa (acción crítica con confirmación escrita)
     const [desvincularOpen, setDesvincularOpen] = useState(false);
+    // Quitar a la persona de la obra que se está viendo (no de la empresa).
+    const [quitarObraOpen, setQuitarObraOpen] = useState(false);
+    const [quitarObraMotivo, setQuitarObraMotivo] = useState('termino_faena');
+    const [quitandoObra, setQuitandoObra] = useState(false);
+    const [quitarObraError, setQuitarObraError] = useState('');
     const [desvincularText, setDesvincularText] = useState('');
     const [desvinculando, setDesvinculando] = useState(false);
     const [desvincularError, setDesvincularError] = useState('');
 
-    const [verTodoEpp, setVerTodoEpp] = useState(false);
     const [verTodasFirmas, setVerTodasFirmas] = useState(false);
+    const [verTodasCaps, setVerTodasCaps] = useState(false);
+    const [busquedaHistorial, setBusquedaHistorial] = useState('');
+    const [verTrazaCargo, setVerTrazaCargo] = useState(false);
+    // Modal de "Asignar contenido" abierto (se crea en la misma ficha).
+    const [asignando, setAsignando] = useState<'documento' | 'actividad' | null>(null);
+    // Lo asignado fuera del onboarding (null = no se pudo cargar nada).
+    const [asignacionesGenerales, setAsignacionesGenerales] = useState<AsignacionGeneral[] | null>(null);
     const initialTab = new URLSearchParams(location.search).get('tab');
-    const [activeTab, setActiveTab] = useState<'datos' | 'asignaciones'>(
-        (initialTab === 'asignaciones' || initialTab === 'cumplimiento') ? 'asignaciones' : 'datos'
+    const [activeTab, setActiveTab] = useState<TabFicha>(
+        initialTab === 'cumplimiento' ? 'asignaciones'
+            : TABS_FICHA.includes(initialTab as TabFicha) ? initialTab as TabFicha
+            : 'datos'
     );
     const [obrasInfo, setObrasInfo] = useState<Record<string, { nombre?: string; codigo?: string }>>({});
 
@@ -482,6 +565,7 @@ export default function WorkerDetail() {
             ...(worker?.obraIds || []),
             ...(worker?.historialAsignaciones || []).map((h) => h.obraId),
             ...capacitaciones.map((c) => c.obraId).filter((x): x is string => !!x),
+            ...(asignacionesGenerales || []).map((a) => a.obraId).filter((x): x is string => !!x),
         ].filter(Boolean)));
         if (!ids.length) return;
         Promise.allSettled(ids.map((id) => obrasApi.getById(id))).then((results) => {
@@ -499,6 +583,7 @@ export default function WorkerDetail() {
         worker?.obraIds?.join(','),
         (worker?.historialAsignaciones || []).map((h) => h.obraId).join(','),
         capacitaciones.map((c) => c.obraId).join(','),
+        (asignacionesGenerales || []).map((a) => a.obraId).join(','),
     ]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const resetEppForm = () => {
@@ -600,7 +685,10 @@ export default function WorkerDetail() {
         try {
             const res = await personasApi.remove(authTenantId, worker.personaId, user?.personaId);
             if (res.success) {
-                navigate('/personas');
+                // La ficha se conserva: se queda en ella, ya como ex trabajador.
+                closeDesvincular();
+                toast.success(`${worker.nombre} se eliminó de la empresa. Su ficha y sus historiales se conservan.`);
+                await loadWorkerData();
             } else {
                 setDesvincularError(res.error || 'No se pudo desvincular a la persona.');
             }
@@ -608,6 +696,24 @@ export default function WorkerDetail() {
             setDesvincularError('Error de conexión con el servidor.');
         } finally {
             setDesvinculando(false);
+        }
+    };
+
+    const handleQuitarDeObra = async () => {
+        if (!worker || !selectedObraId) return;
+        setQuitandoObra(true);
+        setQuitarObraError('');
+        try {
+            const motivo = MOTIVOS_SALIDA_OBRA.find((m) => m.value === quitarObraMotivo)?.label || 'Egreso';
+            const res = await workersApi.quitarAsignacion(worker.personaId, selectedObraId, { solicitanteId: user?.personaId, motivo });
+            if (!res.success) { setQuitarObraError(res.error || 'No se pudo quitar a la persona de la obra.'); return; }
+            setQuitarObraOpen(false);
+            toast.success(`${worker.nombre} ya no está en ${selectedObra?.nombre || 'la obra'}. Queda como ex trabajador.`);
+            await loadWorkerData();
+        } catch (e) {
+            setQuitarObraError(mensajeDeError(e, 'No se pudo quitar a la persona de la obra.'));
+        } finally {
+            setQuitandoObra(false);
         }
     };
 
@@ -631,7 +737,7 @@ export default function WorkerDetail() {
             const manualOverrides = targetObraId
                 ? (workerRes.data as any).onboardingDS44?.[targetObraId]?.items || {}
                 : {};
-            const [signaturesRes, , historyRes, docsRes, activitiesRes, surveysRes] = await Promise.all([
+            const [signaturesRes, pendingRes, historyRes, docsRes, activitiesRes, surveysRes] = await Promise.all([
                 signaturesApi.getByWorker(workerRes.data.personaId),
                 signatureRequestsApi.getPendingByWorker(workerRes.data.personaId),
                 signatureRequestsApi.getHistoryByWorker(workerRes.data.personaId),
@@ -640,7 +746,8 @@ export default function WorkerDetail() {
                 // dejaba fuera los documentos de empresa y a quienes no tienen obra.
                 documentsApi.list({ asignadoA: workerRes.data.personaId } as any),
                 activitiesApi.list({}),
-                surveysApi.list(),
+                // Solo las encuestas de esta persona, con el estado de su asignación.
+                surveysApi.list({ asignadoA: workerRes.data.personaId }),
             ]);
 
             // TRAZABILIDAD: ítems de onboarding cumplidos vía actividad/encuesta
@@ -659,7 +766,7 @@ export default function WorkerDetail() {
                 // `avanceKit` trae quién respondió cada encuesta del kit; el
                 // listado ya no incluye `recipients`.
                 (surveysRes.data.surveys || []).forEach((s) => {
-                    if (s.kitItemKey && myId && s.avanceKit?.respondidos.includes(myId)) {
+                    if (s.kitItemKey && s.asignacionDe?.estado === 'respondida') {
                         kitDoneByLink.add(s.kitItemKey);
                     }
                 });
@@ -729,6 +836,71 @@ export default function WorkerDetail() {
             });
             setDocRecordMap(newDocRecordMap);
             setDocsCargados(Boolean(docsRes?.success));
+
+            // ASIGNACIONES GENERALES: todo lo pendiente que NO es el kit de
+            // onboarding (ese tiene su checklist). Sin filtrar por obra: es lo que
+            // la persona tiene por hacer, esté donde esté.
+            const tiposDelKit = new Set(DS44_ONBOARDING_ITEMS.filter((i) => i.kind === 'document').map((i) => i.tipo));
+            const generales: AsignacionGeneral[] = [];
+            const docsGenerales = new Set<string>();
+            docs.forEach((doc: any) => {
+                if (esCopiaDe(doc, myId) && tiposDelKit.has(doc.tipo)) return;
+                const asig = (doc.asignaciones || []).find((a: any) => (a.personaId || a.workerId) === myId);
+                if (!asig || asig.estado === 'firmado' || asig.fechaFirma) return;
+                docsGenerales.add(doc.documentId);
+                generales.push({
+                    id: `doc-${doc.documentId}`, clase: 'documento', titulo: doc.titulo || doc.tipoDescripcion || 'Documento',
+                    detalle: [doc.tipoDescripcion || doc.tipo].filter(Boolean), obraId: doc.obraId || null,
+                    fecha: asig.fechaLimite ? String(asig.fechaLimite).slice(0, 10) : null, fechaEtiqueta: 'Firmar antes del',
+                    estado: doc.archivoUrl || doc.s3Key ? 'Por firmar' : 'Sin archivo',
+                    to: '/documents-repository',
+                });
+            });
+            if (pendingRes.success && pendingRes.data) {
+                (pendingRes.data.pendientes || []).forEach((req) => {
+                    // La re-firma de un documento ya listado no se repite.
+                    if (req.referenciaId && docsGenerales.has(req.referenciaId)) return;
+                    if (req.estado === 'cancelada' || req.estado === 'completada') return;
+                    generales.push({
+                        id: `req-${req.requestId}`, clase: 'firma', titulo: req.titulo || req.tipoInfo?.label || 'Solicitud de firma',
+                        detalle: [req.tipoInfo?.label || REQUEST_TYPES[req.tipo]?.label || req.tipo,
+                            req.solicitanteNombre ? `pedida por ${req.solicitanteNombre}` : null].filter(Boolean) as string[], obraId: req.obraId || null,
+                        fecha: req.fechaLimite ? req.fechaLimite.slice(0, 10) : null, fechaEtiqueta: 'Firmar antes del',
+                        estado: req.estado === 'vencida' ? 'Vencida' : 'Por firmar',
+                        to: '/signature-requests',
+                    });
+                });
+            }
+            if (activitiesRes.success && activitiesRes.data) {
+                (activitiesRes.data.activities || []).forEach((act: any) => {
+                    if (act.kitItemKey) return;
+                    if (act.estado !== 'programada' && act.estado !== 'en_curso') return;
+                    const dicta = act.relatorId === myId || (act.responsables || []).includes(myId);
+                    const convocada = (act.asistentesRequeridos || []).includes(myId);
+                    const asistio = (act.asistentes || []).some((a: any) => (a.personaId || a.workerId) === myId);
+                    if (!dicta && (!convocada || asistio)) return;
+                    generales.push({
+                        id: `act-${act.activityId}`, clase: 'actividad', titulo: act.titulo || 'Actividad',
+                        detalle: [REQUEST_TYPES[act.tipo]?.label || act.tipo, act.horaInicio ? `${act.horaInicio} h` : null].filter(Boolean) as string[], obraId: act.obraId || null,
+                        fecha: act.fecha ? String(act.fecha).slice(0, 10) : null, fechaEtiqueta: act.estado === 'en_curso' ? 'En curso desde el' : 'Programada para el',
+                        estado: dicta ? 'Relator' : 'Por asistir',
+                        to: '/activities',
+                    });
+                });
+            }
+            if (surveysRes.success && surveysRes.data) {
+                (surveysRes.data.surveys || []).forEach((sv) => {
+                    if (sv.kitItemKey || sv.asignacionDe?.estado !== 'pendiente' || sv.estado === 'cerrada') return;
+                    generales.push({
+                        id: `enc-${sv.surveyId}`, clase: 'encuesta', titulo: sv.titulo || 'Encuesta',
+                        detalle: [`${sv.totalPreguntas} ${sv.totalPreguntas === 1 ? 'pregunta' : 'preguntas'}`], obraId: sv.obraId || null,
+                        fecha: null, estado: 'Sin responder',
+                        to: `/surveys/${sv.surveyId}`,
+                    });
+                });
+            }
+            const algunaCargo = [pendingRes, docsRes, activitiesRes, surveysRes].some((r: any) => r?.success);
+            setAsignacionesGenerales(algunaCargo ? generales : null);
 
             let ds44Total = 0;
             let ds44Completed = 0;
@@ -847,7 +1019,7 @@ Generado por PrevencionApp
 
     const cambiarTab = (id: string) => {
         if (editando) return;
-        setActiveTab(id as 'datos' | 'asignaciones');
+        setActiveTab(id as TabFicha);
     };
 
     if (loading && !worker) {
@@ -869,8 +1041,25 @@ Generado por PrevencionApp
     }
     if (!worker) return null;
 
+    // Sin permiso de salud la pestaña no existe (y el backend no manda esos datos):
+    // un `?tab=salud` cae en Datos.
+    const tab: TabFicha = activeTab === 'salud' && !canVigilancia ? 'datos' : activeTab;
+
     const w = worker as any;
     const obraEnVista = obrasInfo[resolveTargetObraId(worker) || '']?.nombre;
+    // Lo que se asigna desde la ficha queda en la obra que se está viendo (o
+    // la suya, si no tiene la seleccionada): así cuenta para su onboarding.
+    const obraActividadId = resolveTargetObraId(worker);
+    // Ex trabajador: desvinculada de la empresa, o (viendo una obra) quitada de
+    // ella. Su ficha se conserva y se sigue abriendo para ver sus historiales.
+    const desvinculada = w.estado === 'desvinculado';
+    const fechaDesvinculacion: string | null = w.desvinculacion?.fechaDesvinculacion || w.fechaTerminoVinculo || null;
+    const enObraEnVista = Boolean(selectedObraId && (worker.obraIds || []).includes(selectedObraId));
+    const tramoEnObraEnVista = scope === 'obra' && selectedObraId && !enObraEnVista
+        ? (worker.historialAsignaciones || []).filter((h) => h.obraId === selectedObraId)
+            .sort((a, b) => String(a.fechaEgreso || '').localeCompare(String(b.fechaEgreso || ''))).pop() || null
+        : null;
+    const esEx = desvinculada || Boolean(tramoEnObraEnVista);
     const ce = w.contactoEmergencia || {};
     const cursosLista: string[] = Array.isArray(w.cursos)
         ? w.cursos.map((c: any) => (typeof c === 'string' ? c : c?.nombre)).filter(Boolean)
@@ -888,8 +1077,6 @@ Generado por PrevencionApp
     })();
     const guardando = editando === 'datos' ? editSaving : vigSaving;
     const guardarEdicion = () => (editando === 'datos' ? handleSaveEdit() : handleSaveVigilancia());
-    const eppVisibles = verTodoEpp ? eppHistorial : eppHistorial.slice(0, 4);
-    const firmasVisibles = verTodasFirmas ? signatures : signatures.slice(0, 6);
 
     const entrada = (i: number) => ({ animationDelay: `${i * 35}ms` });
 
@@ -899,6 +1086,11 @@ Generado por PrevencionApp
             {hint && <span className="pd-hint">{hint}</span>}
             {accion && <span className="pd-head-accion">{accion}</span>}
         </div>
+    );
+    // Cifra de cabecera: la misma para el avance del onboarding y para lo
+    // pendiente, así ningún bloque pesa más que el otro.
+    const cifra = (valor: string, unidad: string) => (
+        <span className="pd-cifra"><strong>{valor}</strong><span>{unidad}</span></span>
     );
     const botonEditar = (sec: 'datos' | 'vigilancia') => (
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => empezarEdicion(sec)} disabled={!!editando}>
@@ -910,7 +1102,7 @@ Generado por PrevencionApp
         <>
             <div className="page-content">
                 {(() => {
-                    const obraActualId = selectedObraId || worker.obraIds?.[0] || null;
+                    const obraActualId = desvinculada ? null : (enObraEnVista ? selectedObraId : worker.obraIds?.[0] || null);
                     const obraActual = obraActualId ? obrasInfo[obraActualId] : null;
                     return (
                         <IdentityPanel
@@ -918,12 +1110,14 @@ Generado por PrevencionApp
                             title={`${worker.nombre} ${worker.apellido || ''}`.trim()}
                             image={w.fotoPerfil}
                             fallback={`${worker.nombre[0] ?? ''}${worker.apellido?.[0] ?? ''}`.toUpperCase() || '?'}
-                            status={{
-                                label: worker.habilitado ? 'Habilitado' : 'Pendiente de enrolamiento',
-                                tone: worker.habilitado ? 'ok' : 'pending',
-                            }}
+                            status={esEx
+                                ? { label: 'Ex trabajador', tone: 'neutral' }
+                                : {
+                                    label: worker.habilitado ? 'Habilitado' : 'Pendiente de enrolamiento',
+                                    tone: worker.habilitado ? 'ok' : 'pending',
+                                }}
                             meta={[
-                                { label: 'RUT', value: worker.rut, mono: true },
+                                { label: 'RUT', value: worker.rut },
                                 { label: 'Cargo', value: getCargoLabel(worker.cargo) || worker.cargo || 'Sin cargo' },
                                 { label: 'Obra actual', value: obraActual?.nombre || obraActual?.codigo || 'Sin obra asignada' },
                             ]}
@@ -936,8 +1130,12 @@ Generado por PrevencionApp
                             tabs={[
                                 { id: 'datos', label: 'Datos', icon: <LuUser size={15} /> },
                                 { id: 'asignaciones', label: 'Asignaciones', icon: <LuBuild size={15} /> },
+                                { id: 'historial', label: 'Historial', icon: <LuHistory size={15} /> },
+                                ...(canVigilancia ? [{ id: 'salud', label: 'Vigilancia de salud', icon: <LuHeartPulse size={15} /> }] : []),
+                                { id: 'epp', label: 'Historial de EPP', icon: <LuHardHat size={15} /> },
+                                { id: 'evidencias', label: 'Evidencias', icon: <LuFileCheck size={15} /> },
                             ]}
-                            activeTab={activeTab}
+                            activeTab={tab}
                             onTabChange={cambiarTab}
                             tabsLabel="Secciones de la ficha"
                             actions={canExportar && (
@@ -951,39 +1149,35 @@ Generado por PrevencionApp
 
                 {error && <div className="pd-alerta" role="alert"><LuCircleAlert size={15} aria-hidden="true" /><span>{error}</span></div>}
 
+                {/* Ex trabajador: qué pasó y que nada se perdió. */}
+                {esEx && (
+                    <div className="pd-ex" role="status">
+                        <LuArchive size={16} aria-hidden="true" />
+                        <span>
+                            <strong>{desvinculada
+                                ? `Se eliminó de la empresa${fechaDesvinculacion ? ` el ${fechaCorta(fechaDesvinculacion)}` : ''}.`
+                                : `Salió de ${selectedObra?.nombre || 'esta obra'}${tramoEnObraEnVista?.fechaEgreso ? ` el ${fechaCorta(tramoEnObraEnVista.fechaEgreso)}` : ''}${tramoEnObraEnVista?.motivo && tramoEnObraEnVista.motivo !== 'egreso' ? ` · ${tramoEnObraEnVista.motivo}` : ''}.`}</strong>
+                            {' '}Su ficha, sus firmas y sus historiales se conservan.
+                        </span>
+                    </div>
+                )}
+
                 {/* ── TAB: DATOS ── */}
-                {activeTab === 'datos' && (
+                {tab === 'datos' && (
                     <div
                         className={`pd-tab${editando ? ' pd-tab--editando' : ''}`}
                         onKeyDown={(e) => { if (e.key === 'Escape' && editando && !guardando) cancelarEdicion(); }}
                     >
-                        {stats && (
-                            <div className="pd-stats pd-atenuable">
-                                {[
-                                    { l: 'Firmas totales', v: stats.totalFirmas, s: 'desde el ingreso' },
-                                    { l: 'Últimos 30 días', v: stats.firmasUltimos30Dias, s: 'firmas' },
-                                    { l: 'Documentos firmados', v: stats.documentosFirmados, s: 'documentos' },
-                                    { l: 'Asistencias', v: stats.actividadesAsistidas, s: 'charlas y capacitaciones' },
-                                ].map((x) => (
-                                    <div key={x.l} className="pd-stat">
-                                        <span className="pd-label">{x.l}</span>
-                                        <span className="pd-stat-valor">{x.v}</span>
-                                        <span className="pd-stat-sub">{x.s}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        <div className={`pd-fila${editando === 'vigilancia' ? ' pd-atenuada' : ''}`}>
+                        <div className="pd-fila">
                             <section className={`pd-seccion${editando === 'datos' ? ' pd-seccion--editando' : ''}`} aria-label="Datos personales">
                                 {seccion('Datos personales',
-                                    editando === 'datos' ? 'Editando · los cambios se aplican al guardar' : 'Contacto y datos de la persona',
+                                    editando === 'datos' ? 'Editando · los cambios se aplican al guardar' : null,
                                     editando === 'datos'
                                         ? <span className="pd-modo"><span className="pd-modo-punto" aria-hidden="true" /> Modo edición</span>
                                         : canEditarDatos && botonEditar('datos'))}
 
                                 {editando === 'datos' ? (
-                                    <>
+                                    <div className="pd-panel pd-panel--form">
                                         <div className="pd-identidad">
                                             <span className="pd-identidad-titulo">Nombre y cargo · aparecen en la credencial</span>
                                             <div className="pd-rejilla pd-rejilla--4">
@@ -1025,19 +1219,17 @@ Generado por PrevencionApp
                                                     onChange={(v) => setEditForm({ ...editForm, nivelEscolar: v })}
                                                     options={conValorActual(NIVEL_ESCOLAR_OPTIONS, editForm.nivelEscolar)} />
                                             </div>
+                                            <div className="pd-solo-lectura">
+                                                <Campo label="Rol de sistema" value={`${rolLabel(worker.rol)} · se cambia en Roles`} />
+                                            </div>
                                         </div>
-                                        <div className="pd-rejilla pd-solo-lectura">
-                                            <Campo label="Rol de sistema" value={`${rolLabel(worker.rol)} · se cambia en Roles`} />
-                                            <Campo label="Cursos" value={cursosLista.length > 0 && <span className="pd-chips">{cursosLista.map((c, i) => <span key={i} className="pd-chip">{c}</span>)}</span>} vacio="Sin cursos registrados" />
-                                        </div>
-                                    </>
+                                    </div>
                                 ) : (
-                                    <div className="pd-rejilla">
+                                    <div className="pd-panel pd-panel--celdas">
                                         <Campo label="Correo" value={worker.email} vacio="Sin correo" />
                                         <Campo label="Fecha de nacimiento" value={fechaCorta(w.fechaNacimiento)} />
                                         <Campo label="Nivel escolar" value={nivelEscolarLabel(w.nivelEscolar)} />
                                         <Campo label="Rol de sistema" value={rolLabel(worker.rol)} />
-                                        <Campo label="Cursos" value={cursosLista.length > 0 && <span className="pd-chips">{cursosLista.map((c, i) => <span key={i} className="pd-chip">{c}</span>)}</span>} vacio="Sin cursos registrados" />
                                     </div>
                                 )}
                             </section>
@@ -1045,7 +1237,7 @@ Generado por PrevencionApp
                             <section className={`pd-seccion${editando === 'datos' ? ' pd-seccion--editando' : ''}`} aria-label="Contacto de emergencia">
                                 {seccion('Contacto de emergencia', 'A quién avisar')}
                                 {editando === 'datos' ? (
-                                    <div className="pd-columna">
+                                    <div className="pd-panel pd-panel--form">
                                         {[
                                             { k: 'contactoNombre', l: 'Nombre' },
                                             { k: 'contactoTelefono', l: 'Teléfono' },
@@ -1064,191 +1256,335 @@ Generado por PrevencionApp
                                         </div>
                                     </div>
                                 ) : (ce.nombre || ce.telefono || ce.relacion) ? (
-                                    <div className="pd-columna">
-                                        <Campo label="Nombre" value={ce.nombre} />
-                                        <Campo label="Teléfono" value={ce.telefono} />
-                                        <Campo label="Relación" value={relacionLabel(ce.relacion)} />
+                                    <div className="pd-panel pd-panel--celdas pd-panel--una">
+                                        <Campo label={relacionLabel(ce.relacion) || 'Nombre'} value={ce.nombre} />
+                                        <Campo label="Teléfono" value={ce.telefono && <a className="pd-enlace" href={`tel:${String(ce.telefono).replace(/[^\d+]/g, '')}`}>{ce.telefono}</a>} />
                                     </div>
                                 ) : (
-                                    <p className="pd-vacio-linea">Sin contacto de emergencia registrado.</p>
+                                    <div className="pd-panel pd-panel--vacio">
+                                        <p className="pd-fila-titulo">Sin contacto de emergencia.</p>
+                                        <p className="pd-fila-meta">A quién llamar si le pasa algo en obra.{canEditarDatos && ' Agrégalo con Editar.'}</p>
+                                    </div>
                                 )}
                             </section>
                         </div>
 
-                        <div className={`pd-fila${editando === 'datos' ? ' pd-atenuada' : ''}`}>
+                        <section className="pd-seccion pd-atenuable" aria-label="Currículum">
+                            {seccion('Currículum', 'Vale en cualquier obra')}
+                            <div className="pd-panel pd-panel--celdas pd-cv">
+                                <div>
+                                    <span className="pd-subtitulo">Cursos y certificaciones</span>
+                                    {cursosLista.length > 0
+                                        ? <span className="pd-chips">{cursosLista.map((c, i) => <span key={i} className="pd-chip">{c}</span>)}</span>
+                                        : <p className="pd-vacio-linea">Sin cursos registrados.</p>}
+                                </div>
+                                <div>
+                                    <span className="pd-subtitulo">Capacitaciones y actividades</span>
+                                    {capacitaciones.length > 0 ? (<>
+                                        <div className="pd-cv-lista">
+                                            {(verTodasCaps ? capacitaciones : capacitaciones.slice(0, 4)).map((c) => {
+                                                const oi = c.obraId ? obrasInfo[c.obraId] : null;
+                                                return (
+                                                    <Link key={c.activityId} to={`/activities?activity=${c.activityId}`} className="pd-cv-item pd-cv-link">
+                                                        {c.subtipoDescripcion || c.tipoDescripcion || c.titulo}
+                                                        <span className="pd-fila-meta">{fechaCorta(c.fecha) || '—'}{oi && ` · ${oi.nombre || oi.codigo}`}</span>
+                                                    </Link>
+                                                );
+                                            })}
+                                        </div>
+                                        {capacitaciones.length > 4 && (
+                                            <button type="button" className="pd-ver-mas" onClick={() => setVerTodasCaps((v) => !v)}>
+                                                {verTodasCaps ? 'Ver menos' : `Ver las ${capacitaciones.length}`}
+                                            </button>
+                                        )}
+                                    </>) : <p className="pd-vacio-linea">Sin capacitaciones registradas.</p>}
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Administración: cómo entra, cómo firma y si sigue en la empresa.
+                            Una lista de filas iguales (qué es · estado · acción), al final. */}
+                        <section className="pd-seccion pd-atenuable" aria-label="Administración">
+                            {seccion('Administración', null)}
+                            <div className="pd-lista">
+                                <AccesoPlataforma
+                                    tenantId={authTenantId}
+                                    persona={worker}
+                                    puedeActivar={canActivarAcceso}
+                                    esLaMisma={worker.personaId === user?.personaId}
+                                    onCambio={loadWorkerData}
+                                />
+                                <PinDeFirma
+                                    tenantId={authTenantId}
+                                    persona={worker}
+                                    actorPersonaId={user?.personaId}
+                                    puedeRestablecer={canRestablecerPin}
+                                    puedeAsistir={canEditarDatos}
+                                    onCambio={loadWorkerData}
+                                />
+                                {/* Viendo una obra se la quita de ESA obra; desde la empresa, de
+                                    la empresa. En ambos casos su ficha se conserva. */}
+                                {scope === 'obra' && enObraEnVista && !desvinculada && canQuitarDeObra && (
+                                    <div className="pd-adm-fila">
+                                        <span className="pd-tipo" aria-hidden="true"><LuLogOut size={15} /></span>
+                                        <span className="pd-fila-texto">
+                                            <span className="pd-fila-titulo">Quitar de {selectedObra?.nombre || 'la obra'}</span>
+                                            <span className="pd-fila-meta">Deja de trabajar en esta obra y aparece en su equipo como ex trabajador. Sigue en la empresa, y su ficha y sus historiales se conservan.</span>
+                                        </span>
+                                        <span className="pd-adm-acciones">
+                                            <button type="button" className="btn btn-sm btn-secondary"
+                                                onClick={() => { setQuitarObraError(''); setQuitarObraMotivo('termino_faena'); setQuitarObraOpen(true); }}>
+                                                Quitar de la obra
+                                            </button>
+                                        </span>
+                                    </div>
+                                )}
+                                {desvinculada && (
+                                    <div className="pd-adm-fila">
+                                        <span className="pd-tipo" aria-hidden="true"><LuArchive size={15} /></span>
+                                        <span className="pd-fila-texto">
+                                            <span className="pd-fila-titulo">Fuera de la empresa</span>
+                                            <span className="pd-fila-meta">{fechaDesvinculacion ? `Desde el ${fechaCorta(fechaDesvinculacion)}. ` : ''}Ya no trabaja en ninguna obra. Su ficha y sus historiales se conservan.</span>
+                                        </span>
+                                    </div>
+                                )}
+                                {scope !== 'obra' && !desvinculada && canDesvincular && worker.rol !== 'admin' && (
+                                    <div className="pd-adm-fila">
+                                        <span className="pd-tipo" aria-hidden="true"><LuUserMinus size={15} /></span>
+                                        <span className="pd-fila-texto">
+                                            <span className="pd-fila-titulo">Eliminar de la empresa</span>
+                                            <span className="pd-fila-meta">La saca de la empresa y de todas sus obras. Su ficha y sus historiales se conservan, pero no se puede deshacer.</span>
+                                        </span>
+                                        <span className="pd-adm-acciones">
+                                            <button type="button" className="btn btn-sm pd-btn-alerta"
+                                                onClick={() => { setDesvincularError(''); setDesvincularText(''); setDesvincularOpen(true); }}>
+                                                Eliminar persona
+                                            </button>
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+                    </div>
+                )}
+
+                {/* ── TAB: VIGILANCIA DE SALUD ──
+                    Primero la respuesta a "¿puede trabajar?" (aptitud y último
+                    examen), después el detalle. Solo la ve quien tiene el permiso:
+                    sin él, el backend no manda estos datos. */}
+                {tab === 'salud' && canVigilancia && (() => {
+                    const lista = (t: string) => t.split(',').map((x) => x.trim()).filter(Boolean);
+                    const protocolos = lista(vigForm.protocolos);
+                    const restricciones = lista(vigForm.restricciones);
+                    const aptitud = vigForm.aptitudLaboral.trim().toLowerCase();
+                    const tono = aptitud === 'apto' ? 'ok' : aptitud ? 'alerta' : 'neutro';
+                    const sinDatos = !vigForm.enVigilancia && !protocolos.length && !restricciones.length && !vigForm.fechaUltimoExamen && !aptitud;
+                    const chips = (xs: string[]) => <span className="pd-chips">{xs.map((x) => <span key={x} className="pd-chip">{x}</span>)}</span>;
+                    return (
+                        <div
+                            className={`pd-tab${editando ? ' pd-tab--editando' : ''}`}
+                            onKeyDown={(e) => { if (e.key === 'Escape' && editando && !guardando) cancelarEdicion(); }}
+                        >
                             <section className={`pd-seccion${editando === 'vigilancia' ? ' pd-seccion--editando' : ''}`} aria-label="Vigilancia de salud">
-                                {seccion('Vigilancia de salud', 'Art. 67 / 73',
+                                {seccion('Vigilancia de salud', 'Art. 67 y 73 · datos de salud, reservados',
                                     editando === 'vigilancia'
                                         ? <span className="pd-modo"><span className="pd-modo-punto" aria-hidden="true" /> Modo edición</span>
-                                        : canVigilancia && botonEditar('vigilancia'))}
+                                        : sinDatos
+                                            ? <button type="button" className="btn btn-primary btn-sm" onClick={() => empezarEdicion('vigilancia')} disabled={!!editando}>
+                                                <LuPlus size={14} /> Registrar vigilancia
+                                            </button>
+                                            : botonEditar('vigilancia'))}
                                 {editando === 'vigilancia' ? (
                                     <>
-                                        <label className="checkbox-row pd-check pd-input" style={entrada(0)}>
-                                            <input type="checkbox" className="checkbox-input custom-checkbox" checked={vigForm.enVigilancia}
-                                                onChange={(e) => setVigForm({ ...vigForm, enVigilancia: e.target.checked })} />
-                                            <span>En programa de vigilancia de la salud</span>
-                                        </label>
                                         <div className="pd-rejilla">
+                                            <div className="pd-input" style={entrada(0)}>
+                                                <span className="pd-label">Aptitud laboral</span>
+                                                <Select ariaLabel="Aptitud laboral" value={vigForm.aptitudLaboral}
+                                                    placeholder="Sin registrar"
+                                                    onChange={(v) => setVigForm({ ...vigForm, aptitudLaboral: v })}
+                                                    options={[{ value: '', label: 'Sin registrar' }, ...conValorActual(APTITUD_OPTIONS, vigForm.aptitudLaboral)]} />
+                                            </div>
                                             <label className="pd-input" style={entrada(1)}>
-                                                <span className="pd-label">Protocolos</span>
-                                                <input className="form-input" placeholder="Ej: PLANESI, Ruido, Sílice" value={vigForm.protocolos}
-                                                    onChange={(e) => setVigForm({ ...vigForm, protocolos: e.target.value })} />
-                                                <span className="pd-ayuda">Separar con coma</span>
-                                            </label>
-                                            <label className="pd-input" style={entrada(2)}>
                                                 <span className="pd-label">Último examen</span>
                                                 <input className="form-input" type="date" value={vigForm.fechaUltimoExamen}
                                                     onChange={(e) => setVigForm({ ...vigForm, fechaUltimoExamen: e.target.value })} />
                                             </label>
-                                            <label className="pd-input" style={entrada(3)}>
-                                                <span className="pd-label">Aptitud laboral</span>
-                                                <input className="form-input" placeholder="apto / apto con restricciones / no apto" value={vigForm.aptitudLaboral}
-                                                    onChange={(e) => setVigForm({ ...vigForm, aptitudLaboral: e.target.value })} />
+                                        </div>
+                                        <label className="pd-input" style={entrada(2)}>
+                                            <span className="pd-label">Restricciones</span>
+                                            <input className="form-input" placeholder="Ej: No trabajo en altura" value={vigForm.restricciones}
+                                                onChange={(e) => setVigForm({ ...vigForm, restricciones: e.target.value })} />
+                                            <span className="pd-ayuda">Separa varias con coma. Vacío si no tiene.</span>
+                                        </label>
+                                        <div className="pd-subgrupo" style={entrada(3)}>
+                                            <label className="checkbox-row pd-check">
+                                                <input type="checkbox" className="checkbox-input custom-checkbox" checked={vigForm.enVigilancia}
+                                                    onChange={(e) => setVigForm({ ...vigForm, enVigilancia: e.target.checked })} />
+                                                <span>Está en un programa de vigilancia de la salud</span>
                                             </label>
-                                            <label className="pd-input" style={entrada(4)}>
-                                                <span className="pd-label">Restricciones</span>
-                                                <input className="form-input" placeholder="Ej: No trabajo en altura" value={vigForm.restricciones}
-                                                    onChange={(e) => setVigForm({ ...vigForm, restricciones: e.target.value })} />
-                                                <span className="pd-ayuda">Separar con coma</span>
-                                            </label>
+                                            {vigForm.enVigilancia && (
+                                                <label className="pd-input">
+                                                    <span className="pd-label">Protocolos</span>
+                                                    <input className="form-input" placeholder="Ej: PLANESI, PREXOR" value={vigForm.protocolos}
+                                                        onChange={(e) => setVigForm({ ...vigForm, protocolos: e.target.value })} />
+                                                    <span className="pd-ayuda">Separa varios con coma</span>
+                                                </label>
+                                            )}
                                         </div>
                                     </>
-                                ) : (
-                                    <div className="pd-rejilla">
-                                        <Campo label="En vigilancia" value={<span className="pd-pildora">{vigForm.enVigilancia ? 'Sí' : 'No'}</span>} />
-                                        <Campo label="Último examen" value={fechaCorta(vigForm.fechaUltimoExamen)} />
-                                        <Campo label="Protocolos" value={vigForm.protocolos} />
-                                        <Campo label="Aptitud laboral" value={vigForm.aptitudLaboral} />
-                                        <Campo label="Restricciones" value={vigForm.restricciones} />
+                                ) : sinDatos ? (
+                                    <div className="pd-vacio-bloque">
+                                        <p className="pd-fila-titulo">Aún no hay datos de vigilancia de salud.</p>
+                                        <p className="pd-fila-meta">Registra su aptitud laboral, el último examen y si está en un programa de vigilancia.</p>
                                     </div>
+                                ) : (
+                                    <>
+                                        <div className={`pd-veredicto pd-veredicto--${tono}`}>
+                                            <span className="pd-veredicto-icono" aria-hidden="true">
+                                                {tono === 'ok' ? <LuCircleCheck size={18} /> : tono === 'alerta' ? <LuTriangleAlert size={18} /> : <LuHeartPulse size={18} />}
+                                            </span>
+                                            <span className="pd-fila-texto">
+                                                <span className="pd-veredicto-titulo">
+                                                    {aptitud ? aptitudLabel(vigForm.aptitudLaboral) : 'Aptitud laboral sin registrar'}
+                                                </span>
+                                                <span className="pd-fila-meta">
+                                                    {vigForm.fechaUltimoExamen ? `Último examen el ${fechaCorta(vigForm.fechaUltimoExamen)}` : 'Sin examen registrado'}
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <dl className="pd-dl">
+                                            <dt>Restricciones</dt>
+                                            <dd>{restricciones.length ? chips(restricciones) : <span className="pd-vacio">Sin restricciones</span>}</dd>
+                                            <dt>Programa de vigilancia</dt>
+                                            <dd>{vigForm.enVigilancia
+                                                ? (protocolos.length ? chips(protocolos) : 'Sí, sin protocolos indicados')
+                                                : <span className="pd-vacio">No está en un programa</span>}</dd>
+                                        </dl>
+                                    </>
                                 )}
                             </section>
-
-                            <AccesoPlataforma
-                                tenantId={authTenantId}
-                                persona={worker}
-                                puedeActivar={canActivarAcceso}
-                                esLaMisma={worker.personaId === user?.personaId}
-                                onCambio={loadWorkerData}
-                            />
-
-                            <PinDeFirma
-                                tenantId={authTenantId}
-                                persona={worker}
-                                actorPersonaId={user?.personaId}
-                                puedeRestablecer={canRestablecerPin}
-                                puedeAsistir={canEditarDatos}
-                                onCambio={loadWorkerData}
-                            />
                         </div>
+                    );
+                })()}
 
-                        <section className="pd-seccion pd-atenuable" aria-label="Historial de EPP">
-                            {seccion('Historial de EPP', 'Art. 13 · entregas y reposiciones',
-                                canValidarEpp && (
-                                    <button className="btn btn-primary btn-sm" type="button" onClick={() => { resetEppForm(); setEppModalOpen(true); }}>
-                                        <LuPlus size={14} /> Nueva entrega
-                                    </button>
-                                ))}
-                            {eppHistorial.length === 0 ? (
-                                <p className="pd-vacio-linea">Sin entregas de EPP registradas.</p>
-                            ) : (
-                                <>
+                {/* ── TAB: HISTORIAL DE EPP ──
+                    Una fila por entrega: cuándo, qué y en qué va. El detalle largo
+                    (quién validó, todos los elementos) queda en el título de la fila. */}
+                {tab === 'epp' && (() => {
+                    const porValidar = eppHistorial.filter((e: any) => !e.firmadoPorTrabajador && e.validacion?.estado !== 'validado').length;
+                    const faltaFirma = eppHistorial.filter((e: any) => !e.firmadoPorTrabajador && e.validacion?.estado === 'validado').length;
+                    const resumen = eppHistorial.length === 0 ? 'Art. 13 · entregas y reposiciones' : [
+                        `${eppHistorial.length} ${eppHistorial.length === 1 ? 'entrega' : 'entregas'}`,
+                        porValidar ? `${porValidar} por validar` : null,
+                        faltaFirma ? `${faltaFirma} sin firmar` : null,
+                    ].filter(Boolean).join(' · ');
+                    return (
+                        <div className="pd-tab">
+                            <section className="pd-seccion" aria-label="Historial de EPP">
+                                {seccion('Historial de EPP', resumen,
+                                    canValidarEpp && (
+                                        <button className="btn btn-primary btn-sm" type="button" onClick={() => { resetEppForm(); setEppModalOpen(true); }}>
+                                            <LuPlus size={14} /> Nueva entrega
+                                        </button>
+                                    ))}
+                                {eppHistorial.length === 0 ? (
+                                    <div className="pd-vacio-bloque">
+                                        <p className="pd-fila-titulo">Aún no hay entregas de EPP.</p>
+                                        <p className="pd-fila-meta">
+                                            {canValidarEpp
+                                                ? 'Registra la primera con Nueva entrega: queda pendiente de validación y de la firma de la persona.'
+                                                : 'Las entregas las registra quien gestiona el EPP de la obra.'}
+                                        </p>
+                                    </div>
+                                ) : (
                                     <div className="pd-lista">
-                                        {eppVisibles.map((e: any) => {
+                                        {eppHistorial.map((e: any) => {
                                             const validado = e.validacion?.estado === 'validado';
-                                            const items = (e.itemsEntregados || []).map((i: any) => `${i.descripcion} ×${i.cantidad}${i.talla ? ` (${i.talla})` : ''}`).join(', ') || '—';
-                                            const meta = [
-                                                e.esReposicion ? `Reposición${e.motivoReposicion ? ` por ${String(e.motivoReposicion).replace(/_/g, ' ')}` : ''}` : 'Entrega',
-                                                e.validacion?.validadoPor?.nombre ? `validado por ${e.validacion.validadoPor.nombre}` : null,
-                                                e.capacitacionUso?.completada ? `capacitación de uso ${e.capacitacionUso.duracionRealMinutos || 60} min` : 'capacitación de uso pendiente',
-                                            ].filter(Boolean).join(' · ');
+                                            const elementos: string[] = (e.itemsEntregados || []).map((i: any) =>
+                                                `${i.descripcion}${i.cantidad > 1 ? ` ×${i.cantidad}` : ''}${i.talla ? ` (${i.talla})` : ''}`);
+                                            const titulo = elementos.length === 0 ? 'Sin elementos'
+                                                : elementos.length <= 2 ? elementos.join(', ')
+                                                    : `${elementos.slice(0, 2).join(', ')} y ${elementos.length - 2} más`;
+                                            const tipo = e.esReposicion
+                                                ? `Reposición${e.motivoReposicion ? ` por ${String(e.motivoReposicion).replace(/_/g, ' ')}` : ''}`
+                                                : 'Entrega';
+                                            const detalle = [elementos.join(', '), e.validacion?.validadoPor?.nombre ? `Validado por ${e.validacion.validadoPor.nombre}` : null].filter(Boolean).join('\n');
                                             return (
-                                                <div key={e.documentId} className="pd-fila-lista">
+                                                <div key={e.documentId} className="pd-fila-lista" title={detalle}>
                                                     <span className="pd-fecha">{fechaCorta(e.fecha) || '—'}</span>
                                                     <span className="pd-fila-texto">
-                                                        <span className="pd-fila-titulo">{items}</span>
-                                                        <span className="pd-fila-meta">{meta}</span>
+                                                        <span className="pd-fila-titulo">{titulo}</span>
+                                                        <span className="pd-fila-meta">
+                                                            {tipo}
+                                                            {!e.capacitacionUso?.completada && <span className="pd-texto-alerta"> · falta la capacitación de uso</span>}
+                                                        </span>
                                                     </span>
                                                     {e.firmadoPorTrabajador ? (
-                                                        <span className="pd-ok"><LuCircleCheck size={14} aria-hidden="true" /> Firmado</span>
+                                                        <span className="pd-ok"><LuCircleCheck size={14} aria-hidden="true" /> Firmada</span>
                                                     ) : validado ? (
-                                                        <span className="pd-pildora">Falta firma</span>
+                                                        <span className="pd-pildora">Falta su firma</span>
+                                                    ) : canValidarEpp ? (
+                                                        <button className="btn btn-secondary btn-sm" type="button"
+                                                            disabled={eppValidating === e.documentId}
+                                                            onClick={() => handleValidarEntrega(e.documentId)}>
+                                                            {eppValidating === e.documentId ? 'Validando…' : 'Validar'}
+                                                        </button>
                                                     ) : (
-                                                        <span className="pd-fila-acciones">
-                                                            <span className="pd-pildora">Por validar</span>
-                                                            {canValidarEpp && (
-                                                                <button className="btn btn-secondary btn-sm" type="button"
-                                                                    disabled={eppValidating === e.documentId}
-                                                                    onClick={() => handleValidarEntrega(e.documentId)}>
-                                                                    {eppValidating === e.documentId ? 'Validando…' : 'Validar'}
-                                                                </button>
-                                                            )}
-                                                        </span>
+                                                        <span className="pd-pildora">Por validar</span>
                                                     )}
                                                 </div>
                                             );
                                         })}
                                     </div>
-                                    {eppHistorial.length > 4 && (
-                                        <button type="button" className="pd-ver-mas" onClick={() => setVerTodoEpp((v) => !v)}>
-                                            {verTodoEpp ? 'Ver menos' : `Ver las ${eppHistorial.length} entregas`}
-                                        </button>
-                                    )}
-                                </>
-                            )}
-                        </section>
-
-                        <div className="pd-atenuable">
-                            <WorkerEvidencias
-                                personaId={worker.personaId}
-                                tenantId={authTenantId}
-                                initial={w.evidencias || []}
-                                canEdit={canOnboarding || canEditarDatos}
-                            />
+                                )}
+                            </section>
                         </div>
+                    );
+                })()}
 
-                        {canDesvincular && worker.rol !== 'admin' && (
-                            <div className="pd-peligro pd-atenuable">
-                                <span className="pd-fila-texto">
-                                    <span className="pd-fila-titulo">Eliminar persona de la empresa</span>
-                                    <span className="pd-fila-meta">La desvincula de la empresa y de sus obras. No se puede deshacer; se pide confirmación escrita.</span>
-                                </span>
-                                <button type="button" className="btn pd-btn-alerta"
-                                    onClick={() => { setDesvincularError(''); setDesvincularText(''); setDesvincularOpen(true); }}>
-                                    <LuTriangleAlert size={14} /> Eliminar persona
-                                </button>
-                            </div>
-                        )}
+                {/* ── TAB: EVIDENCIAS CON VIGENCIA ── */}
+                {tab === 'evidencias' && (
+                    <div className="pd-tab">
+                        <WorkerEvidencias
+                            personaId={worker.personaId}
+                            tenantId={authTenantId}
+                            initial={w.evidencias || []}
+                            canEdit={canOnboarding || canEditarDatos}
+                        />
+                    </div>
+                )}
 
-                        {editando && (
-                            <div className="pd-barra" role="region" aria-label="Edición en curso">
-                                <span className="pd-modo-punto" aria-hidden="true" />
-                                <span className="pd-barra-texto">
-                                    {editando === 'datos' ? `Editando datos de ${worker.nombre}` : 'Editando vigilancia de salud'}
-                                </span>
-                                <span className="pd-barra-cambios">
-                                    · {cambios === 0 ? 'sin cambios' : `${cambios} ${cambios === 1 ? 'campo modificado' : 'campos modificados'}`}
-                                </span>
-                                <span className="pd-espacio" />
-                                <button className="btn btn-secondary" onClick={cancelarEdicion} disabled={guardando}>Cancelar</button>
-                                <button className="btn btn-primary" onClick={guardarEdicion} disabled={guardando || cambios === 0}>
-                                    {guardando ? 'Guardando…' : 'Guardar cambios'}
-                                </button>
-                            </div>
-                        )}
+                {/* Barra de edición en curso: sirve a Datos y a Vigilancia de salud. */}
+                {editando && (
+                    <div className="pd-barra" role="region" aria-label="Edición en curso">
+                        <span className="pd-modo-punto" aria-hidden="true" />
+                        <span className="pd-barra-texto">
+                            {editando === 'datos' ? `Editando datos de ${worker.nombre}` : 'Editando vigilancia de salud'}
+                        </span>
+                        <span className="pd-barra-cambios">
+                            · {cambios === 0 ? 'sin cambios' : `${cambios} ${cambios === 1 ? 'campo modificado' : 'campos modificados'}`}
+                        </span>
+                        <span className="pd-espacio" />
+                        <button className="btn btn-secondary" onClick={cancelarEdicion} disabled={guardando}>Cancelar</button>
+                        <button className="btn btn-primary" onClick={guardarEdicion} disabled={guardando || cambios === 0}>
+                            {guardando ? 'Guardando…' : 'Guardar cambios'}
+                        </button>
                     </div>
                 )}
 
                 {/* ── TAB: ASIGNACIONES ── */}
-                {activeTab === 'asignaciones' && (
+                {tab === 'asignaciones' && (
                     <div className="pd-tab">
                         <div className="pd-fila pd-fila--asignaciones">
+                            {/* Dos bloques pares: lo que exige el ingreso (onboarding) y lo
+                                demás que tiene por hacer. Misma cabecera, cada uno con su cifra. */}
+                            <div className="pd-columna pd-bloques">
                             {ds44Checklist ? (() => {
                                 const pct = ds44Checklist.total > 0 ? Math.round((ds44Checklist.completed / ds44Checklist.total) * 100) : 0;
                                 return (
-                                    <section className="pd-seccion" aria-label="Onboarding DS 44">
-                                        {seccion('Onboarding DS 44', `${ds44Checklist.completed} de ${ds44Checklist.total} ítems completados${obraEnVista ? ` · ${obraEnVista}` : ''}`,
-                                            <span className="pd-pct">{pct}%</span>)}
+                                    <section className="pd-seccion pd-bloque" aria-label="Onboarding DS 44">
+                                        {seccion('Onboarding DS 44', `${ds44Checklist.completed} de ${ds44Checklist.total} ítems del ingreso${obraEnVista ? ` · ${obraEnVista}` : ''}`,
+                                            cifra(`${pct}%`, 'completado'))}
                                         <span className="pd-barra-progreso"><span style={{ width: `${pct}%` }} /></span>
                                         {errorSubida && <div className="pd-alerta" role="alert"><LuCircleAlert size={15} aria-hidden="true" /><span>{errorSubida}</span></div>}
                                         {!docsCargados && <div className="pd-alerta" role="alert"><LuCircleAlert size={15} aria-hidden="true" /><span>No se pudieron cargar los documentos. Recarga la página para subir archivos.</span></div>}
@@ -1301,26 +1637,107 @@ Generado por PrevencionApp
                                         </div>
                                     </section>
                                 );
-                            })() : <div />}
+                            })() : null}
+
+                            {/* Todo lo pendiente fuera del kit de onboarding: lo que se le
+                                asigna desde aquí aparece en esta lista. */}
+                            {(() => {
+                                const lista = asignacionesGenerales || [];
+                                const hoyIso = new Date().toISOString().slice(0, 10);
+                                const ordenar = (a: AsignacionGeneral, b: AsignacionGeneral) =>
+                                    (a.fecha || '9999') < (b.fecha || '9999') ? -1 : (a.fecha || '9999') > (b.fecha || '9999') ? 1 : 0;
+                                const ICONOS: Record<ClaseAsignacion, React.ReactNode> = {
+                                    documento: <LuFileText size={16} className="pd-icono-neutro" aria-hidden="true" />,
+                                    firma: <LuFilePen size={16} className="pd-icono-neutro" aria-hidden="true" />,
+                                    actividad: <LuCalendarDays size={16} className="pd-icono-neutro" aria-hidden="true" />,
+                                    encuesta: <LuClipboardList size={16} className="pd-icono-neutro" aria-hidden="true" />,
+                                };
+                                return (
+                                    <section className="pd-seccion pd-bloque" aria-label="Asignaciones generales">
+                                        {seccion('Asignaciones generales', 'Documentos, firmas, actividades y encuestas fuera del onboarding',
+                                            asignacionesGenerales && cifra(String(lista.length), lista.length === 1 ? 'pendiente' : 'pendientes'))}
+                                        {asignacionesGenerales === null ? (
+                                            <div className="pd-alerta" role="alert"><LuCircleAlert size={15} aria-hidden="true" /><span>No se pudieron cargar sus asignaciones. Recarga la página.</span></div>
+                                        ) : lista.length === 0 ? (
+                                            <div className="pd-vacio-bloque">
+                                                <p className="pd-fila-titulo">Nada pendiente fuera del onboarding.</p>
+                                                <p className="pd-fila-meta">Los documentos, actividades y encuestas que se le asignen aparecerán aquí hasta que los complete.</p>
+                                            </div>
+                                        ) : GRUPOS_ASIGNACION.map(({ clase, titulo }) => {
+                                            const delGrupo = lista.filter((x) => x.clase === clase).sort(ordenar);
+                                            if (!delGrupo.length) return null;
+                                            return (
+                                                <div key={clase} className="pd-asg-grupo">
+                                                    <span className="pd-asg-grupo-titulo">{titulo} <span>{delGrupo.length}</span></span>
+                                                    <div className="pd-lista">
+                                                        {delGrupo.map((x) => {
+                                                            const atrasada = Boolean(x.fecha && x.fecha < hoyIso && x.clase !== 'actividad') || x.estado === 'Vencida';
+                                                            // La obra solo se nombra si no es la que se está viendo.
+                                                            const obra = x.obraId && x.obraId !== obraActividadId ? (obrasInfo[x.obraId]?.nombre || obrasInfo[x.obraId]?.codigo) : null;
+                                                            const meta = [...x.detalle, obra, x.fecha && `${x.fechaEtiqueta} ${fechaCorta(x.fecha)}`].filter(Boolean).join(' · ');
+                                                            return (
+                                                                <Link key={x.id} to={x.to || '#'} className="pd-fila-lista pd-fila-link">
+                                                                    {ICONOS[x.clase]}
+                                                                    <span className="pd-fila-texto">
+                                                                        <span className="pd-fila-titulo">{x.titulo}</span>
+                                                                        {meta && <span className="pd-fila-meta">{meta}</span>}
+                                                                    </span>
+                                                                    <span className={`pd-pildora${atrasada ? ' pd-pildora--alerta' : ''}`}>
+                                                                        {atrasada && x.estado !== 'Vencida' ? 'Atrasado' : x.estado}
+                                                                    </span>
+                                                                </Link>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </section>
+                                );
+                            })()}
+
+                            </div>
 
                             <div className="pd-columna pd-columna--gap">
-                                <section className="pd-seccion" aria-label="Asignar contenido">
-                                    {seccion('Asignar contenido', 'Ya dirigido a esta persona')}
-                                    <div className="pd-asignar">
-                                        {[
-                                            { to: `/documents?workerRut=${encodeURIComponent(worker.rut)}`, l: 'Documento', i: <LuFileText size={15} /> },
-                                            { to: `/activities?workerRut=${encodeURIComponent(worker.rut)}`, l: 'Actividad', i: <LuActivity size={15} /> },
-                                            { to: `/surveys?workerRut=${encodeURIComponent(worker.rut)}`, l: 'Encuesta', i: <LuShieldCheck size={15} /> },
-                                        ].map((a) => (
-                                            <Link key={a.l} to={a.to} className="pd-asignar-item">
-                                                {a.i}<span>{a.l}</span><LuChevronRight size={14} className="pd-chevron" />
-                                            </Link>
-                                        ))}
-                                    </div>
-                                </section>
+                                {!esEx && (canCrearSolicitud || canCrearActividad) && (
+                                    <section className="pd-seccion pd-sec-asignar" aria-label="Asignar contenido">
+                                        {seccion('Asignar contenido', `Queda asignado a ${worker.nombre}`)}
+                                        {/* Se crea aquí mismo, en un modal, con la persona ya asignada. */}
+                                        <div className="pd-asignar">
+                                            {canCrearSolicitud && (
+                                                <button type="button" className="pd-asignar-item" onClick={() => setAsignando('documento')}>
+                                                    <LuFilePen size={16} />
+                                                    <span className="pd-asignar-texto">
+                                                        <span className="pd-asignar-titulo">Documento para firmar</span>
+                                                        <span className="pd-asignar-sub">Le pide su firma sobre un archivo</span>
+                                                    </span>
+                                                    <LuPlus size={15} className="pd-chevron" />
+                                                </button>
+                                            )}
+                                            {canCrearActividad && (obraActividadId ? (
+                                                <button type="button" className="pd-asignar-item" onClick={() => setAsignando('actividad')}>
+                                                    <LuCalendarPlus size={16} />
+                                                    <span className="pd-asignar-texto">
+                                                        <span className="pd-asignar-titulo">Actividad</span>
+                                                        <span className="pd-asignar-sub">Charla, capacitación u otra, como asistente o relator</span>
+                                                    </span>
+                                                    <LuPlus size={15} className="pd-chevron" />
+                                                </button>
+                                            ) : (
+                                                <div className="pd-asignar-item pd-asignar-item--inactivo" aria-disabled="true">
+                                                    <LuCalendarPlus size={16} />
+                                                    <span className="pd-asignar-texto">
+                                                        <span className="pd-asignar-titulo">Actividad</span>
+                                                        <span className="pd-asignar-sub">Asígnala a una obra para programarle actividades</span>
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </section>
+                                )}
 
                                 {worker.obraIds && worker.obraIds.length > 0 && (
-                                    <section className="pd-seccion" aria-label="Obras asignadas">
+                                    <section className="pd-seccion pd-sec-obras" aria-label="Obras asignadas">
                                         {seccion('Obras asignadas', `${worker.obraIds.length} ${worker.obraIds.length === 1 ? 'obra' : 'obras'} · avance de onboarding`)}
                                         <div className="pd-lista">
                                             {(worker.obraIds as string[]).map((obraId) => {
@@ -1350,109 +1767,194 @@ Generado por PrevencionApp
                                 )}
                             </div>
                         </div>
-
-                        <section className="pd-seccion" aria-label="Historial de cumplimiento">
-                            {seccion('Historial de cumplimiento', `${signatures.length} ${signatures.length === 1 ? 'firma registrada' : 'firmas registradas'}`)}
-                            {signatures.length === 0 ? (
-                                <p className="pd-vacio-linea">Aún no hay firmas. Asigna un documento o una actividad para empezar el registro.</p>
-                            ) : (
-                                <>
-                                    <div className="pd-lista">
-                                        {firmasVisibles.map((sig, idx) => {
-                                            const s = sig as any;
-                                            const fecha = s.fechaFirma || s.fecha;
-                                            const tipo = tipoFirmaLabel(sig);
-                                            const titulo = s.requestTitulo || s.referenciaTitulo || s.titulo || s.nombre;
-                                            const meta = [titulo ? tipo : null, detalleFirma(sig)].filter(Boolean).join(' · ');
-                                            return (
-                                                <div key={s.signatureId || s.firmaId || s.id || idx} className="pd-fila-lista">
-                                                    <span className="pd-tipo" aria-hidden="true">{getSigIcon(sig)}</span>
-                                                    <span className="pd-fila-texto">
-                                                        <span className="pd-fila-titulo">{titulo || tipo}</span>
-                                                        {meta && <span className="pd-fila-meta">{meta}</span>}
-                                                    </span>
-                                                    <span className="pd-fecha">{fecha ? fechaCorta(fecha) : '—'}</span>
-                                                    {sig.estado === 'valida'
-                                                        ? <span className="pd-ok"><LuCircleCheck size={14} aria-hidden="true" /> Válida</span>
-                                                        : <span className="pd-pildora">{sig.estado}</span>}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                    {signatures.length > 6 && (
-                                        <button type="button" className="pd-ver-mas" onClick={() => setVerTodasFirmas((v) => !v)}>
-                                            {verTodasFirmas ? 'Ver menos' : `Ver las ${signatures.length} firmas`}
-                                        </button>
-                                    )}
-                                </>
-                            )}
-                        </section>
-
-                        {Array.isArray(worker.historialAsignaciones) && worker.historialAsignaciones.length > 0 && (
-                            <section className="pd-seccion" aria-label="Obras anteriores">
-                                {seccion('Obras anteriores', 'Asignaciones cerradas y su motivo de egreso')}
-                                <div className="pd-lista">
-                                    {worker.historialAsignaciones.slice().reverse().map((h, i) => {
-                                        const oi = obrasInfo[h.obraId];
-                                        return (
-                                            <div key={i} className="pd-fila-lista">
-                                                <span className="pd-fila-texto">
-                                                    <span className="pd-fila-titulo">{oi?.nombre || oi?.codigo || h.obraId}</span>
-                                                    <span className="pd-fila-meta">{(h.cargos || []).join(', ') || 'sin cargo'} · {fechaCorta(h.fechaIngreso) || '—'} → {fechaCorta(h.fechaEgreso) || '—'}</span>
-                                                </span>
-                                                <span className="pd-pildora">{h.motivo ? h.motivo.charAt(0).toUpperCase() + h.motivo.slice(1) : 'Egreso'}</span>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </section>
-                        )}
-
-                        <section className="pd-seccion" aria-label="Currículum">
-                            {seccion('Currículum', 'Lo que acredita, más allá de la obra en que esté')}
-                            <div className="pd-cv">
-                                <div>
-                                    <span className="pd-subtitulo">Cursos y certificaciones</span>
-                                    {Array.isArray(worker.cursos) && worker.cursos.length > 0
-                                        ? <span className="pd-chips">{worker.cursos.map((c, i) => <span key={i} className="pd-chip">{c.nombre}</span>)}</span>
-                                        : <p className="pd-vacio-linea">Sin cursos registrados.</p>}
-                                </div>
-                                <div>
-                                    <span className="pd-subtitulo">Evidencias vigentes</span>
-                                    {Array.isArray(worker.evidencias) && worker.evidencias.length > 0 ? (
-                                        <div className="pd-cv-lista">
-                                            {worker.evidencias.map((e, i) => {
-                                                const vencida = e.venceEn ? new Date(e.venceEn).getTime() < Date.now() : false;
-                                                return (
-                                                    <span key={i} className="pd-cv-item">
-                                                        {e.nombre || e.tipo}
-                                                        {e.venceEn && <span className={`pd-fila-meta${vencida ? ' pd-texto-alerta' : ''}`}>{vencida ? 'vencida el' : 'vigente hasta'} {fechaCorta(e.venceEn)}</span>}
-                                                    </span>
-                                                );
-                                            })}
-                                        </div>
-                                    ) : <p className="pd-vacio-linea">Sin evidencias registradas.</p>}
-                                </div>
-                                <div>
-                                    <span className="pd-subtitulo">Capacitaciones y actividades</span>
-                                    {capacitaciones.length > 0 ? (
-                                        <div className="pd-cv-lista">
-                                            {capacitaciones.map((c) => {
-                                                const oi = c.obraId ? obrasInfo[c.obraId] : null;
-                                                return (
-                                                    <Link key={c.activityId} to={`/activities?activity=${c.activityId}`} className="pd-cv-item pd-cv-link">
-                                                        {c.subtipoDescripcion || c.tipoDescripcion || c.titulo}
-                                                        <span className="pd-fila-meta">{fechaCorta(c.fecha) || '—'}{oi && ` · ${oi.nombre || oi.codigo}`}</span>
-                                                    </Link>
-                                                );
-                                            })}
-                                        </div>
-                                    ) : <p className="pd-vacio-linea">Sin capacitaciones registradas.</p>}
-                                </div>
-                            </div>
-                        </section>
                     </div>
                 )}
+
+                {/* ── TAB: HISTORIAL ──
+                    Un solo buscador filtra las firmas y las obras anteriores. */}
+                {tab === 'historial' && (() => {
+                    const q = normalizar(busquedaHistorial.trim());
+                    const firmas = signatures.map((sig) => {
+                        const s = sig as any;
+                        const fecha = s.fechaFirma || s.fecha;
+                        const tipo = tipoFirmaLabel(sig);
+                        const titulo = s.requestTitulo || s.referenciaTitulo || s.titulo || s.nombre;
+                        const meta = [titulo ? tipo : null, detalleFirma(sig)].filter(Boolean).join(' · ');
+                        return { sig, s, fecha, tipo, titulo, meta };
+                    }).filter((f) => !q || normalizar([f.titulo, f.tipo, f.meta, f.fecha && fechaCorta(f.fecha)].filter(Boolean).join(' ')).includes(q));
+                    const obras = (worker.historialAsignaciones || []).slice().reverse();
+                    const visibles = q || verTodasFirmas ? firmas : firmas.slice(0, 6);
+                    return (
+                        <div className="pd-tab">
+                            {/* Trayectoria de cargo y rol. Arriba, el estado vigente como una
+                                frase; al desplegar, un riel con un nodo por cambio que muestra
+                                solo lo que cambió (antes tachado → ahora). */}
+                            {(() => {
+                                type Tramo = { en: string | null; cargo: string | null; rol: string | null; inicial?: boolean; cambios?: Array<'cargo' | 'rol'>; por?: { personaId: string; nombre: string | null } };
+                                const registro: Tramo[] = worker.historialCargoRol?.length
+                                    ? worker.historialCargoRol
+                                    : [{ en: w.createdAt || null, cargo: worker.cargo || null, rol: worker.rol || null, inicial: true }];
+                                const ultimo = registro[registro.length - 1];
+                                const cambiosTotales = registro.length - 1;
+                                const cargoTxt = (c: string | null) => (c ? getCargoLabel(c) || c : 'Sin cargo');
+                                const rolTxt = (r: string | null) => rolLabel(r || undefined);
+                                // Qué cambió respecto del tramo anterior (no lo que dice `cambios`
+                                // solamente: así un registro sin esa marca también se lee bien).
+                                const diffs = (i: number) => {
+                                    const e = registro[i];
+                                    const prev = registro[i - 1];
+                                    if (!prev) return [];
+                                    return [
+                                        e.cargo !== prev.cargo && { campo: 'Cargo', antes: cargoTxt(prev.cargo), ahora: cargoTxt(e.cargo) },
+                                        e.rol !== prev.rol && { campo: 'Rol', antes: rolTxt(prev.rol), ahora: rolTxt(e.rol) },
+                                    ].filter(Boolean) as { campo: string; antes: string; ahora: string }[];
+                                };
+                                const desde = ultimo.inicial ? 'Así desde que se creó en el sistema' : ultimo.por?.nombre ? `Cambio hecho por ${ultimo.por.nombre}` : 'Último cambio';
+                                return (
+                                    <section className="pd-seccion" aria-label="Cargo y rol">
+                                        {seccion('Cargo y rol', cambiosTotales > 0
+                                            ? `${cambiosTotales} ${cambiosTotales === 1 ? 'cambio' : 'cambios'} desde su creación`
+                                            : 'Sin cambios desde su creación')}
+                                        <div className={`pd-traza${verTrazaCargo ? ' pd-traza--abierta' : ''}`}>
+                                            <div className="pd-traza-actual">
+                                                <span className="pd-traza-nodo pd-traza-nodo--actual" aria-hidden="true" />
+                                                <span className="pd-fila-texto">
+                                                    <span className="pd-traza-fecha">{fechaCorta(ultimo.en) || '—'}</span>
+                                                    <span className="pd-traza-frase">
+                                                        Se asignó a <strong>{nombreCompleto}</strong>
+                                                        {ultimo.cargo
+                                                            ? <> el cargo <strong>{cargoTxt(ultimo.cargo)}</strong> con el rol <strong>{rolTxt(ultimo.rol)}</strong> en el sistema.</>
+                                                            : <> el rol <strong>{rolTxt(ultimo.rol)}</strong> en el sistema, sin cargo.</>}
+                                                    </span>
+                                                    <span className="pd-fila-meta">{desde}</span>
+                                                </span>
+                                                {cambiosTotales > 0 && (
+                                                    <button type="button" className="pd-traza-boton" aria-expanded={verTrazaCargo}
+                                                        aria-controls="traza-cargo-rol" onClick={() => setVerTrazaCargo((v) => !v)}>
+                                                        {verTrazaCargo ? 'Ocultar historial' : 'Ver historial'}
+                                                        <span className="pd-traza-cuenta">{registro.length}</span>
+                                                        <LuChevronDown size={14} className="pd-traza-chevron" aria-hidden="true" />
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {verTrazaCargo && cambiosTotales > 0 && (
+                                                <ol className="pd-trayecto" id="traza-cargo-rol" aria-label="Historial de cargo y rol">
+                                                    {registro.map((e, i) => ({ e, i })).reverse().map(({ e, i }, orden) => {
+                                                        const ds = diffs(i);
+                                                        const esActual = i === registro.length - 1;
+                                                        return (
+                                                            <li key={`${e.en}-${i}`} className={`pd-paso${esActual ? ' pd-paso--actual' : ''}${e.inicial ? ' pd-paso--inicial' : ''}`}
+                                                                style={{ animationDelay: `${orden * 45}ms` }}>
+                                                                <span className="pd-traza-nodo" aria-hidden="true" />
+                                                                <div className="pd-paso-cuerpo">
+                                                                    <div className="pd-paso-cabeza">
+                                                                        <time className="pd-traza-fecha" dateTime={e.en || undefined}>{fechaCorta(e.en) || '—'}</time>
+                                                                        {esActual && <span className="pd-pildora">Actual</span>}
+                                                                        {e.por?.nombre && <span className="pd-fila-meta">por {e.por.nombre}</span>}
+                                                                    </div>
+                                                                    {e.inicial || ds.length === 0 ? (
+                                                                        <p className="pd-paso-texto">
+                                                                            Se creó en el sistema como <strong>{cargoTxt(e.cargo)}</strong> · <strong>{rolTxt(e.rol)}</strong>
+                                                                        </p>
+                                                                    ) : (
+                                                                        <ul className="pd-diffs">
+                                                                            {ds.map((d) => (
+                                                                                <li key={d.campo} className="pd-diff">
+                                                                                    <span className="pd-diff-campo">{d.campo}</span>
+                                                                                    <del className="pd-diff-antes">{d.antes}</del>
+                                                                                    <LuArrowRight size={13} className="pd-diff-flecha" aria-label="cambió a" />
+                                                                                    <ins className="pd-diff-ahora">{d.ahora}</ins>
+                                                                                </li>
+                                                                            ))}
+                                                                        </ul>
+                                                                    )}
+                                                                </div>
+                                                            </li>
+                                                        );
+                                                    })}
+                                                </ol>
+                                            )}
+                                        </div>
+                                    </section>
+                                );
+                            })()}
+
+                            {/* El buscador va en la cabecera de la sección que filtra: solo las firmas. */}
+                            <>
+                                {(
+                                    <section className="pd-seccion" aria-label="Historial de cumplimiento">
+                                        {seccion('Historial de cumplimiento', q
+                                            ? `${firmas.length} de ${signatures.length} ${signatures.length === 1 ? 'firma' : 'firmas'}`
+                                            : `${signatures.length} ${signatures.length === 1 ? 'firma registrada' : 'firmas registradas'}`,
+                                            signatures.length > 0 && (
+                                                <SearchInput
+                                                    value={busquedaHistorial}
+                                                    onChange={setBusquedaHistorial}
+                                                    placeholder="Buscar firma por nombre, tipo o fecha…"
+                                                    maxWidth="320px"
+                                                />
+                                            ))}
+                                        {signatures.length === 0 ? (
+                                            <div className="pd-vacio-bloque">
+                                                <p className="pd-fila-titulo">Aún no hay firmas.</p>
+                                                <p className="pd-fila-meta">Asigna un documento o una actividad desde Asignaciones para empezar el registro.</p>
+                                            </div>
+                                        ) : q && firmas.length === 0 ? (
+                                            <div className="pd-vacio-bloque">
+                                                <p className="pd-fila-titulo">Ninguna firma coincide con “{busquedaHistorial.trim()}”.</p>
+                                                <p className="pd-fila-meta">Prueba con otra palabra, o borra la búsqueda para ver todas las firmas.</p>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="pd-lista">
+                                                    {visibles.map(({ sig, s, fecha, tipo, titulo, meta }, idx) => (
+                                                        <div key={s.signatureId || s.firmaId || s.id || idx} className="pd-fila-lista">
+                                                            <span className="pd-tipo" aria-hidden="true">{getSigIcon(sig)}</span>
+                                                            <span className="pd-fila-texto">
+                                                                <span className="pd-fila-titulo">{titulo || tipo}</span>
+                                                                {meta && <span className="pd-fila-meta">{meta}</span>}
+                                                            </span>
+                                                            <span className="pd-fecha">{fecha ? fechaCorta(fecha) : '—'}</span>
+                                                            {sig.estado === 'valida'
+                                                                ? <span className="pd-ok"><LuCircleCheck size={14} aria-hidden="true" /> Válida</span>
+                                                                : <span className="pd-pildora">{sig.estado}</span>}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                {!q && firmas.length > 6 && (
+                                                    <button type="button" className="pd-ver-mas" onClick={() => setVerTodasFirmas((v) => !v)}>
+                                                        {verTodasFirmas ? 'Ver menos' : `Ver las ${firmas.length} firmas`}
+                                                    </button>
+                                                )}
+                                            </>
+                                        )}
+                                    </section>
+                                )}
+
+                                {obras.length > 0 && (
+                                    <section className="pd-seccion" aria-label="Obras anteriores">
+                                        {seccion('Obras anteriores', 'Asignaciones cerradas y su motivo de egreso')}
+                                        <div className="pd-lista">
+                                            {obras.map((h, i) => {
+                                                const oi = obrasInfo[h.obraId];
+                                                return (
+                                                    <div key={`${h.obraId}-${i}`} className="pd-fila-lista">
+                                                        <span className="pd-fila-texto">
+                                                            <span className="pd-fila-titulo">{oi?.nombre || oi?.codigo || h.obraId}</span>
+                                                            <span className="pd-fila-meta">{(h.cargos || []).join(', ') || 'sin cargo'} · {fechaCorta(h.fechaIngreso) || '—'} → {fechaCorta(h.fechaEgreso) || '—'}</span>
+                                                        </span>
+                                                        <span className="pd-pildora">{h.motivo ? h.motivo.charAt(0).toUpperCase() + h.motivo.slice(1) : 'Egreso'}</span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </section>
+                                )}
+                            </>
+                        </div>
+                    );
+                })()}
             </div>
 
 
@@ -1730,12 +2232,45 @@ Generado por PrevencionApp
                 );
             })()}
 
+            {/* Modal: quitar a la persona de la obra que se está viendo */}
+            <Modal
+                isOpen={quitarObraOpen}
+                onClose={() => !quitandoObra && setQuitarObraOpen(false)}
+                title={`Quitar de ${selectedObra?.nombre || 'la obra'}`}
+                subtitle={`${nombreCompleto} sigue en la empresa. Su ficha y sus historiales se conservan.`}
+                icon={<LuLogOut size={18} />}
+                size="md"
+                preventClose={quitandoObra}
+                footer={
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', width: '100%' }}>
+                        <button className="btn btn-secondary" onClick={() => setQuitarObraOpen(false)} disabled={quitandoObra}>Cancelar</button>
+                        <button className="btn btn-primary" onClick={handleQuitarDeObra} disabled={quitandoObra}>
+                            {quitandoObra ? 'Quitando…' : 'Quitar de la obra'}
+                        </button>
+                    </div>
+                }
+            >
+                <div className="pd-quitar">
+                    {quitarObraError && <div className="pd-alerta" role="alert"><LuCircleAlert size={15} aria-hidden="true" /><span>{quitarObraError}</span></div>}
+                    <div className="pd-input">
+                        <span className="pd-label">Motivo de salida</span>
+                        <Select ariaLabel="Motivo de salida" value={quitarObraMotivo} onChange={setQuitarObraMotivo}
+                            options={MOTIVOS_SALIDA_OBRA.map((m) => ({ value: m.value, label: m.label }))} />
+                    </div>
+                    <ul className="pd-quitar-lista">
+                        <li>Aparecerá en el equipo de la obra como <strong>ex trabajador</strong>, y su ficha se podrá seguir abriendo.</li>
+                        <li>Sus documentos de onboarding de esta obra se archivan, con sus firmas.</li>
+                        <li>Si vuelve, se le asigna de nuevo desde el equipo de la obra.</li>
+                    </ul>
+                </div>
+            </Modal>
+
             {/* Modal: desvincular persona de la empresa (confirmación escrita) */}
             <Modal
                 isOpen={desvincularOpen}
                 onClose={closeDesvincular}
                 title="Eliminar persona de la empresa"
-                subtitle="Esta acción desvincula a la persona de la empresa y no se puede deshacer."
+                subtitle="La saca de la empresa y de todas sus obras. Su ficha y sus historiales se conservan; no se puede deshacer."
                 size="md"
                 footer={
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', width: '100%' }}>
@@ -1781,6 +2316,35 @@ Generado por PrevencionApp
                     }
                 `}</style>
             </Modal>
+
+            {asignando === 'documento' && (
+                <PedirFirmaModal
+                    isOpen
+                    onClose={() => setAsignando(null)}
+                    persona={{ ...worker, fotoPerfil: w.fotoPerfil }}
+                    obraId={obraActividadId}
+                    obraNombre={obraEnVista}
+                    onCreada={(s) => {
+                        setAsignando(null);
+                        toast.success(`Se asignó «${s.titulo}» a ${worker.nombre} para firmar`);
+                        loadWorkerData();
+                    }}
+                />
+            )}
+            {asignando === 'actividad' && obraActividadId && (
+                <ProgramarActividadModal
+                    isOpen
+                    onClose={() => setAsignando(null)}
+                    persona={{ ...worker, fotoPerfil: w.fotoPerfil }}
+                    obraId={obraActividadId}
+                    obraNombre={obraEnVista}
+                    onCreada={(r) => {
+                        setAsignando(null);
+                        toast.success(r.serie ? `Se programaron ${r.count} actividades` : 'Actividad programada');
+                        loadWorkerData();
+                    }}
+                />
+            )}
 
             <ConfirmModal
                 isOpen={!!reemplazo}
@@ -1842,7 +2406,7 @@ const FilaSkel = ({ i }: { i: number }) => (
     </div>
 );
 
-function PersonaSkeleton({ tab }: { tab: 'datos' | 'asignaciones' }) {
+function PersonaSkeleton({ tab }: { tab: TabFicha }) {
     return (
         <div className="page-content" aria-busy="true" aria-live="polite" aria-label="Cargando la ficha de la persona">
             <header className="idp idp--con-tabs">
@@ -1858,58 +2422,45 @@ function PersonaSkeleton({ tab }: { tab: 'datos' | 'asignaciones' }) {
                     </div>
                 </div>
                 <div className="idp-bar" style={{ height: 48 }}>
-                    <div style={{ display: 'flex', gap: 32, paddingLeft: 16 }}><Sk w={60} h={12} /><Sk w={100} h={12} /></div>
+                    <div style={{ display: 'flex', gap: 32, paddingLeft: 16 }}>{[50, 90, 64, 130, 110, 76].map((x, i) => <Sk key={i} w={x} h={12} />)}</div>
                     <Sk w={130} h={32} r={8} />
                 </div>
             </header>
             {tab === 'datos' ? (
                 <div className="pd-tab">
-                    <div className="pd-stats">
-                        {[0, 1, 2, 3].map((i) => (
-                            <div key={i} className="pd-stat">
-                                <Txt w={100} h={9} lh={16.8} />
-                                <Txt w={40} h={22} lh={31.2} />
-                                <Txt w={90} h={9} lh={19.2} />
-                            </div>
-                        ))}
-                    </div>
                     <div className="pd-fila">
                         <section className="pd-seccion">
                             <HeadSkel t={140} h={200} boton />
-                            <div className="pd-rejilla">{['70%', '45%', '38%', '52%', '30%', '48%'].map((x, i) => <CampoSkel key={i} w={x} />)}</div>
+                            <div className="pd-panel pd-panel--celdas">{['70%', '45%', '38%', '52%'].map((x, i) => <CampoSkel key={i} w={x} />)}</div>
                         </section>
                         <section className="pd-seccion">
                             <HeadSkel t={170} h={90} />
-                            <div className="pd-columna">{['60%', '70%', '40%'].map((x, i) => <CampoSkel key={i} w={x} />)}</div>
-                        </section>
-                    </div>
-                    <div className="pd-fila">
-                        <section className="pd-seccion">
-                            <HeadSkel t={150} h={80} boton />
-                            <div className="pd-rejilla">{['20%', '40%', '50%', '30%', '44%'].map((x, i) => <CampoSkel key={i} w={x} />)}</div>
-                        </section>
-                        <section className="pd-seccion">
-                            <HeadSkel t={100} h={120} />
-                            <Sk w="100%" h={130} r={12} />
+                            <div className="pd-panel pd-panel--celdas pd-panel--una">{['60%', '70%'].map((x, i) => <CampoSkel key={i} w={x} />)}</div>
                         </section>
                     </div>
                     <section className="pd-seccion">
-                        <HeadSkel t={140} h={220} boton />
-                        <div className="pd-lista">{[0, 1, 2].map((i) => <FilaSkel key={i} i={i} />)}</div>
+                        <HeadSkel t={110} h={260} />
+                        <div className="pd-panel pd-panel--celdas pd-cv">{[0, 1].map((i) => <div key={i}><Txt w={160} h={9} lh={26} /><Sk w="70%" h={14} /></div>)}</div>
                     </section>
                 </div>
-            ) : (
+            ) : tab === 'asignaciones' ? (
                 <div className="pd-tab">
                     <div className="pd-fila pd-fila--asignaciones">
-                        <section className="pd-seccion">
-                            <HeadSkel t={150} h={170} />
-                            <span className="pd-barra-progreso" />
-                            <div className="pd-lista">{Array.from({ length: 7 }, (_, i) => <FilaSkel key={i} i={i} />)}</div>
-                        </section>
+                        <div className="pd-columna pd-bloques">
+                            <section className="pd-seccion pd-bloque">
+                                <HeadSkel t={150} h={170} />
+                                <span className="pd-barra-progreso" />
+                                <div className="pd-lista">{Array.from({ length: 6 }, (_, i) => <FilaSkel key={i} i={i} />)}</div>
+                            </section>
+                            <section className="pd-seccion pd-bloque">
+                                <HeadSkel t={170} h={220} />
+                                <div className="pd-lista">{[0, 1, 2].map((i) => <FilaSkel key={i} i={i} />)}</div>
+                            </section>
+                        </div>
                         <div className="pd-columna pd-columna--gap">
                             <section className="pd-seccion">
                                 <HeadSkel t={140} h={150} />
-                                <div className="pd-asignar">{[0, 1, 2].map((i) => <Sk key={i} w="100%" h={44} r={10} />)}</div>
+                                <div className="pd-asignar">{[0, 1].map((i) => <Sk key={i} w="100%" h={44} r={10} />)}</div>
                             </section>
                             <section className="pd-seccion">
                                 <HeadSkel t={130} h={160} />
@@ -1917,8 +2468,11 @@ function PersonaSkeleton({ tab }: { tab: 'datos' | 'asignaciones' }) {
                             </section>
                         </div>
                     </div>
+                </div>
+            ) : (
+                <div className="pd-tab">
                     <section className="pd-seccion">
-                        <HeadSkel t={200} h={130} />
+                        <HeadSkel t={200} h={130} boton={tab === 'epp' || tab === 'salud'} />
                         <div className="pd-lista">{[0, 1, 2, 3].map((i) => <FilaSkel key={i} i={i} />)}</div>
                     </section>
                 </div>
