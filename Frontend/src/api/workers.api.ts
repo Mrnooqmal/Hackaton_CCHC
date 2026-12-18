@@ -111,9 +111,15 @@ export const workersApi = {
         return personasApi.setAsignacion(tenantId, id, obraId, cargos, solicitanteId, supervisorPersonaId, prevencionistaPersonaId);
     },
 
-    listExDeObra: (obraId: string) => {
+    // Solo cuenta como ex quien viene con su `salida`: un backend sin el filtro
+    // `exDeObra` lo ignora y devuelve el listado completo, y sin esta guarda todo
+    // el equipo aparecía como ex trabajador.
+    listExDeObra: async (obraId: string) => {
         const tenantId = localStorage.getItem('tenant_id') || '';
-        return personasApi.listExDeObra(tenantId, obraId);
+        const res = await personasApi.listExDeObra(tenantId, obraId);
+        if (!res.success || !res.data) return res;
+        const personas = (res.data.personas || []).filter((p) => p?.salida?.tipo === 'obra' || p?.salida?.tipo === 'empresa');
+        return { ...res, data: { ...res.data, total: personas.length, personas } };
     },
 
     quitarAsignacion: (id: string, obraId: string, opts?: { solicitanteId?: string; motivo?: string }) => {

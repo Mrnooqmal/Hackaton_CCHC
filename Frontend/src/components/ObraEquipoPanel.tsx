@@ -369,7 +369,8 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const cargarEx = async () => {
         if (!obraId) return;
         const res = await workersApi.listExDeObra(obraId).catch(() => null);
-        if (res?.success && res.data) setExTrabajadores(res.data.personas || []);
+        // Además de la guarda de la API: quien sigue en esta obra nunca es ex.
+        if (res?.success && res.data) setExTrabajadores((res.data.personas || []).filter((p: any) => !(p.obraIds || []).includes(obraId) || p.estado === 'desvinculado'));
     };
 
     const reloadWorkers = async () => {
