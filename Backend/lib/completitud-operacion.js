@@ -74,14 +74,19 @@ const porPeriodicidad = (tipos, meses, { falta, articulo }) => (ctx) => {
  * Requisito que solo se activa cuando ocurre un hecho (un riesgo grave, un
  * traslado, un examen).
  *
- * Sin hechos registrados no hay nada que incumplir, y se declara la razón para
- * que no parezca un verde vacío. Mismo criterio que el ítem 58: la obligación es
- * REGISTRAR lo que pase, no tener registros.
+ * Sin hechos registrados no hay nada que incumplir. Mismo criterio que el ítem
+ * 58: la obligación es REGISTRAR lo que pase, no tener registros.
+ *
+ * Pero tampoco hay nada que acreditar, así que no cuenta como Cumplido: sale del
+ * denominador (`NoAplica` con `sinRegistros`). Darlo por cumplido inflaba una
+ * obra recién creada con cuatro verdes que nadie ganó. Apenas se registra el
+ * primer hecho vuelve solo al porcentaje. La carga se sigue ofreciendo: es
+ * justamente desde acá que se registra ese primer hecho.
  */
 const porEvento = (tipos, { sinEventos, conEventos }) => (ctx) => {
     const docs = tipos.flatMap((t) => docsDeTipo(ctx, t)).filter(conArchivo);
     return docs.length === 0
-        ? { estado: E.CUMPLIDO, detalle: sinEventos }
+        ? { estado: E.NO_APLICA, sinRegistros: true, detalle: sinEventos, cargar: { tipo: tipos[0], que: null } }
         : { estado: E.CUMPLIDO, detalle: `${docs.length} ${docs.length === 1 ? conEventos[0] : conEventos[1]}` };
 };
 

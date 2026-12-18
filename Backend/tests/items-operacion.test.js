@@ -250,13 +250,28 @@ test('ítem 28: el ensayo del plan vence al año', () => {
     assert.equal(viejo.estado, E.VENCIDO);
 });
 
-test('ítem 26: sin eventos de riesgo grave no hay nada que incumplir', () => {
-    // La obligación es REGISTRAR lo que pase, no tener registros. Se declara la
-    // razón para que no parezca un verde vacío.
+test('ítem 26: sin eventos de riesgo grave sale del porcentaje, pero se puede cargar', () => {
+    // La obligación es REGISTRAR lo que pase, no tener registros. Sin hechos no
+    // hay nada que acreditar: darlo por cumplido inflaba una obra recién creada.
     const def = definicionesOperacionPara('obra').find((d) => d.item === 26);
     const r = def.evaluar(ctx());
-    assert.equal(r.estado, E.CUMPLIDO);
+    assert.equal(r.estado, E.NO_APLICA);
+    assert.equal(r.sinRegistros, true);
     assert.match(r.detalle, /Sin eventos/);
+    // Desde esta fila se registra el primer evento.
+    assert.deepEqual(r.cargar, { tipo: 'REGISTRO_RIESGO_GRAVE', que: null });
+});
+
+test('ítem 26: el primer evento registrado lo devuelve solo al porcentaje', () => {
+    const defs = definicionesOperacionPara('obra').filter((d) => d.item === 26);
+    const antes = C.evaluarCompletitud(defs, ctx());
+    assert.equal(antes.resumen.exigibles, 0);
+    assert.equal(antes.requisitos[0].sinRegistros, true);
+    const despues = C.evaluarCompletitud(defs, ctx({ documentos: [doc('REGISTRO_RIESGO_GRAVE')] }));
+    assert.equal(despues.requisitos[0].estado, E.CUMPLIDO);
+    assert.equal(despues.requisitos[0].sinRegistros, false);
+    assert.equal(despues.resumen.exigibles, 1);
+    assert.equal(despues.resumen.progreso, 100);
 });
 
 // ─── Lo que la plataforma no interpreta ──────────────────────────────────────

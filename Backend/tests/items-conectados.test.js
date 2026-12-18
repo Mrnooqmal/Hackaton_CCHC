@@ -193,6 +193,14 @@ test('ítem 60: con requisitos pendientes no puede estar cumplido', () => {
     assert.match(r.detalle, /1 de 3/);
 });
 
+test('ítem 60: sin un solo respaldo queda Pendiente, no Parcial', () => {
+    const r = evaluarItem60(ctx(), [
+        { estado: E.PENDIENTE }, { estado: E.VENCIDO }, { estado: E.NO_APLICA },
+    ]);
+    assert.equal(r.estado, E.PENDIENTE);
+    assert.match(r.detalle, /Ninguno de los 2/);
+});
+
 test('ítem 60: lo que no aplica no lo arrastra', () => {
     const r = evaluarItem60(ctx(), [
         { estado: E.CUMPLIDO }, { estado: E.NO_APLICA }, { estado: E.PARCIAL },

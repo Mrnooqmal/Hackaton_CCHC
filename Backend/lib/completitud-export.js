@@ -42,7 +42,11 @@ const ETIQUETA_ESTADO = {
 
 /** Un Parcial que solo espera firmas se nombra así (ver `pendienteFirma` en el motor). */
 const ETIQUETA_PENDIENTE_FIRMA = 'Pendiente de firma';
-const etiquetaDe = (r) => (r.pendienteFirma ? ETIQUETA_PENDIENTE_FIRMA : (ETIQUETA_ESTADO[r.estado] || esc(r.estado)));
+/** Un NoAplica que solo espera su primer hecho (ver `sinRegistros` en el motor). */
+const ETIQUETA_SIN_REGISTROS = 'Sin registros';
+const etiquetaDe = (r) => (r.pendienteFirma ? ETIQUETA_PENDIENTE_FIRMA
+    : r.sinRegistros ? ETIQUETA_SIN_REGISTROS
+        : (ETIQUETA_ESTADO[r.estado] || esc(r.estado)));
 
 const COLOR_ESTADO = {
     [ESTADO_REQUISITO.CUMPLIDO]: '#0f766e',
@@ -162,4 +166,4 @@ ${exp.limiteRegistroDT ? `
 </body></html>`;
 }
 
-module.exports = { construirExport, renderHtml, ETIQUETA_ESTADO, ETIQUETA_PENDIENTE_FIRMA };
+module.exports = { construirExport, renderHtml, ETIQUETA_ESTADO, ETIQUETA_PENDIENTE_FIRMA, ETIQUETA_SIN_REGISTROS };

@@ -7,8 +7,9 @@ import { Badge } from './ui';
 import { type Document } from '../api/documents.api';
 import { subirComoDocumento } from '../utils/subirDocumento';
 import { itemFuf } from '../utils/fuf';
+import { etiquetaRequisito } from '../utils/etiquetaEstado';
 import {
-    ESTADO_LABEL, ESTADO_VARIANTE, colorProgreso, PREGUNTA_CONDICION,
+    ESTADO_VARIANTE, colorProgreso, PREGUNTA_CONDICION,
     type CompletitudAmbito, type RequisitoFuf,
 } from '../utils/completitud';
 
@@ -149,7 +150,9 @@ export default function FufPorFase({
             {requisitos.map((r) => {
                 const item = r.item != null ? itemFuf(r.item) : null;
                 const evidencia = evidenciaDe(r);
-                const noAplica = r.estado === 'NoAplica';
+                // "Sin registros" sale del porcentaje igual que un NoAplica, pero
+                // sigue aceptando la carga del primer hecho.
+                const noAplica = r.estado === 'NoAplica' && !r.sinRegistros;
                 const puedeSubir = (r.tipos || []).length > 0 && !noAplica;
                 // Un requisito que admite las dos vías trae su criterio: se puede
                 // agendar la actividad o cargar el certificado de una dictada fuera.
@@ -233,7 +236,7 @@ export default function FufPorFase({
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                             <Badge variant={ESTADO_VARIANTE[r.estado]}>
-                                {r.estado === 'Cumplido' && <FiCheck size={12} />} {ESTADO_LABEL[r.estado]}
+                                {r.estado === 'Cumplido' && <FiCheck size={12} />} {etiquetaRequisito(r)}
                             </Badge>
 
                             {/* Las dos vías conviven: agendar la capacitación acá, o

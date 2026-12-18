@@ -279,7 +279,8 @@ export default function Ds44Fases({
      * Agendar o Ver. La fila decide cuál según cómo se acredita el requisito.
      */
     const accionDe = (r: RequisitoFuf) => {
-        if (!esEstadoExigible(r.estado)) return null;
+        // "Sin registros" no es una exención: desde acá se carga el primer hecho.
+        if (!esEstadoExigible(r.estado) && !r.sinRegistros) return null;
         const evidencia = evidenciaDe(r);
 
         if (r.aplicabilidad === 'verificar' && r.condicion && PREGUNTA_CONDICION[r.condicion]) {
