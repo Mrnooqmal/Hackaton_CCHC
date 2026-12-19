@@ -171,10 +171,6 @@ provider:
     # La llave asimétrica de los sobres de firma sin conexión (D-37).
     SOBRE_FIRMA_KMS_KEY_ID: !Ref ClaveSobreFirma
     IS_OFFLINE: ${env:IS_OFFLINE, 'false'}
-    # --- Gating de alta de empresas (Fase 1: PIN estático) ---
-    # Código de habilitación requerido para crear una empresa via /tenants/setup.
-    # El valor vive en el .env de Backend (TENANT_SIGNUP_CODE). Si queda vacío, no se gatea.
-    TENANT_SIGNUP_CODE: ${env:TENANT_SIGNUP_CODE, ''}
 
   logRetentionInDays: ${self:custom.logRetention.${self:provider.stage}, self:custom.logRetention.dev}
 
