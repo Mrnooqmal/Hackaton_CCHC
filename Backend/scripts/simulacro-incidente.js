@@ -34,11 +34,11 @@
  *
  *   # Ensayo: dice lo que haría, sin tocar nada.
  *   AWS_PROFILE=<perfil> node scripts/simulacro-incidente.js --stage dev \
- *       --rut 21.574.956-8 --password Demo.2026
+ *       --rut 23.456.781-0 --password Demo.2026
  *
  *   # Simulacro real.
  *   AWS_PROFILE=<perfil> node scripts/simulacro-incidente.js --stage dev \
- *       --rut 21.574.956-8 --password Demo.2026 --confirmar
+ *       --rut 23.456.781-0 --password Demo.2026 --confirmar
  *
  *   # Solo reconstruir lo de una ventana anterior, sin generar nada.
  *   AWS_PROFILE=<perfil> node scripts/simulacro-incidente.js --stage dev \

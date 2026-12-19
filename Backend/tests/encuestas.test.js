@@ -31,7 +31,7 @@ const { PutCommand } = require('@aws-sdk/lib-dynamodb');
 const encuestas = require('../handlers/surveys/handler');
 
 // El admin del reporte: se asignó una encuesta a sí mismo y no le llegó.
-const RUT_ADMIN = '21.535.758-9';
+const RUT_ADMIN = '24.681.357-4';
 const RUT_TRABAJADOR = '12.345.678-5';
 const RUT_OTRO = '11.111.111-1';
 
