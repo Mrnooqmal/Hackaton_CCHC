@@ -30,14 +30,6 @@ export const DS44_PHASE_LABELS: Record<string, string> = {
     actuar: 'ACTUAR'
 };
 
-// ─── FASE DO — Documento formal de nivel obra (Art. 72) ───────────────────────
-export const DS44_DO_OBRA_DOC: Ds44DocDefinition = {
-    key: 'REGISTRO_ACTIVIDAD',
-    tipos: ['REGISTRO_ACTIVIDAD'],
-    titulo: 'Registro de Actividad Preventiva',
-    estadoFirma: 'Prevencionista / Jefe de Obra'
-};
-
 // ─── FASE DO — 6 ítems de onboarding por trabajador ──────────────────────────
 // Regla: se generan siempre al vincular un trabajador, independiente de la fase de la obra.
 export const DS44_ONBOARDING_ITEMS: Ds44OnboardingItem[] = [
@@ -232,14 +224,6 @@ export const DS44_DO_EVENTOS: Ds44DoEvento[] = [
     { key: 'REGISTRO_RIESGO_GRAVE', tipo: 'REGISTRO_RIESGO_GRAVE', titulo: 'Registro de riesgo grave e inminente', articulo: 'Art. 18' },
     { key: 'TRASLADO_PUESTO', tipo: 'TRASLADO_PUESTO', titulo: 'Traslado de puesto por EP diagnosticada', articulo: 'Art. 69' }
 ];
-
-// ─── FASE CHECK (VERIFICAR) ───────────────────────────────────────────────────
-export const DS44_CHECK_ITEM = {
-    key: 'INFORME_ANUAL',
-    titulo: 'Informe Anual de Gestión Preventiva',
-    descripcion: 'Solo aplica a obras/empresas con departamento de prevención (>100 trabajadores).',
-    articulo: 'Fase CHECK'
-};
 
 export type Ds44FaseDoc = {
     key: string;

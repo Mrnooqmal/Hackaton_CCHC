@@ -3,17 +3,6 @@ import { personasApi } from './personas.api';
 import type { Ds44OnboardingOverrides } from './types';
 import type { SignData, Signature, SignatureResult } from './signatures.api';
 
-export interface EnrollmentResult {
-    message: string;
-    personaId: string;
-    habilitado: boolean;
-    firma: {
-        token: string;
-        fecha: string;
-        horario: string;
-    };
-}
-
 export interface Worker {
     personaId: string;
     tenantId: string;

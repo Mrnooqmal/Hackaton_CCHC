@@ -131,9 +131,6 @@ export const ANCLAS = {
 type Anclas = typeof ANCLAS;
 export type AnclaKey = { [P in keyof Anclas]: `${P}.${keyof Anclas[P] & string}` }[keyof Anclas];
 
-/** Pantalla dueña de un ancla: lo que va antes del primer punto. */
-export const pantallaDeAncla = (clave: AnclaKey): PantallaKey => clave.slice(0, clave.indexOf('.')) as PantallaKey;
-
 /** Atributo con que se marca un elemento: `<div {...ancla('global.menu-lateral')}>`. */
 export const ancla = (clave: AnclaKey) => ({ 'data-tour': clave });
 
