@@ -109,15 +109,3 @@ export function aprobadoPorRepresentanteLegal(
     if (!representanteLegal?.personaId) return false;
     return (ptpDoc?.firmas || []).some((f) => f.personaId === representanteLegal.personaId);
 }
-
-/** Etiqueta corta del plazo, para la fila del documento en la ficha de obra. */
-export function etiquetaEstadoPtp(e: PtpEstado): string | null {
-    if (e.estado === 'sin_miper') return null;
-    if (e.estado === 'vigente') return 'Dentro de plazo';
-    if (e.vencido) {
-        return e.estado === 'faltante'
-            ? `Vencido · ${e.dias} días desde la MIPER`
-            : `Vencido · ${e.dias} días desde la revisión`;
-    }
-    return `Quedan ${e.diasRestantes} días de plazo`;
-}

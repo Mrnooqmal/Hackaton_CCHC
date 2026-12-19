@@ -112,12 +112,6 @@ export const MANUAL_SECTIONS: NavSection[] = [
     },
 ];
 
-/** Sección a la que pertenece una ruta relativa (ej. 'ds44/epp' → sección ds44). */
-export function sectionForPath(relPath: string): NavSection | undefined {
-    const slug = relPath.split('/').filter(Boolean)[0] || '';
-    return MANUAL_SECTIONS.find((s) => s.slug === slug);
-}
-
 /** Permisos de una página (ruta relativa a /manual), o undefined si la ven todos. */
 export function permisoDePagina(relPath: string): readonly string[] | undefined {
     const rel = relPath.replace(/^\/+|\/+$/g, '');

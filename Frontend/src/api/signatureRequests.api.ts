@@ -107,16 +107,6 @@ export interface NewSignature {
     createdAt: string;
 }
 
-export interface CreateNewSignatureData {
-    workerId: string;
-    pin: string;
-    requestId: string;
-    metadata?: {
-        geolocation?: { lat: number; lng: number };
-        deviceId?: string;
-    };
-}
-
 // Stats Types
 export interface SignatureRequestStats {
     total: number;
