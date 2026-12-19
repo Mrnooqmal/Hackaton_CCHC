@@ -266,7 +266,8 @@ const FUENTES = [
         claves: ['ticketId'],
         nombre: 'Tickets de soporte',
         datos: 'Quién reporta, qué le pasó en sus palabras, en qué obra y pantalla, '
-            + 'con qué dispositivo y desde qué IP.',
+            + 'con qué dispositivo y desde qué IP, y la captura de pantalla que '
+            + 'haya adjuntado, que casi siempre muestra datos de otras personas.',
         finalidad: 'Atender las incidencias de la plataforma dentro de los plazos comprometidos.',
         // No acredita cumplimiento del DS 44: es comodidad de uso, y se suprime
         // a solicitud del titular sin esperar ningún plazo.
@@ -296,7 +297,10 @@ const FUENTES = [
             return hasta;
         },
         personasDe: (it) => uno(it.personaId),
-        archivosDe: () => [],
+        // La captura se borra con el ticket. Sin esto el ticket vencería a los 12
+        // meses y la imagen quedaría en el bucket para siempre, que es el mismo
+        // dato por otra puerta.
+        archivosDe: (it) => (it.capturaClave ? [it.capturaClave] : []),
     },
     {
         tabla: 'SUGGESTIONS_TABLE',

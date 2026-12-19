@@ -386,3 +386,191 @@ test('el global de cero empresas no divide por cero', () => {
 });
 
 function redondeo(n) { return Math.round(n * 100) / 100; }
+
+/* ─── Accesos ────────────────────────────────────────────────────────────── */
+//
+// `nuncaAccedieron` es un número triste pero mudo: no distingue a quien se le
+// puede mandar un enlace de quien hay que activar en terreno, ni dice cuánto
+// queda de la contraseña inicial. Eso es lo que estas pruebas fijan.
+
+const AHORA = new Date('2026-12-18T12:00:00Z');
+
+test('separa a quién se le puede escribir de a quién hay que activar en terreno', () => {
+    const r = A.deAccesos([
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', claveInicialVence: '2026-12-31T00:00:00Z' },
+        { activacionPendiente: true, tieneCorreo: false, estado: 'activo', claveInicialVence: '2026-12-28T00:00:00Z' },
+        { activacionPendiente: false, tieneCorreo: true, estado: 'activo' },
+    ], AHORA);
+
+    assert.equal(r.pendientes, 2);
+    assert.equal(r.conCorreo, 1, 'a esta se le puede mandar el enlace de 72 horas');
+    assert.equal(r.sinCorreo, 1, 'a esta hay que activarla en terreno: no hay a dónde escribirle');
+});
+
+test('quien ya eligió contraseña no cuenta como pendiente', () => {
+    const r = A.deAccesos([{ activacionPendiente: false, tieneCorreo: true, estado: 'activo' }], AHORA);
+    assert.equal(r.pendientes, 0);
+});
+
+test('no cuenta a quien ya no trabaja ahí', () => {
+    // Mandarle un enlace de activación a alguien desvinculado o suspendido no es
+    // trabajo pendiente: es un error.
+    const r = A.deAccesos([
+        { activacionPendiente: true, tieneCorreo: true, estado: 'desvinculado' },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'suspendido' },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'inactivo' },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo' },
+    ], AHORA);
+    assert.equal(r.pendientes, 1);
+});
+
+test('cuenta las direcciones suprimidas, que es a quienes el reenvío les va a fallar', () => {
+    // A una dirección que rebotó de forma permanente `lib/correo.js` no le vuelve
+    // a escribir nunca: el botón «enviar enlace» le falla siempre, y sin esto no
+    // hay dónde ver por qué.
+    const r = A.deAccesos([
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', correoSuprimido: true },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', correoSuprimido: false },
+    ], AHORA);
+    assert.equal(r.suprimidas, 1);
+});
+
+test('el próximo vencimiento es el más cercano, y las vencidas se cuentan aparte', () => {
+    const r = A.deAccesos([
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', claveInicialVence: '2026-12-31T00:00:00Z' },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', claveInicialVence: '2026-12-20T00:00:00Z' },
+        { activacionPendiente: true, tieneCorreo: true, estado: 'activo', claveInicialVence: '2026-12-10T00:00:00Z' },
+    ], AHORA);
+
+    assert.equal(r.proximoVencimiento, '2026-12-10T00:00:00Z', 'tiene que ser el más cercano, no el primero de la lista');
+    assert.equal(r.vencidas, 1, 'la del 10 de diciembre ya venció el 18');
+});
+
+test('sin pendientes no hay próximo vencimiento, y eso es null y no una fecha', () => {
+    const r = A.deAccesos([], AHORA);
+    assert.equal(r.pendientes, 0);
+    assert.equal(r.proximoVencimiento, null);
+});
+
+/* ─── Cargas masivas ─────────────────────────────────────────────────────── */
+
+test('resume las cargas y marca la última, con si pidió correo', () => {
+    // `pidioCorreo` explica por qué una empresa cargó 142 personas y ninguna
+    // recibió nada: la casilla del asistente nacía desmarcada.
+    const r = A.deCargas([
+        { creadaEn: '2026-12-03T10:00:00Z', estado: 'completada', total: 142, creadas: 142, fallidas: 0, enviarCorreo: false },
+        { creadaEn: '2026-12-10T10:00:00Z', estado: 'con_errores', total: 2, creadas: 0, fallidas: 2, enviarCorreo: true },
+    ]);
+
+    assert.equal(r.total, 2);
+    assert.equal(r.filas, 144);
+    assert.equal(r.creadas, 142);
+    assert.equal(r.fallidas, 2);
+    assert.equal(r.ultima.creadaEn, '2026-12-10T10:00:00Z', 'la última es la más reciente, no la primera de la lista');
+    assert.equal(r.ultima.estado, 'con_errores');
+    assert.equal(r.ultima.pidioCorreo, true);
+});
+
+test('una carga atascada en proceso se cuenta aparte', () => {
+    // Días «en proceso» es una cola atascada o filas que se reintentan sin poder
+    // terminar nunca: es lo que pasó con la carga de Concremag.
+    const r = A.deCargas([{ creadaEn: '2026-12-10T10:00:00Z', estado: 'en_proceso', total: 2, creadas: 0, fallidas: 0 }]);
+    assert.equal(r.enProceso, 1);
+});
+
+test('una empresa que nunca cargó nada no trae una última inventada', () => {
+    const r = A.deCargas([]);
+    assert.equal(r.total, 0);
+    assert.equal(r.ultima, null);
+});
+
+/* ─── Correos ────────────────────────────────────────────────────────────── */
+
+test('cuenta los enlaces de activación que de verdad salieron', () => {
+    // El único registro permanente de un envío es la auditoría: la fila de una
+    // carga guarda el resultado pero vence a los 30 días, y una carga sin la
+    // casilla marcada no deja rastro de que no se mandó nada.
+    const r = A.deCorreos([
+        { operacion: 'credencial.enlace_activacion', en: '2026-12-03T10:00:00Z' },
+        { operacion: 'credencial.enlace_activacion', en: '2026-12-10T10:00:00Z' },
+        { operacion: 'persona.alta', en: '2026-12-11T10:00:00Z' },
+    ]);
+
+    assert.equal(r.enlacesEnviados, 2, 'contó operaciones que no son envíos de enlace');
+    assert.equal(r.ultimoEnvio, '2026-12-10T10:00:00Z');
+    assert.deepEqual(r.porMes, { '2026-12': 2 });
+});
+
+test('una empresa sin envíos lo dice con cero y sin fecha', () => {
+    const r = A.deCorreos([{ operacion: 'persona.alta', en: '2026-12-11T10:00:00Z' }]);
+    assert.equal(r.enlacesEnviados, 0);
+    assert.equal(r.ultimoEnvio, null);
+});
+
+/* ─── Licencias ──────────────────────────────────────────────────────────── */
+
+test('las licencias se cuentan por estado, y «vencida» se calcula con la fecha', () => {
+    // Una licencia que vence no se reescribe sola: su estado sigue siendo el que
+    // quedó guardado, así que vencida sale de comparar la fecha.
+    const r = A.deLicencias([
+        { estado: 'emitida', expiresAt: '2026-12-25T00:00:00Z' },
+        { estado: 'emitida', expiresAt: '2026-12-01T00:00:00Z' },
+        { estado: 'usada', expiresAt: '2026-12-25T00:00:00Z' },
+        { estado: 'revocada', expiresAt: '2026-12-25T00:00:00Z' },
+    ], AHORA);
+
+    assert.equal(r.total, 4);
+    assert.equal(r.vigentes, 1);
+    assert.equal(r.usadas, 1);
+    assert.equal(r.revocadas, 1);
+    assert.equal(r.vencidas, 1, 'la emitida que ya pasó su fecha es vencida, no vigente');
+    assert.equal(r.proximoVencimiento, '2026-12-25T00:00:00Z');
+});
+
+test('una licencia revocada o usada no cuenta como vigente aunque no haya vencido', () => {
+    const r = A.deLicencias([
+        { estado: 'revocada', expiresAt: '2027-01-01T00:00:00Z' },
+        { estado: 'usada', expiresAt: '2027-01-01T00:00:00Z' },
+    ], AHORA);
+    assert.equal(r.vigentes, 0);
+    assert.equal(r.proximoVencimiento, null, 'el próximo vencimiento sale de las vigentes, no de todas');
+});
+
+/* ─── El agregado completo los incluye ───────────────────────────────────── */
+
+test('el agregado de una empresa trae accesos, cargas y correos', () => {
+    const r = A.agregadoDeEmpresa({
+        empresa: { tenantId: 't-1', nombre: 'Constructora Uno' },
+        personas: [{ rol: 'trabajador', estado: 'activo', activacionPendiente: true, tieneCorreo: true, claveInicialVence: '2026-12-31T00:00:00Z' }],
+        cargas: [{ creadaEn: '2026-12-10T10:00:00Z', estado: 'completada', total: 1, creadas: 1, fallidas: 0, enviarCorreo: true }],
+        eventos: [{ operacion: 'credencial.enlace_activacion', en: '2026-12-10T10:00:00Z' }],
+        calculadoEl: '2026-12-18T12:00:00Z',
+    });
+
+    assert.equal(r.accesos.pendientes, 1);
+    assert.equal(r.cargas.total, 1);
+    assert.equal(r.correos.enlacesEnviados, 1);
+});
+
+test('el global suma los pendientes y trae las licencias; sin tabla dice null', () => {
+    const uno = A.agregadoDeEmpresa({
+        empresa: { tenantId: 't-1' },
+        personas: [{ estado: 'activo', activacionPendiente: true, tieneCorreo: true }],
+        calculadoEl: '2026-12-18T12:00:00Z',
+    });
+    const dos = A.agregadoDeEmpresa({
+        empresa: { tenantId: 't-2' },
+        personas: [{ estado: 'activo', activacionPendiente: true, tieneCorreo: false }],
+        calculadoEl: '2026-12-18T12:00:00Z',
+    });
+
+    const conLicencias = A.agregadoGlobal([uno, dos], '2026-12-18T12:00:00Z', [{ estado: 'emitida', expiresAt: '2026-12-25T00:00:00Z' }]);
+    assert.equal(conLicencias.accesos.pendientes, 2);
+    assert.equal(conLicencias.accesos.conCorreo, 1);
+    assert.equal(conLicencias.accesos.sinCorreo, 1);
+    assert.equal(conLicencias.licencias.vigentes, 1);
+
+    // Si no se pudo leer la tabla, `null`: un cero diría que no hay licencias
+    // emitidas, que es una afirmación y no una ausencia de dato.
+    assert.equal(A.agregadoGlobal([uno], '2026-12-18T12:00:00Z').licencias, null);
+});

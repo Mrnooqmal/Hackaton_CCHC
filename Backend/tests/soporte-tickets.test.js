@@ -19,6 +19,7 @@ const esquemas = prepararEntorno();
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { SESClient } = require('@aws-sdk/client-ses');
+const { PutCommand } = require('@aws-sdk/lib-dynamodb');
 
 const { docClient } = require('../lib/clients/dynamodb');
 const soporte = require('../handlers/soporte/handler');
@@ -105,7 +106,15 @@ test('las dos respuestas derivan la prioridad y sus plazos', async () => {
 /* ─── Guardar y avisar son independientes ────────────────────────────────── */
 
 test('el correo lleva prioridad, empresa y obra en el asunto, para rutear sin abrirlo', async () => {
-    await crear(trabajadora, { ...cuerpoBase, empresaNombre: 'EBCO', obraNombre: 'Obra Los Pinos' });
+    // La empresa sale de la TABLA. Hasta el 15 de diciembre de 2026 esta prueba
+    // la mandaba en el cuerpo (`empresaNombre: 'EBCO'`) y pasaba, mientras el
+    // formulario real nunca la mandaba: el asunto salía sin empresa y nadie lo
+    // notó en cinco tickets de producción. Ver docs/soporte-tickets.md §6.
+    await docClient.send(new PutCommand({
+        TableName: process.env.TENANTS_TABLE,
+        Item: { PK: `TENANT#${T}`, SK: `METADATA#${T}`, tenantId: T, nombre: 'EBCO' },
+    }));
+    await crear(trabajadora, { ...cuerpoBase, obraNombre: 'Obra Los Pinos' });
     assert.equal(enviados.length, 1, 'no salió el aviso');
     const asunto = enviados[0].Message.Subject.Data;
     assert.match(asunto, /^\[P2\]/, `el asunto no empieza con la prioridad: ${asunto}`);

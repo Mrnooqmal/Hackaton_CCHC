@@ -57,11 +57,58 @@ export interface MasaLaboral {
     obrasSinDeclarar: number;
 }
 
+/**
+ * Quién no ha entrado todavía, y qué se puede hacer.
+ *
+ * `personas.nuncaAccedieron` dice cuántas son; esto dice qué hacer con ellas: a
+ * `conCorreo` se le manda el enlace de 72 horas desde su ficha, a `sinCorreo`
+ * hay que activarla en terreno, y a `suprimidas` el envío le va a fallar siempre
+ * porque su dirección rebotó.
+ */
+export interface Accesos {
+    pendientes: number;
+    conCorreo: number;
+    sinCorreo: number;
+    /** `null` si no se pudo consultar la tabla de supresión. */
+    suprimidas: number | null;
+    proximoVencimiento: string | null;
+    vencidas: number;
+}
+
+export interface Cargas {
+    total: number;
+    filas: number;
+    creadas: number;
+    fallidas: number;
+    enProceso: number;
+    ultima: {
+        creadaEn: string | null;
+        estado: string | null;
+        filas: number | null;
+        creadas: number | null;
+        fallidas: number | null;
+        /** Si marcaron la casilla de enviar el correo de bienvenida. */
+        pidioCorreo: boolean;
+    } | null;
+}
+
+export interface Licencias {
+    total: number;
+    vigentes: number;
+    usadas: number;
+    revocadas: number;
+    vencidas: number;
+    proximoVencimiento: string | null;
+}
+
 export interface AgregadoEmpresa {
     tenantId: string;
     empresa: string | null;
     calculadoEl: string;
     personas: { total: number; activas: number; porRol: Record<string, number>; conAcceso: number; nuncaAccedieron: number; altasPorMes: Record<string, number> };
+    accesos: Accesos;
+    cargas: Cargas;
+    correos: { enlacesEnviados: number; ultimoEnvio: string | null; porMes: Record<string, number> };
     obras: { total: number; activas: number; conDotacion: number; sinDotacion: number; dotacionDeclarada: number };
     masaLaboral: MasaLaboral;
     cumplimiento: { consolidado: { cumplidos: number; exigibles: number; progreso: number | null }; obras: Record<string, { progreso: number | null; cumplidos: number; exigibles: number }> };
@@ -76,6 +123,9 @@ export interface AgregadoGlobal {
     empresas: number;
     personas: number;
     personasConAcceso: number;
+    accesos: { pendientes: number; conCorreo: number; sinCorreo: number; vencidas: number };
+    /** `null` si el proceso nocturno no pudo leer la tabla de licencias. */
+    licencias: Licencias | null;
     obras: number;
     masaLaboral: { valor: number; aproximada: boolean };
     cumplimiento: { cumplidos: number; exigibles: number; progreso: number | null };
@@ -98,10 +148,47 @@ export const ETIQUETA_TICKET: Record<EstadoTicket, string> = {
     resuelto: 'Resuelto',
 };
 
+/**
+ * Nombres legibles de lo que cuentan los agregados.
+ *
+ * Las claves son los nombres de las variables de entorno de las tablas
+ * (handlers/consola/agregados.js), que no se leen: «ACTIVITIES_TABLE» obliga a
+ * traducir mentalmente en la pantalla. Una tabla que no esté acá sale con su
+ * clave en minúsculas, feo pero visible: si mañana se cuenta una tabla nueva,
+ * el panel la muestra igual en vez de esconderla.
+ */
+export const ETIQUETA_TABLA: Record<string, string> = {
+    ACTIVITIES_TABLE: 'Actividades',
+    AUSENCIAS_TABLE: 'Ausencias',
+    DOCUMENTS_TABLE: 'Documentos',
+    EPP_TABLE: 'Entregas de EPP',
+    ESTRUCTURA_TABLE: 'Estructura preventiva',
+    INCIDENTS_TABLE: 'Incidentes',
+    SIGNATURES_TABLE: 'Firmas',
+    SIGNATURE_REQUESTS_TABLE: 'Solicitudes de firma',
+    SUGGESTIONS_TABLE: 'Sugerencias',
+    SURVEYS_TABLE: 'Encuestas',
+};
+
+export const etiquetaTabla = (t: string) => ETIQUETA_TABLA[t] ?? t.replace('_TABLE', '').toLowerCase();
+
+/** Los roles que trae `personas.porRol`, como los nombra la aplicación. */
+export const ETIQUETA_ROL: Record<string, string> = {
+    admin: 'Administrador',
+    jefe_obra: 'Jefe de Obra',
+    prevencionista: 'Prevencionista',
+    supervisor: 'Supervisor',
+    trabajador: 'Persona trabajadora',
+};
+
+export const etiquetaRol = (r: string) => ETIQUETA_ROL[r] ?? r;
+
 /** Lo que trae la lista: un resumen, nunca el texto completo ni el contexto. */
 export interface TicketResumen {
     ticketId: string;
     tenantId: string;
+    /** Lo guarda el handler de soporte al crear. Los tickets viejos no lo traen. */
+    empresa: string | null;
     prioridad: 'P1' | 'P2' | 'P3' | 'P4';
     estado: EstadoTicket;
     recibidoEl: string;
@@ -111,6 +198,8 @@ export interface TicketResumen {
     alcance: string | null;
     resumen: string;
     recortado: boolean;
+    /** Si trae captura. La imagen no viene en la lista: se pide con el detalle. */
+    conCaptura: boolean;
 }
 
 /** El detalle. Pedirlo deja traza de quién lo leyó: ver docs/soporte-tickets.md. */
@@ -121,6 +210,12 @@ export interface TicketDetalle extends Omit<TicketResumen, 'resumen' | 'recortad
     estadoPor?: string;
     estadoEl?: string;
     contexto?: { ip?: string; dispositivo?: string; ruta?: string | null; rol?: string | null; conSenal?: boolean | null };
+    /**
+     * URL firmada de la captura, válida cinco minutos. La firma la API al
+     * entregar el detalle, que es la lectura que queda en la auditoría. Es `null`
+     * si el ticket no trae captura o si la firma falló.
+     */
+    capturaUrl?: string | null;
 }
 
 /* ─── La carga ───────────────────────────────────────────────────────────── */
@@ -193,6 +288,10 @@ export const numero = (n: number | null | undefined) =>
 
 export const fechaHora = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+
+/** Sin hora: para un vencimiento, la hora exacta no cambia ninguna decisión. */
+export const fechaCorta = (iso: string | null | undefined) =>
+    iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 /* ─── Lo que llega de la API, con la sesión puesta ───────────────────────── */
 

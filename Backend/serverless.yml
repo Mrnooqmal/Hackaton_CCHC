@@ -2525,8 +2525,9 @@ resources:
             PolicyDocument:
               Version: '2012-10-17'
               Statement:
-                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion ni
-                # S3: si esta funcion se compromete, lo que entrega son numeros.
+                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion:
+                # si esta funcion se compromete, lo que entrega son numeros y las
+                # capturas de los tickets (ver el permiso de S3 mas abajo).
                 - Effect: Allow
                   Action: [dynamodb:Scan]
                   Resource: !GetAtt AgregadosTable.Arn
@@ -2544,6 +2545,15 @@ resources:
                 - Effect: Allow
                   Action: [kms:Decrypt, kms:GenerateDataKey]
                   Resource: !GetAtt ClaveDatos.Arn
+                # La captura que adjunto quien reporta, y SOLO esa carpeta: el
+                # resto del bucket de trabajo (logos, plantillas, estampados,
+                # fotos de perfil) queda fuera. Es la unica excepcion al "ni S3"
+                # de arriba, y existe porque la alternativa era mandar la imagen
+                # adjunta por correo desde lib/correo.js. Sin PutObject ni
+                # DeleteObject: la consola mira, no escribe.
+                - Effect: Allow
+                  Action: [s3:GetObject]
+                  Resource: !Sub 'arn:aws:s3:::${self:custom.trabajoBucketName}/tenants/*/soporte/*'
 
     RolAgregados:
       Type: AWS::IAM::Role
@@ -2569,6 +2579,13 @@ resources:
                 - Effect: Allow
                   Action: [dynamodb:PutItem]
                   Resource: !GetAtt AgregadosTable.Arn
+                # La llave de HMAC, para preguntar si una direccion esta suprimida
+                # (la tabla de supresion guarda el correo por HMAC, no en claro).
+                # Sin esto el conteo de direcciones que rebotaron seria siempre 0,
+                # y un 0 se lee como «no hay ninguna», que es peor que no saber.
+                - Effect: Allow
+                  Action: [ssm:GetParameter]
+                  Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
                 - Effect: Allow
                   Action: [kms:Decrypt, kms:DescribeKey, kms:GenerateDataKey]
                   Resource: !GetAtt ClaveDatos.Arn

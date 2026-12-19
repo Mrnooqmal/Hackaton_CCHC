@@ -13,6 +13,10 @@ const sesion = require('../../lib/consola/sesion');
 const auditoria = require('../../lib/gobernanza/auditoria');
 const estados = require('../../lib/soporte/estados');
 const { GLOBAL } = require('../../lib/consola/agregados');
+const { GetObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const { s3Client } = require('../../lib/clients/s3');
+const almacenamiento = require('../../lib/almacenamiento');
 
 const TABLA = () => process.env.AGREGADOS_TABLE || 'Agregados';
 const TABLA_SOPORTE = () => process.env.SOPORTE_TABLE || 'SoporteTickets';
@@ -139,6 +143,10 @@ const RESUMEN = 140;
 const aResumen = (t) => ({
     ticketId: t.ticketId,
     tenantId: t.tenantId,
+    // Lo escribió el handler de soporte al crear el ticket. Los tickets
+    // anteriores a ese cambio no lo traen: la consola cae al nombre que ya
+    // tiene de los agregados, y si tampoco está, al tenantId.
+    empresa: t.empresa || null,
     prioridad: t.prioridad,
     estado: t.estado || estados.ESTADOS.RECIBIDO,
     recibidoEl: t.recibidoEl,
@@ -148,6 +156,9 @@ const aResumen = (t) => ({
     alcance: t.alcance || null,
     resumen: String(t.mensaje || '').split('\n')[0].slice(0, RESUMEN),
     recortado: String(t.mensaje || '').length > RESUMEN,
+    // Si trae captura, pero NO la clave: la imagen se pide al abrir el ticket,
+    // que es la lectura que queda registrada en la auditoría.
+    conCaptura: Boolean(t.capturaClave),
 });
 
 async function tickets() {
@@ -158,7 +169,7 @@ async function tickets() {
             TableName: TABLA_SOPORTE(),
             // Sin el contexto: la IP y el dispositivo no salen de la tabla para
             // armar una lista.
-            ProjectionExpression: 'ticketId, tenantId, prioridad, estado, recibidoEl, cerradoEl, venceRespuesta, bloqueo, alcance, mensaje',
+            ProjectionExpression: 'ticketId, tenantId, empresa, prioridad, estado, recibidoEl, cerradoEl, venceRespuesta, bloqueo, alcance, mensaje, capturaClave',
             ExclusiveStartKey: desde,
         }));
         filas.push(...(r.Items || []));
@@ -206,7 +217,34 @@ async function ticketPorId(event, usuario) {
         detalle: { ticketId: t.ticketId },
     });
 
-    return sinCache(success({ ticket: { ...t, estado: t.estado || estados.ESTADOS.RECIBIDO } }));
+    // La captura se firma acá y no en la lista: mirarla es leer datos de la
+    // pantalla de quien reporta, y esta es la llamada que deja traza. La URL dura
+    // cinco minutos; al recargar el ticket se firma otra y se audita otra vez.
+    //
+    // Si firmar falla, el ticket se entrega igual sin imagen: el texto es lo que
+    // hace falta para atender, y quedarse sin ticket por una captura sería peor.
+    let capturaUrl = null;
+    if (almacenamiento.esCapturaDeSoporte(t.capturaClave, t.tenantId)) {
+        try {
+            capturaUrl = await getSignedUrl(s3Client, new GetObjectCommand({
+                Bucket: almacenamiento.nombreBucketTrabajo(),
+                Key: t.capturaClave,
+            }), { expiresIn: 300 });
+        } catch (err) {
+            registrarFallo('consola.captura', err, { ticketId: t.ticketId });
+        }
+    }
+
+    // `capturaClave` no sale de la API: la consola muestra la imagen, no su ruta.
+    const { capturaClave, ...resto } = t;
+    return sinCache(success({
+        ticket: {
+            ...resto,
+            estado: t.estado || estados.ESTADOS.RECIBIDO,
+            conCaptura: Boolean(capturaClave),
+            capturaUrl,
+        },
+    }));
 }
 
 async function cambiarEstado(event, usuario) {

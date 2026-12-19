@@ -28,6 +28,8 @@ function agregadoDeEjemplo() {
         registros: { SIGNATURES_TABLE: [{ createdAt: '2026-08-01T11:00:00Z' }] },
         incidentes: [{ tipo: 'accidente', gravedad: 'leve', diasPerdidos: 2 }],
         cumplimiento: { empresa: { cumplidos: 10, exigibles: 12 }, obras: { 'o-1': { cumplidos: 40, exigibles: 100, progreso: 40 } } },
+        cargas: [{ creadaEn: '2026-11-20T10:00:00Z', estado: 'completada', total: 5, creadas: 5, fallidas: 0, enviarCorreo: true }],
+        eventos: [{ operacion: 'credencial.enlace_activacion', en: '2026-11-20T10:05:00Z' }],
         calculadoEl: '2026-11-29T06:10:00Z',
     });
 }
@@ -49,7 +51,21 @@ function enRuta(objeto, ruta) {
 const CAMPOS_EMPRESA = [
     'tenantId', 'empresa', 'calculadoEl',
     'personas.total', 'personas.conAcceso', 'personas.nuncaAccedieron',
+    // El detalle de cada fila: en qué se reparte la dotación y en qué módulos
+    // trabajó la empresa. `registros.porTabla` ya está más abajo.
+    'personas.porRol',
     'obras.total', 'obras.sinDotacion',
+    // Accesos sin activar: a quién se le puede escribir y a quién hay que
+    // activar en terreno. Es lo que convierte «nunca entraron» en una tarea.
+    'accesos.pendientes', 'accesos.conCorreo', 'accesos.sinCorreo', 'accesos.suprimidas',
+    'accesos.proximoVencimiento', 'accesos.vencidas',
+    // Cargas masivas y envíos: las dos preguntas que obligaban a abrir una tabla.
+    'cargas.total', 'cargas.filas', 'cargas.creadas', 'cargas.fallidas', 'cargas.enProceso',
+    // Los campos de DENTRO de `cargas.ultima`, no solo que el objeto exista:
+    // renombrar `pidioCorreo` dejaría la pantalla diciendo «sin correo de
+    // bienvenida» para todas las empresas, en silencio y sin fallar nada.
+    'cargas.ultima.creadaEn', 'cargas.ultima.estado', 'cargas.ultima.pidioCorreo',
+    'correos.enlacesEnviados', 'correos.ultimoEnvio',
     'masaLaboral.valor', 'masaLaboral.origen', 'masaLaboral.aproximada',
     'cumplimiento.consolidado.progreso', 'cumplimiento.consolidado.cumplidos', 'cumplimiento.consolidado.exigibles',
     'siniestralidad.accidentes', 'siniestralidad.tasaAccidentabilidad',
@@ -67,6 +83,8 @@ test('el global trae todos los campos de los indicadores de arriba', () => {
     const g = agregados.agregadoGlobal([agregadoDeEjemplo()], '2026-11-29T06:10:00Z');
     for (const ruta of [
         'calculadoEl', 'empresas', 'personas', 'personasConAcceso', 'obras',
+        'accesos.pendientes', 'accesos.conCorreo', 'accesos.sinCorreo', 'accesos.vencidas',
+        'licencias',
         'masaLaboral.valor', 'masaLaboral.aproximada',
         'cumplimiento.progreso', 'cumplimiento.cumplidos', 'cumplimiento.exigibles',
         'siniestralidad.accidentes', 'siniestralidad.diasPerdidos',
@@ -85,6 +103,14 @@ test('lo que no se sabe llega como null, no como 0 ni undefined', () => {
     assert.equal(vacio.siniestralidad.tasaAccidentabilidad, null);
     assert.equal(vacio.masaLaboral.valor, null);
     assert.equal(vacio.actividad.ultimoRegistro, null);
+    // Una empresa sin cargas no trae una «última carga» inventada, y sin
+    // pendientes no trae una fecha de vencimiento.
+    assert.equal(vacio.cargas.ultima, null);
+    assert.equal(vacio.accesos.proximoVencimiento, null);
+    assert.equal(vacio.correos.ultimoEnvio, null);
+    // Las licencias llegan null cuando el proceso no pudo leer la tabla: un 0
+    // diría que no hay ninguna emitida, que es otra cosa.
+    assert.equal(agregados.agregadoGlobal([vacio], '2026-11-29T06:10:00Z').licencias, null);
 
     for (const ruta of ['cumplimiento.consolidado.progreso', 'masaLaboral.valor']) {
         assert.notEqual(enRuta(vacio, ruta), undefined, `${ruta} llega undefined`);

@@ -159,6 +159,12 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 td.n.resalta { color: #e8c968; font-weight: 600; }
 tbody tr:hover { background: var(--surface-hover); }
 
+/* El detalle de una empresa: una fila que abarca toda la tabla. No se resalta
+   al pasar por encima —no es una fila que se pueda abrir— y su celda no corta
+   el texto, porque adentro van tarjetas y no cifras. */
+tbody tr.cs-detalle:hover { background: none; }
+tr.cs-detalle > td { padding: 4px 0 14px; white-space: normal; }
+
 small { display: block; color: var(--text-muted); font-size: 11px; margin-top: 2px; }
 small.aviso { color: #e8c968; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
@@ -365,3 +371,41 @@ small.aviso { color: #e8c968; }
     color: #fff; background: var(--accent); border: 0; border-radius: 7px; cursor: pointer;
 }
 .cs-boton:disabled { opacity: 0.5; cursor: default; }
+
+/* La captura de un ticket: acotada, porque una captura de escritorio en tamaño
+   real empuja los botones de estado fuera de la pantalla. Al pulsarla se abre
+   entera en otra pestaña. */
+.cs-captura {
+  margin: 0 0 14px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cs-captura img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  background: var(--surface-elevated);
+}
+
+.cs-captura figcaption {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* Un aviso que no puede quedar en la letra chica de una celda: cuando ninguna
+   obra declara dotación, el cumplimiento y las tasas de todo el panel están
+   calculados sobre una masa laboral supuesta. */
+.cs-aviso-fuerte {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--aviso);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--aviso-tenue);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}

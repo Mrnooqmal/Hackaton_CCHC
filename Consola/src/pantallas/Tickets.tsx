@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
     ETIQUETA_TICKET, fechaHora,
-    type EstadoTicket, type PropsPantalla, type TicketDetalle, type TicketResumen,
+    type Agregados, type EstadoTicket, type PropsPantalla, type TicketDetalle, type TicketResumen,
 } from '../datos';
 import { pedir, ErrorSesion, API } from '../sesion';
 import { Chip, Estado404 } from '../ui';
@@ -44,6 +44,21 @@ const ALCANCE: Record<string, string> = {
     obra_completa: 'toda la obra', varias_personas: 'varias personas', solo_yo: 'una persona',
 };
 
+/**
+ * Qué empresa reportó.
+ *
+ * Quien atiende soporte necesita el nombre, no un UUID: con el identificador
+ * hay que ir a cruzarlo a otra pantalla antes de poder contestar. El nombre
+ * viene en el ticket desde que el handler lo guarda al crearlo; los tickets
+ * anteriores a ese cambio no lo traen, y para esos se usa el nombre que los
+ * agregados ya tienen de esa misma empresa. Si tampoco está —una empresa
+ * borrada, o los agregados sin corridas— queda el identificador recortado,
+ * que al menos sirve para buscarla.
+ */
+function nombreDeEmpresa(t: { empresa: string | null; tenantId: string }, nombres: Record<string, string>) {
+    return t.empresa || nombres[t.tenantId] || null;
+}
+
 /** Horas que faltan para el compromiso; negativo = ya se pasó. */
 function paraElPlazo(iso: string) {
     const h = (new Date(iso).getTime() - Date.now()) / 3600000;
@@ -58,6 +73,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
     const [abierto, setAbierto] = useState<TicketDetalle | null>(null);
     const [cargandoDetalle, setCargandoDetalle] = useState<string | null>(null);
     const [cambiando, setCambiando] = useState(false);
+    const [nombres, setNombres] = useState<Record<string, string>>({});
 
     const traer = useCallback(async () => {
         setFallo(null);
@@ -72,6 +88,23 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
     }, [sesion, alCaducar]);
 
     useEffect(() => { void traer(); }, [traer]);
+
+    // Los nombres de empresa se piden UNA vez, aparte de los tickets: solo
+    // sirven para los tickets anteriores a que el handler guardara el nombre, y
+    // no cambian al mover un ticket de estado —que es cuando se recargan los
+    // tickets—. Que esto falle no puede dejar sin tickets a quien los atiende.
+    useEffect(() => {
+        let vigente = true;
+        void pedir<Agregados>('/consola/agregados', sesion)
+            .then((a) => {
+                if (!vigente) return;
+                const mapa: Record<string, string> = {};
+                for (const e of a.empresas) if (e.empresa) mapa[e.tenantId] = e.empresa;
+                setNombres(mapa);
+            })
+            .catch(() => { /* se queda el identificador */ });
+        return () => { vigente = false; };
+    }, [sesion]);
 
     async function abrir(id: string) {
         setCargandoDetalle(id);
@@ -136,6 +169,25 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                 {vencidos.length > 0 && <> · <span className="aviso">{vencidos.length} con el plazo de respuesta vencido</span></>}
             </p>
 
+            {vencidos.length > 0 && (() => {
+                // El más viejo, con su empresa y cuántos días lleva. El contador del
+                // subtítulo ya decía cuántos son, y durante dos semanas nadie lo miró:
+                // cinco tickets de prod llegaron a tener el plazo vencido, uno real con
+                // catorce días. Un número no alcanza cuando hay que actuar.
+                const peor = [...vencidos].sort((a, b) => String(a.recibidoEl).localeCompare(String(b.recibidoEl)))[0];
+                const dias = Math.floor((Date.now() - new Date(peor.recibidoEl).getTime()) / 86400000);
+                return (
+                    <p className="cs-aviso-fuerte" role="alert">
+                        <strong>
+                            {vencidos.length === 1 ? 'Hay un ticket' : `Hay ${vencidos.length} tickets`}
+                            {' '}con el plazo de respuesta vencido.
+                        </strong>{' '}
+                        El más antiguo es de {nombreDeEmpresa(peor, nombres) ?? 'una empresa sin nombre'},
+                        {' '}{peor.prioridad}, y lleva {dias === 0 ? 'menos de un día' : dias === 1 ? 'un día' : `${dias} días`} sin respuesta.
+                    </p>
+                );
+            })()}
+
             {fallo && <p className="cs-ingreso-error" role="alert">{fallo}</p>}
 
             <div className="cs-filtros">
@@ -156,6 +208,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                 <table>
                     <thead>
                         <tr>
+                            <th>Empresa</th>
                             <th>Reporte</th>
                             <th>Estado</th>
                             <th className="n">Prioridad</th>
@@ -167,14 +220,22 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                         {visibles.map((t) => {
                             const horas = paraElPlazo(t.venceRespuesta);
                             const vencido = t.estado !== 'resuelto' && horas !== null && horas < 0;
+                            const empresa = nombreDeEmpresa(t, nombres);
                             return (
                                 <tr key={t.ticketId}>
+                                    <td>
+                                        {empresa
+                                            ? <strong>{empresa}</strong>
+                                            : <strong className="aviso">sin nombre</strong>}
+                                        <small className="mono">{t.tenantId.slice(0, 8)}</small>
+                                    </td>
                                     <td>
                                         <strong>{t.resumen}{t.recortado && '…'}</strong>
                                         <small>
                                             {BLOQUEO[t.bloqueo] || t.bloqueo}
                                             {t.alcance && ` · afecta a ${ALCANCE[t.alcance] || t.alcance}`}
                                             {' · '}{fechaHora(t.recibidoEl)}
+                                            {t.conCaptura && ' · con captura'}
                                         </small>
                                     </td>
                                     <td><Chip estado={TONO[t.estado]} texto={ETIQUETA_TICKET[t.estado]} /></td>
@@ -215,9 +276,36 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
 
                     <blockquote className="cs-mensaje">{abierto.mensaje}</blockquote>
 
+                    {/* La captura que adjuntó quien reporta. El enlace se firmó al
+                        abrir el ticket y dura cinco minutos: se abre en otra pestaña
+                        para verla completa, y al recargar el ticket se firma otro.
+                        Si el ticket trae captura pero no hay URL, la firma falló y
+                        hay que decirlo en vez de dejar un hueco. */}
+                    {abierto.conCaptura && (
+                        abierto.capturaUrl ? (
+                            <figure className="cs-captura">
+                                <a href={abierto.capturaUrl} target="_blank" rel="noreferrer">
+                                    <img src={abierto.capturaUrl} alt="Captura adjunta al ticket" />
+                                </a>
+                                <figcaption>Captura adjunta · el enlace vence en cinco minutos</figcaption>
+                            </figure>
+                        ) : (
+                            <p className="cs-traza aviso">
+                                Este ticket trae una captura, pero no se pudo preparar para verla.
+                                Vuelve a abrirlo; si sigue igual, está en el registro de fallos.
+                            </p>
+                        )
+                    )}
+
                     <table className="cs-pares">
                         <tbody>
-                            <tr><th>Empresa</th><td className="mono">{abierto.tenantId}</td></tr>
+                            <tr>
+                                <th>Empresa</th>
+                                <td>
+                                    {nombreDeEmpresa(abierto, nombres) ?? <span className="aviso">sin nombre</span>}
+                                    {' '}<small className="mono">{abierto.tenantId}</small>
+                                </td>
+                            </tr>
                             <tr><th>Puede trabajar</th><td>{BLOQUEO[abierto.bloqueo] || abierto.bloqueo}</td></tr>
                             <tr><th>A quiénes afecta</th><td>{abierto.alcance ? ALCANCE[abierto.alcance] : '—'}</td></tr>
                             <tr><th>Pantalla</th><td className="mono">{abierto.contexto?.ruta || '—'}</td></tr>
