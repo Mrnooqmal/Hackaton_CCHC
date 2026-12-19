@@ -44,8 +44,13 @@ const calcAtraso = (horaFirma: string | null, horaInicio?: string | null) => {
  * Cruza asistentesRequeridos × asistentes: cada requerido sale Sí/No; quien
  * firmó sin estar convocado aparece igual (asistió = sí, convocado = false).
  * Los asistentes guardan personaId (o workerId legacy).
+ * El cargo viene guardado como código: `nombreCargo` lo pasa a su nombre.
  */
-export function construirFilasAsistencia(activity: Activity, workers: Worker[]) {
+export function construirFilasAsistencia(
+    activity: Activity,
+    workers: Worker[],
+    nombreCargo: (codigo?: string | null) => string = (c) => c || '',
+) {
     const firmadoPor = new Map<string, { hora: string | null; nombre: string; cargo: string; atraso: boolean; minutosAtraso: number }>();
     for (const a of activity.asistentes || []) {
         const id = (a as any).personaId || a.workerId;
@@ -61,7 +66,7 @@ export function construirFilasAsistencia(activity: Activity, workers: Worker[]) 
         firmadoPor.set(id, {
             hora: horaLocal,
             nombre: a.nombre,
-            cargo: a.cargo || '',
+            cargo: nombreCargo(a.cargo),
             atraso,
             minutosAtraso,
         });
@@ -75,7 +80,7 @@ export function construirFilasAsistencia(activity: Activity, workers: Worker[]) 
         filas.push({
             personaId: id,
             nombre: firma?.nombre || (w ? `${w.nombre} ${w.apellido || ''}`.trim() : id),
-            cargo: firma?.cargo || w?.cargo || '',
+            cargo: firma?.cargo || nombreCargo(w?.cargo),
             asistio: !!firma,
             hora: firma?.hora || null,
             convocado: true,

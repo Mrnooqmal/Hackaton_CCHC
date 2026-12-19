@@ -142,7 +142,7 @@ interface DoItem {
 
 export default function ObraDetalle() {
   const { user, hasPermission } = useAuth();
-  const { cargos: cargoCatalog } = useCargoCatalog();
+  const { cargos: cargoCatalog, nombreCargo } = useCargoCatalog();
   // Cargos de terreno seleccionables al asignar (excluye legacy de texto libre).
   const cargoOptions = cargoCatalog.filter((c) => !c.legacy).map((c) => ({ value: c.codigo, label: c.label }));
   const canSubirDocumentos = hasPermission(PERMISSIONS.OBRA_SUBIR_DOCUMENTOS);
@@ -2527,7 +2527,7 @@ export default function ObraDetalle() {
                   options={activeWorkers.map((w) => ({
                     value: w.personaId,
                     label: `${w.nombre} ${w.apellido || ''}`.trim(),
-                    description: w.cargo || undefined,
+                    description: nombreCargo(w.cargo) || undefined,
                   }))}
                 />
               </div>
@@ -2908,7 +2908,7 @@ export default function ObraDetalle() {
                       )}
                       <div>
                         <div className="font-medium">{worker.nombre} {worker.apellido || ''}</div>
-                        <div className="text-muted">{worker.cargo || 'Trabajador'} · {worker.rut}</div>
+                        <div className="text-muted">{nombreCargo(worker.cargo) || 'Trabajador'} · {worker.rut}</div>
                       </div>
                     </div>
                     {isAssigned ? (

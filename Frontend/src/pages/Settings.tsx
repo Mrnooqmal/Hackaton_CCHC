@@ -5,7 +5,7 @@ import { personasApi, type PersonaResponse } from '../api/client';
 import { FiLock, FiKey, FiEdit2, FiShield } from 'react-icons/fi';
 import ConfirmModal from '../components/ConfirmModal';
 import { IdentityPanel, AlertBanner } from '../components/ui';
-import { getCargoLabel } from '../utils/ds44';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { privacidadApi } from '../api/gobernanza.api';
 import '../css/ficha.css';
 
@@ -61,6 +61,7 @@ const Pendiente = ({ w }: { w: number }) => (
 );
 
 export default function Settings() {
+    const { nombreCargo } = useCargoCatalog();
     const { user, updateUser } = useAuth();
     const navigate = useNavigate();
 
@@ -118,7 +119,7 @@ export default function Settings() {
     const initials = [user?.nombre, user?.apellido].filter(Boolean).map((s) => s![0].toUpperCase()).join('');
     const roleLabel = ROLE_LABELS[user?.rol ?? ''] ?? (user?.rol || '—');
     const cargoCodigo = persona?.cargo || (user as any)?.cargo || '';
-    const cargo = getCargoLabel(cargoCodigo) || cargoCodigo || 'Sin cargo';
+    const cargo = nombreCargo(cargoCodigo) || 'Sin cargo';
     const fechaNac = formatDate(persona?.fechaNacimiento || (user as any)?.fechaNacimiento);
     const correo = user?.email || persona?.email || '';
 

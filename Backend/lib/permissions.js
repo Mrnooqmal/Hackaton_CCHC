@@ -50,6 +50,9 @@ const PERMISSIONS = {
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
+    // Aparte de crear porque no se deshace desde la interfaz y afecta a quienes
+    // ya respondieron: por defecto solo el administrador; se puede delegar.
+    ENCUESTAS_ELIMINAR: 'encuestas.eliminar',
     // Actividades
     ACTIVIDADES_VER: 'actividades.ver',
     ACTIVIDADES_CREAR: 'actividades.crear',

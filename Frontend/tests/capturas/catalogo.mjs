@@ -76,11 +76,11 @@ export const CAPTURAS = [
     { archivo: 'bandeja-entrada/mensaje', quien: 'admin', ruta: '/inbox', pasos: clic(texto(TEXTOS.mensaje)), ver: 'Mañana a las 8:00', marcar: (p) => p.getByRole('button', { name: /Archivar/ }).first() },
     { archivo: 'bandeja-entrada/nuevo-mensaje', quien: 'admin', ruta: '/inbox', pasos: clic(boton(/Nuevo mensaje/)), ver: 'Destinatarios', marcar: boton('Enviar') },
 
-    { archivo: 'encuestas/creadas', quien: 'admin', ruta: '/surveys', ver: 'Ver detalles', marcar: texto('Ver detalles') },
+    { archivo: 'encuestas/creadas', quien: 'admin', ruta: '/surveys', ver: '% de respuesta', marcar: (p) => p.locator('a.survey-row').first() },
     { archivo: 'encuestas/mis-encuestas', quien: 'admin', ruta: '/surveys', pasos: clic(pestana(/Mis encuestas/)), ver: 'Pendientes', marcar: texto(TEXTOS.encuesta) },
-    { archivo: 'encuestas/nueva-encuesta', quien: 'admin', ruta: '/surveys/nueva', ver: 'Nueva encuesta', marcar: boton('Crear encuesta') },
+    { archivo: 'encuestas/nueva-encuesta', quien: 'admin', ruta: '/surveys/nueva', ver: 'Nueva encuesta', marcar: boton('Agregar pregunta') },
     { archivo: 'encuestas/responder', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[0]}/responder`, ver: 'Firmar y enviar', marcar: boton('Firmar y enviar') },
-    { archivo: 'encuestas/resultados', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[1]}`, ver: 'Tasa de respuesta', marcar: texto('Tasa de respuesta') },
+    { archivo: 'encuestas/resultados', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[1]}`, ver: 'Destinatarios', marcar: (p) => p.locator('.survey-detail > .survey-row').first() },
 
     { archivo: 'actividades/inicio', quien: 'admin', ruta: '/activities', ver: 'Actividades y capacitación', marcar: boton('Nueva actividad') },
     { archivo: 'actividades/calendario', quien: 'admin', ruta: '/activities', pasos: clic(pestana(/Calendario/)), ver: 'Hoy', marcar: pestana(/Calendario/) },

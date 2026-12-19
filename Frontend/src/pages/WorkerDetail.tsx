@@ -57,7 +57,7 @@ import PinDeFirma, { type PinRestablecido } from '../components/PinDeFirma';
 import AccesoPlataforma from '../components/AccesoPlataforma';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { eppApi, faltantesLabel, type EppElemento } from '../api/epp.api';
-import { DS44_ONBOARDING_ITEMS, getCargoLabel } from '../utils/ds44';
+import { DS44_ONBOARDING_ITEMS } from '../utils/ds44';
 import { adjuntarArchivo } from '../utils/adjuntarArchivo';
 import { REQUEST_TYPES } from '../utils/solicitudFirma';
 import { esCopiaDe, tieneFirmas } from '../utils/documentoDePersona';
@@ -216,7 +216,7 @@ export default function WorkerDetail() {
     const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
     const canCrearActividad = hasPermission(PERMISSIONS.ACTIVIDADES_CREAR);
     const { toast } = useToast();
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
 
     const [worker, setWorker] = useState<WorkerWithRole | null>(null);
     const [fotoSaving, setFotoSaving] = useState(false);
@@ -971,7 +971,7 @@ Fecha: ${new Date().toLocaleDateString('es-CL')}
 --------------------------------------------------
 
 DETALLES
-- Cargo: ${getCargoLabel(worker.cargo) || 'N/A'}
+- Cargo: ${nombreCargo(worker.cargo) || 'N/A'}
 - Email: ${worker.email || 'N/A'}
 - Estado: ${worker.habilitado ? 'Habilitado' : 'Pendiente'}
 
@@ -1118,7 +1118,7 @@ Generado por PrevencionApp
                                 }}
                             meta={[
                                 { label: 'RUT', value: worker.rut },
-                                { label: 'Cargo', value: getCargoLabel(worker.cargo) || worker.cargo || 'Sin cargo' },
+                                { label: 'Cargo', value: nombreCargo(worker.cargo) || 'Sin cargo' },
                                 { label: 'Obra actual', value: obraActual?.nombre || obraActual?.codigo || 'Sin obra asignada' },
                             ]}
                             photo={canEditarDatos ? {
@@ -1796,7 +1796,7 @@ Generado por PrevencionApp
                                     : [{ en: w.createdAt || null, cargo: worker.cargo || null, rol: worker.rol || null, inicial: true }];
                                 const ultimo = registro[registro.length - 1];
                                 const cambiosTotales = registro.length - 1;
-                                const cargoTxt = (c: string | null) => (c ? getCargoLabel(c) || c : 'Sin cargo');
+                                const cargoTxt = (c: string | null) => nombreCargo(c) || 'Sin cargo';
                                 const rolTxt = (r: string | null) => rolLabel(r || undefined);
                                 // Qué cambió respecto del tramo anterior (no lo que dice `cambios`
                                 // solamente: así un registro sin esa marca también se lee bien).

@@ -43,6 +43,8 @@ export const PERMISSIONS = {
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
+    // Por defecto solo el administrador: ningún preset lo trae.
+    ENCUESTAS_ELIMINAR: 'encuestas.eliminar',
     // Actividades
     ACTIVIDADES_VER: 'actividades.ver',
     ACTIVIDADES_CREAR: 'actividades.crear',
@@ -133,6 +135,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         grupo: 'Encuestas',
         permisos: [
             { key: PERMISSIONS.ENCUESTAS_CREAR, label: 'Crear encuesta' },
+            { key: PERMISSIONS.ENCUESTAS_ELIMINAR, label: 'Eliminar encuesta', nota: 'Se elimina desde su detalle, así que necesita también «Crear encuesta» para abrir cualquiera. Las respuestas firmadas se conservan.' },
         ],
     },
     {

@@ -5,8 +5,8 @@ export interface FormPageProps {
   children: React.ReactNode;
   actions: React.ReactNode;
   onSubmit?: (e: React.FormEvent) => void;
-  /** Max width of the form inner container. Default 760. Use 960 for wider forms. */
-  maxWidth?: number;
+  /** Max width of the form inner container. Default 760. Use 960 for wider forms, 'none' for the full page. */
+  maxWidth?: number | 'none';
   /** Clases extra en el <form>, para estilos propios de una página. */
   className?: string;
 }

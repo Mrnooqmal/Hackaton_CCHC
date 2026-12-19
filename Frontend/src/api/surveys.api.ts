@@ -1,8 +1,14 @@
 import { apiRequest } from './client';
 import { renovarValesEnSilencio } from '../utils/valesTurno';
 
-export type SurveyAudienceType = 'todos' | 'cargo' | 'personalizado';
+export type SurveyAudienceType = 'todos' | 'obra' | 'cargo' | 'cuadrilla' | 'personalizado';
 export type SurveyQuestionType = 'multiple' | 'escala' | 'abierta';
+
+/** Una cuadrilla es un supervisor en una obra: el mismo supervisor en otra obra es otra. */
+export interface SurveyCrew {
+    obraId: string;
+    supervisorPersonaId: string;
+}
 
 export interface SurveyQuestion {
     questionId: string;
@@ -57,12 +63,24 @@ export interface Survey {
     createdBy?: string;
     audience: {
         tipo: SurveyAudienceType;
+        /** La obra, cuando es para toda una obra o para cargos de ella. */
+        obraId?: string | null;
+        /** El cargo, cuando es uno solo. */
         cargo?: string | null;
+        /** Todos los cargos elegidos; falta en las encuestas anteriores. */
+        cargos?: string[];
+        totalCuadrillas?: number;
+        /** Personas quitadas de los grupos elegidos. */
+        totalExcluidos?: number;
         // Cuántas personas se eligieron a mano. Los RUT en sí no se guardan: la
         // audiencia ya está resuelta en `recipients`.
         totalRuts?: number;
     };
     kitItemKey?: string | null;
+    /** Solo en el detalle. Anónima: se ven los resultados, no qué respondió cada persona. */
+    anonima?: boolean;
+    /** En una anónima, a quien la gestiona: los valores por pregunta, sin de quién son. */
+    respuestas?: Record<string, SurveyAnswer['value'][]>;
     // Solo en el detalle (`GET /surveys/{id}`). El listado no los trae: se sirve
     // de un índice que a propósito no proyecta ni las preguntas ni a los
     // destinatarios (ahí viven el RUT y las respuestas). En el detalle, quien no
@@ -93,9 +111,17 @@ export interface CreateSurveyPayload {
     titulo: string;
     descripcion?: string;
     preguntas: CreateSurveyQuestion[];
+    /** Sin este campo, el backend la crea anónima. */
+    anonima?: boolean;
     audienceType?: SurveyAudienceType;
-    cargoDestino?: string;
+    /** Con `audienceType` 'obra', a cuál; con 'cargo', la obra en que se buscan (sin ella, toda la empresa). */
+    obraDestino?: string;
+    cargosDestino?: string[];
+    cuadrillas?: SurveyCrew[];
+    /** personaIds que no la reciben aunque estén en un grupo elegido. */
+    excluidos?: string[];
     ruts?: string[];
+    kitItemKey?: string;
     empresaId?: string;
     estado?: string;
     createdBy?: string;
@@ -129,6 +155,9 @@ export const surveysApi = {
             body: JSON.stringify(payload),
         }),
 
+    /** La quita de la plataforma. El servidor conserva las respuestas firmadas. */
+    eliminar: (surveyId: string) =>
+        apiRequest<{ surveyId: string }>(`/surveys/${surveyId}/eliminar`, { method: 'POST' }),
     updateResponseStatus: async (surveyId: string, workerId: string, data: UpdateSurveyResponsePayload) => {
         const r = await apiRequest<{ message: string; recipient: SurveyRecipient; survey: Survey }>(
             `/surveys/${surveyId}/responses/${workerId}`,

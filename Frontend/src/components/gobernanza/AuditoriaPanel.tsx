@@ -56,6 +56,7 @@ const OPERACION_LABEL: Record<string, string> = {
     'admin.cambio_rol': 'Cambio de rol',
     'admin.roles_empresa': 'Cambio de roles y permisos',
     'admin.obra_eliminada': 'Eliminación de una obra',
+    'admin.encuesta_eliminada': 'Eliminación de una encuesta',
     'contencion.revocar_sesiones': 'Sesiones revocadas (contención)',
     'contencion.suspender_cuenta': 'Cuenta suspendida (contención)',
     'contencion.reactivar_cuenta': 'Cuenta reactivada',

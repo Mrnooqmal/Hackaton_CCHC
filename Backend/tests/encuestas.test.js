@@ -105,6 +105,65 @@ test('la encuesta asignada por RUT le aparece a quien se asignó, aunque sea adm
     assert.equal(paraOtro.miAsignacion, null);
 });
 
+// ─── Varios cargos, cuadrillas y personas quitadas ──────────────────────────
+
+const ids = (encuesta) => encuesta.recipients.map((r) => r.personaId).sort();
+
+test('por cargo admite varios cargos y quita a las personas excluidas', async () => {
+    const encuesta = await crearEncuesta({
+        audienceType: 'cargo', cargosDestino: ['CARPINTERO', 'ADMINISTRATIVO'], excluidos: [otro.personaId],
+    });
+    assert.deepEqual(ids(encuesta), [admin.personaId, trabajador.personaId].sort());
+    assert.deepEqual(encuesta.audience.cargos, ['CARPINTERO', 'ADMINISTRATIVO']);
+    assert.equal(encuesta.audience.totalExcluidos, 1);
+
+    // La forma anterior, con un solo cargo, sigue sirviendo.
+    const deUno = await crearEncuesta({ audienceType: 'cargo', cargoDestino: 'carpintero' });
+    assert.deepEqual(ids(deUno), [trabajador.personaId, otro.personaId].sort());
+});
+
+test('por cuadrilla llega al supervisor y a su gente en esa obra, sin repetir y sin los excluidos', async () => {
+    const personas = new PersonaService();
+    const antonio = (await personas.crear(tenantId, { rut: '15.555.555-6', nombre: 'Antonio', rol: 'supervisor', cargo: 'CARPINTERO' })).persona;
+    await personas.setAsignacionObra(tenantId, antonio.personaId, 'o-1', ['CARPINTERO']);
+    await personas.setAsignacionObra(tenantId, trabajador.personaId, 'o-1', ['CARPINTERO'], antonio.personaId);
+    // El mismo supervisor en otra obra es otra cuadrilla.
+    await personas.setAsignacionObra(tenantId, otro.personaId, 'o-2', ['CARPINTERO'], antonio.personaId);
+    const cuadrilla = { obraId: 'o-1', supervisorPersonaId: antonio.personaId };
+
+    const completa = await crearEncuesta({ audienceType: 'cuadrilla', cuadrillas: [cuadrilla, cuadrilla] });
+    assert.deepEqual(ids(completa), [antonio.personaId, trabajador.personaId].sort());
+    assert.equal(completa.recipients[0].asignaciones, undefined);
+
+    const sinSupervisor = await crearEncuesta({ audienceType: 'cuadrilla', cuadrillas: [cuadrilla], excluidos: [antonio.personaId] });
+    assert.deepEqual(ids(sinSupervisor), [trabajador.personaId]);
+
+    // El supervisor no está asignado a o-2: en Equipo su gente sale "Sin cuadrilla".
+    const pedir = (body) => encuestas.create(ev(admin, { permisos: PERMISOS_ADMIN, body: { titulo: 'x', preguntas: PREGUNTAS, ...body } }));
+    assert.equal((await pedir({ audienceType: 'cuadrilla', cuadrillas: [{ ...cuadrilla, obraId: 'o-2' }] })).statusCode, 400);
+    assert.equal((await pedir({ audienceType: 'cuadrilla', cuadrillas: [] })).statusCode, 400);
+    assert.equal((await pedir({ audienceType: 'cargo', cargosDestino: [] })).statusCode, 400);
+});
+
+test('por obra llega solo a quienes están asignados a ella', async () => {
+    const personas = new PersonaService();
+    await personas.setAsignacionObra(tenantId, trabajador.personaId, 'o-1', ['CARPINTERO']);
+    await personas.setAsignacionObra(tenantId, otro.personaId, 'o-2', ['CARPINTERO']);
+
+    const encuesta = await crearEncuesta({ audienceType: 'obra', obraDestino: 'o-1' });
+    assert.deepEqual(ids(encuesta), [trabajador.personaId]);
+    assert.equal(encuesta.audience.obraId, 'o-1');
+    assert.equal(encuesta.obraId, null);
+
+    // Un cargo dentro de la obra: no le llega a quien lo tiene en otra.
+    const porCargo = await crearEncuesta({ audienceType: 'cargo', cargosDestino: ['CARPINTERO'], obraDestino: 'o-1' });
+    assert.deepEqual(ids(porCargo), [trabajador.personaId]);
+
+    const pedir = (body) => encuestas.create(ev(admin, { permisos: PERMISOS_ADMIN, body: { titulo: 'x', preguntas: PREGUNTAS, audienceType: 'obra', ...body } }));
+    assert.equal((await pedir({})).statusCode, 400);
+    assert.equal((await pedir({ obraDestino: 'o-sin-gente' })).statusCode, 400);
+});
+
 test('el listado cuenta las preguntas y no expone a los destinatarios', async () => {
     await crearEncuesta({ audienceType: 'todos' });
     const [enLista] = await listar(admin, PERMISOS_ADMIN);
@@ -172,6 +231,71 @@ test('quien no es destinatario ni gestiona no ve la encuesta', async () => {
     const encuesta = await crearEncuesta({ audienceType: 'personalizado', ruts: [RUT_TRABAJADOR] });
     const res = await detalle(otro, encuesta.surveyId);
     assert.equal(res.statusCode, 404);
+});
+
+// ─── Anónima o con nombre ───────────────────────────────────────────────────
+
+const PREGUNTA_ANIMO = [{ questionId: 'q1', titulo: '¿Cómo estás?', tipo: 'multiple', opciones: ['Bien', 'Mal'] }];
+
+/** Responden el trabajador ("Mal") y el otro ("Bien"), con la firma simulada. */
+const responderAmbos = async (surveyId) => {
+    const { FirmaService } = require('../lib/services/FirmaService');
+    const crearOriginal = FirmaService.crear;
+    FirmaService.crear = async () => ({ signatureId: 'f-1', token: 't-1', fecha: '2026-12-19', timestamp: '2026-12-19T12:00:00.000Z' });
+    try {
+        for (const [persona, value] of [[trabajador, 'Mal'], [otro, 'Bien']]) {
+            const res = await encuestas.updateResponseStatus(ev(persona, {
+                pathParameters: { id: surveyId, workerId: persona.personaId },
+                body: { pin: '1234', responses: [{ questionId: 'q1', value }] },
+            }));
+            assert.equal(res.statusCode, 200, res.body);
+        }
+    } finally {
+        FirmaService.crear = crearOriginal;
+    }
+};
+const respuestaDe = (data, persona) => data.recipients.find((r) => r.personaId === persona.personaId).responses;
+
+test('anónima: quien gestiona recibe los resultados, no qué respondió cada persona', async () => {
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos', preguntas: PREGUNTA_ANIMO, anonima: true });
+    await responderAmbos(surveyId);
+    const data = cuerpo(await detalle(admin, surveyId, PERMISOS_ADMIN));
+    assert.equal(data.anonima, true);
+    // Por valor, no en el orden en que están los destinatarios.
+    assert.deepEqual(data.respuestas, { q1: ['Bien', 'Mal'] });
+    assert.equal(respuestaDe(data, trabajador), undefined);
+    assert.equal(respuestaDe(data, otro), undefined);
+
+    // Cada persona sigue viendo lo suyo, y nada más.
+    const propia = cuerpo(await detalle(trabajador, surveyId));
+    assert.deepEqual(respuestaDe(propia, trabajador), [{ questionId: 'q1', value: 'Mal' }]);
+    assert.equal(propia.respuestas, undefined);
+});
+
+test('una encuesta que no dice si es anónima (las anteriores) se trata como anónima', async () => {
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos', preguntas: PREGUNTA_ANIMO });
+    await responderAmbos(surveyId);
+    const clave = JSON.stringify([surveyId]);
+    const { anonima, ...anterior } = doble.tablas.SURVEYS_TABLE.get(clave);
+    assert.equal(anonima, true);
+    doble.tablas.SURVEYS_TABLE.set(clave, anterior);
+    const data = cuerpo(await detalle(admin, surveyId, PERMISOS_ADMIN));
+    assert.equal(data.anonima, true);
+    assert.equal(respuestaDe(data, trabajador), undefined);
+    assert.deepEqual(data.respuestas, { q1: ['Bien', 'Mal'] });
+});
+
+test('con nombre: quien gestiona ve qué respondió cada persona; un destinatario, solo lo suyo', async () => {
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos', preguntas: PREGUNTA_ANIMO, anonima: false });
+    await responderAmbos(surveyId);
+    const data = cuerpo(await detalle(admin, surveyId, PERMISOS_ADMIN));
+    assert.equal(data.anonima, false);
+    assert.deepEqual(respuestaDe(data, trabajador), [{ questionId: 'q1', value: 'Mal' }]);
+    assert.deepEqual(respuestaDe(data, otro), [{ questionId: 'q1', value: 'Bien' }]);
+
+    const propia = cuerpo(await detalle(trabajador, surveyId));
+    assert.deepEqual(propia.recipients.map((r) => r.personaId), [trabajador.personaId]);
+    assert.equal(propia.anonima, false);
 });
 
 // ─── La Ficha Básica de Salud ───────────────────────────────────────────────
@@ -319,4 +443,55 @@ test('sin permiso de ver personas, asignadoA de otra persona se rechaza; la prop
     const propia = await listarDe(trabajador, trabajador.personaId);
     assert.equal(propia.statusCode, 200, propia.body);
     assert.equal(cuerpo(propia).surveys.length, 1);
+});
+
+// ─── Eliminar ───────────────────────────────────────────────────────────────
+
+const eliminar = (persona, id, permisos = 'encuestas.eliminar') =>
+    encuestas.eliminar(ev(persona, { permisos, pathParameters: { id } }));
+
+test('eliminar tiene su propio permiso: por defecto, solo el administrador', async () => {
+    const { DEFAULT_ROLE_PRESETS } = require('../lib/permissions');
+    assert.deepEqual(Object.keys(DEFAULT_ROLE_PRESETS).filter((r) => DEFAULT_ROLE_PRESETS[r].includes('encuestas.eliminar')), ['admin']);
+
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos' });
+    // Ni crear encuestas ni haberla creado alcanza.
+    assert.equal((await eliminar(admin, surveyId, 'encuestas.crear')).statusCode, 403);
+    assert.equal((await listar(admin, PERMISOS_ADMIN)).length, 1);
+});
+
+test('eliminada no se lista, no se abre ni se responde; el registro y las respuestas se conservan', async () => {
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos', preguntas: PREGUNTA_ANIMO, anonima: false });
+    await responderAmbos(surveyId);
+    const queda = await crearEncuesta({ audienceType: 'personalizado', ruts: [RUT_ADMIN] });
+    const res = await eliminar(admin, surveyId);
+    assert.equal(res.statusCode, 200, res.body);
+
+    assert.deepEqual((await listar(admin, PERMISOS_ADMIN)).map((s) => s.surveyId), [queda.surveyId]);
+    assert.deepEqual((await listar(trabajador)).map((s) => s.surveyId), [queda.surveyId]);
+    assert.equal(cuerpo(await encuestas.list(ev(admin, { permisos: PERMISOS_ADMIN }))).alcance.personasAlcanzadas, 1);
+    assert.equal(cuerpo(await listarDe(admin, trabajador.personaId, PERMISOS_ADMIN)).surveys.length, 0);
+    assert.equal((await detalle(admin, surveyId, PERMISOS_ADMIN)).statusCode, 404);
+    assert.equal((await encuestas.updateResponseStatus(ev(admin, {
+        pathParameters: { id: surveyId, workerId: admin.personaId }, body: { pin: '1234', responses: [] },
+    }))).statusCode, 404);
+    assert.equal((await eliminar(admin, surveyId)).statusCode, 404);
+
+    const guardada = doble.items('SURVEYS_TABLE').find((s) => s.surveyId === surveyId);
+    assert.equal(guardada.eliminadaPor, admin.personaId);
+    assert.equal(guardada.recipients.filter((r) => r.firma && r.responsesCifradas).length, 2);
+    const registro = doble.items('AUDITORIA_ACCESOS_TABLE').find((e) => e.operacion === 'admin.encuesta_eliminada');
+    assert.equal(registro.recurso.id, surveyId);
+    assert.deepEqual(registro.detalle, { destinatarios: 3, respondidas: 2 });
+});
+
+test('no se elimina la encuesta de otra empresa ni la ficha de salud', async () => {
+    const { surveyId } = await crearEncuesta({ audienceType: 'todos' });
+    const deOtra = ev(admin, { permisos: 'encuestas.eliminar', pathParameters: { id: surveyId } });
+    deOtra.requestContext.authorizer.lambda.tenantId = 'otra-empresa';
+    assert.equal((await encuestas.eliminar(deOtra)).statusCode, 404);
+
+    const ficha = await sembrarFichaSalud();
+    assert.equal((await eliminar(admin, ficha)).statusCode, 409);
+    assert.equal((await detalle(trabajador, ficha)).statusCode, 200);
 });

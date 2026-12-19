@@ -628,6 +628,11 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
 - [ ] **13.3** `[J][P]` Como desarrollador quiero ver los resultados de una encuesta, para validar el detalle.
   - [ ] "Ver detalles" muestra las pestañas Preguntas y Destinatarios, con el avance de respuestas.
 
+- [ ] **13.3b** `[A]` Como desarrollador quiero eliminar una encuesta, para validar el permiso y la confirmación.
+  - [ ] Sin `encuestas.eliminar`, "Eliminar" no aparece en el detalle. Por defecto solo lo tiene el administrador.
+  - [ ] "Cancelar" no elimina nada; al confirmar, desaparece de la lista y de los pendientes de cada destinatario.
+  - [ ] La Ficha Básica de Salud no ofrece "Eliminar".
+
 ---
 
 ## 14. Incidentes

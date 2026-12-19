@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useObraContext } from '../context/ObraContext';
 import { Modal, Select, SegmentedControl, PageHeader } from '../components/ui';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 
@@ -227,13 +228,19 @@ export default function Inbox() {
 
     // Compose modal
     const [showCompose, setShowCompose] = useState(false);
-    const [recipients, setRecipients] = useState<InboxRecipient[]>([]);
+    const [recipientsCrudos, setRecipients] = useState<InboxRecipient[]>([]);
     const [loadingRecipients, setLoadingRecipients] = useState(false);
     const [composing, setComposing] = useState(false);
     const [composeObraId, setComposeObraId] = useState('');
-    // Catálogo del tenant (para los filtros de rol y cargo)
+    // Catálogo de roles del tenant (el de cargos lo trae useCargoCatalog)
     const [tenantRoleCatalog, setTenantRoleCatalog] = useState<{ id: string; nombre: string }[]>([]);
-    const [tenantCargoCatalog, setTenantCargoCatalog] = useState<string[]>([]);
+    const { cargos: cargoCatalog, nombreCargo } = useCargoCatalog();
+    // El backend manda el código del cargo, y varios separados por coma si la
+    // persona tiene más de uno en la obra. Aquí todo se ve y se filtra por nombre.
+    const recipients = useMemo(() => recipientsCrudos.map(r => {
+        const cargos = (r.cargo || '').split(', ').map(c => nombreCargo(c)).filter(Boolean);
+        return { ...r, cargos, cargo: cargos.join(', ') };
+    }), [recipientsCrudos, nombreCargo]);
     // Filtros del selector de destinatarios
     const [recipientSearch, setRecipientSearch] = useState('');
     const [showSuggestions, setShowSuggestions] = useState(false);
@@ -288,7 +295,7 @@ export default function Inbox() {
         return () => { active = false; };
     }, [currentUserId, user?.rol]);
 
-    // Carga roles y cargos del tenant una sola vez al abrir el modal
+    // Carga los roles del tenant una sola vez al abrir el modal
     useEffect(() => {
         if (!showCompose || !currentTenantId) return;
         if (tenantRoleCatalog.length === 0) {
@@ -296,15 +303,6 @@ export default function Inbox() {
                 .then(res => {
                     if (res.success && res.data?.roles?.length) {
                         setTenantRoleCatalog(res.data.roles);
-                    }
-                })
-                .catch(() => {});
-        }
-        if (tenantCargoCatalog.length === 0) {
-            tenantsApi.getCargos(currentTenantId)
-                .then(res => {
-                    if (res.success && res.data?.cargos) {
-                        setTenantCargoCatalog(res.data.cargos.map(c => c.label));
                     }
                 })
                 .catch(() => {});
@@ -554,14 +552,14 @@ export default function Inbox() {
         [rolesParaFiltros, rolesConRecipients]
     );
 
-    // Cargos del catálogo del tenant. Si aún no se cargó, fallback a los cargos
-    // de los recipients actuales para que los chips aparezcan de inmediato.
-    const cargosParaFiltros = useMemo(() => {
-        if (tenantCargoCatalog.length > 0) return tenantCargoCatalog;
-        return Array.from(new Set(recipients.map(r => r.cargo).filter(Boolean)));
-    }, [tenantCargoCatalog, recipients]);
+    // Cargos del catálogo del tenant, más los que alguien conserva aunque ya no
+    // estén en él.
+    const cargosParaFiltros = useMemo(
+        () => Array.from(new Set([...cargoCatalog.map(c => c.label), ...recipients.flatMap(r => r.cargos)])),
+        [cargoCatalog, recipients]
+    );
     const cargosConRecipients = useMemo(
-        () => new Set(recipients.map(r => r.cargo).filter(Boolean)),
+        () => new Set(recipients.flatMap(r => r.cargos)),
         [recipients]
     );
     const cargosDisabled = useMemo(
@@ -574,7 +572,7 @@ export default function Inbox() {
     const filteredRecipients = useMemo(() => {
         return recipients.filter(r => {
             const matchesRol = rolFilters.length === 0 || rolFilters.includes(r.rol);
-            const matchesCargo = cargoFilters.length === 0 || cargoFilters.includes(r.cargo);
+            const matchesCargo = cargoFilters.length === 0 || r.cargos.some(c => cargoFilters.includes(c));
             return matchesRol && matchesCargo;
         });
     }, [recipients, rolFilters, cargoFilters]);

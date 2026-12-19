@@ -27,6 +27,7 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 | Permiso | Por qué |
 | --- | --- |
 | **Eliminar obra** | Saca la obra de la plataforma y deja a su equipo sin asignación. |
+| **Eliminar encuesta** | La encuesta y sus resultados dejan de verse para todos. |
 | **Restablecer PIN de firma** | Quien lo tiene puede dejar a cualquiera sin poder firmar. |
 | **Habilitar la Ficha Básica de Salud** | Decide si se recolectan datos de salud de todo el personal. |
 | **Derechos de los titulares** | Ve qué pidió cada persona sobre sus datos y decide sobre ellos. |
@@ -74,6 +75,7 @@ configuración.
 | Calificar accidente | Sí | Sí | Sí |  |  |
 | **Encuestas** | | | | | |
 | Crear encuesta | Sí | Sí | Sí |  |  |
+| Eliminar encuesta | Sí |  |  |  |  |
 | **Actividades** | | | | | |
 | Ver actividades | Sí | Sí | Sí | Sí | Sí |
 | Crear actividad | Sí | Sí | Sí | Sí |  |

@@ -22,6 +22,7 @@ const anotarRespuestasSalud = (encuestas, tenantId) => {
 const { PersonaService } = require('../../lib/services/PersonaService');
 const { TenantService } = require('../../lib/services/TenantService');
 const { consentimientoVigente } = require('../../lib/gobernanza/consentimiento');
+const auditoria = require('../../lib/gobernanza/auditoria');
 const { eventBus } = require('../../lib/events/EventBus');
 const { FirmaService } = require('../../lib/services/FirmaService');
 const { ValeFirmaService } = require('../../lib/services/ValeFirmaService');
@@ -35,14 +36,17 @@ const {
     descifrarEncuestaDeTenant,
 } = require('../../lib/arregloSensible');
 
-/** Encuesta de la empresa de la sesión, o null. La tabla se indexa por surveyId. */
+/**
+ * Encuesta de la empresa de la sesión, o null. La tabla se indexa por surveyId.
+ * Una eliminada conserva su registro, pero para la plataforma no existe.
+ */
 const encuestaDelTenant = async (surveyId, sesion) => {
     const res = await docClient.send(new GetCommand({
         TableName: TABLE_NAME,
         Key: { surveyId },
     }));
     const encuesta = res.Item;
-    return encuesta && encuesta.tenantId === sesion.tenantId ? encuesta : null;
+    return encuesta && encuesta.tenantId === sesion.tenantId && !encuesta.eliminadaEn ? encuesta : null;
 };
 
 const TABLE_NAME = process.env.SURVEYS_TABLE || 'Surveys';
@@ -51,6 +55,28 @@ const QUESTION_TYPES = ['multiple', 'escala', 'abierta'];
 
 /** Id del destinatario: `personaId` desde el modelo unificado, `workerId` antes. */
 const idDestinatario = (r) => r?.personaId || r?.workerId || null;
+
+/**
+ * Anónima: quien la gestiona ve los resultados, no qué respondió cada persona.
+ * Es lo que vale si la encuesta no lo dice: las creadas antes de esta opción se
+ * respondieron sin avisar que se vería a cada quien.
+ */
+const esAnonima = (encuesta) => encuesta?.anonima !== false;
+
+/**
+ * Las respuestas por pregunta, sin de quién son. Van ordenadas por su valor: en
+ * el orden de los destinatarios, la posición diría quién respondió qué.
+ */
+const respuestasSinNombre = (recipients) => {
+    const porPregunta = {};
+    for (const r of recipients) {
+        for (const { questionId, value } of r.responses || []) {
+            if (questionId) (porPregunta[questionId] ||= []).push(value);
+        }
+    }
+    Object.values(porPregunta).forEach((valores) => valores.sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true })));
+    return porPregunta;
+};
 
 /** La Ficha Básica de Salud de la empresa: sus respuestas son datos de salud. */
 const esFichaSalud = (encuesta) => encuesta?.surveyId === idEncuestaSalud(encuesta?.tenantId);
@@ -63,13 +89,17 @@ const esFichaSalud = (encuesta) => encuesta?.surveyId === idEncuestaSalud(encues
  * proyección obligaría a recrear el índice, y además volvería a copiar esos
  * datos. Se leen por clave, en lotes de 100 (el máximo de BatchGet), y lo que
  * DynamoDB deja sin procesar se reintenta.
+ *
+ * De aquí sale también si está eliminada (el índice no lo sabe). La lectura es
+ * consistente para que no reaparezca en la lista justo después de eliminarla.
  */
 const leerContenido = async (surveyIds) => {
     const porId = new Map();
     for (let i = 0; i < surveyIds.length; i += 100) {
         let pendientes = { [TABLE_NAME]: {
             Keys: surveyIds.slice(i, i + 100).map((surveyId) => ({ surveyId })),
-            ProjectionExpression: 'surveyId, preguntas, recipients',
+            ProjectionExpression: 'surveyId, preguntas, recipients, eliminadaEn',
+            ConsistentRead: true,
         } };
         for (let intento = 0; pendientes && intento < 5; intento++) {
             const res = await docClient.send(new BatchGetCommand({ RequestItems: pendientes }));
@@ -152,15 +182,40 @@ const scanAllWorkers = async (tenantId) => {
         rut: p.rut,
         cargo: p.cargo,
         tenantId: p.tenantId,
-        habilitado: p.habilitado
+        habilitado: p.habilitado,
+        // Para resolver cuadrillas. No pasa al destinatario: `construirDestinatario` elige los campos.
+        asignaciones: p.asignaciones || [],
     }));
 };
 
-const buildRecipients = (workers, audience, llave, llaveSalud) => {
+/**
+ * Las personas de una cuadrilla: el supervisor y quienes lo tienen asignado en
+ * esa obra. El vínculo es por obra (`asignaciones[].supervisorPersonaId`). Si el
+ * supervisor ya no está en la obra no hay cuadrilla, igual que en Equipo.
+ */
+const personasDeCuadrilla = (workers, { obraId, supervisorPersonaId }) => {
+    const enObra = (w) => (w.asignaciones || []).find((a) => a.obraId === obraId);
+    const supervisor = workers.find((w) => w.personaId === supervisorPersonaId);
+    if (!supervisor || !enObra(supervisor)) return [];
+    return [supervisor, ...workers.filter((w) => enObra(w)?.supervisorPersonaId === supervisorPersonaId)];
+};
+
+/** A quiénes apunta la audiencia, antes de quitar a nadie. */
+const personasDeAudiencia = (workers, audience) => {
     let targetWorkers = workers;
 
     if (audience.tipo === 'cargo') {
-        targetWorkers = workers.filter((w) => w.cargo?.toLowerCase() === (audience.cargo || '').toLowerCase());
+        const cargos = new Set(audience.cargos.map((c) => c.toLowerCase()));
+        targetWorkers = targetWorkers.filter((w) => w.cargo && cargos.has(w.cargo.toLowerCase()));
+    }
+
+    // Toda la obra, o los cargos dentro de ella.
+    if (audience.obraId) {
+        targetWorkers = targetWorkers.filter((w) => w.asignaciones.some((a) => a.obraId === audience.obraId));
+    }
+
+    if (audience.tipo === 'cuadrilla') {
+        targetWorkers = audience.cuadrillas.flatMap((c) => personasDeCuadrilla(workers, c));
     }
 
     if (audience.tipo === 'personalizado') {
@@ -175,9 +230,18 @@ const buildRecipients = (workers, audience, llave, llaveSalud) => {
         }
     });
 
-    return Array.from(uniqueWorkers.values())
-        .map((worker) => construirDestinatario(worker, {}, llave, llaveSalud));
+    return Array.from(uniqueWorkers.values());
 };
+
+/** Los cargos pedidos: `cargosDestino` (varios) o `cargoDestino` (uno, la forma anterior). */
+const cargosPedidos = (body) => {
+    const lista = Array.isArray(body.cargosDestino) ? body.cargosDestino : [body.cargoDestino];
+    return [...new Set(lista.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim()))];
+};
+
+const cuadrillasPedidas = (body) => (Array.isArray(body.cuadrillas) ? body.cuadrillas : [])
+    .filter((c) => c && typeof c.obraId === 'string' && c.obraId && typeof c.supervisorPersonaId === 'string' && c.supervisorPersonaId)
+    .map(({ obraId, supervisorPersonaId }) => ({ obraId, supervisorPersonaId }));
 
 const calculateStats = (recipients = []) => {
     const responded = recipients.filter((r) => r.estado === 'respondida').length;
@@ -250,12 +314,24 @@ module.exports.create = async (event) => {
         }
 
         const audienceType = body.audienceType || 'todos';
-        if (!['todos', 'cargo', 'personalizado'].includes(audienceType)) {
+        if (!['todos', 'obra', 'cargo', 'cuadrilla', 'personalizado'].includes(audienceType)) {
             return error('Tipo de audiencia inválido');
         }
 
-        if (audienceType === 'cargo' && !body.cargoDestino) {
+        // Con `cargo` es opcional: sin obra (vista de empresa) son los cargos de toda la empresa.
+        const obraDestino = ['obra', 'cargo'].includes(audienceType) && typeof body.obraDestino === 'string' ? body.obraDestino : null;
+        if (audienceType === 'obra' && !obraDestino) {
+            return error('Debe indicar la obra destino');
+        }
+
+        const cargos = audienceType === 'cargo' ? cargosPedidos(body) : [];
+        if (audienceType === 'cargo' && cargos.length === 0) {
             return error('Debe indicar el cargo destino para la audiencia por cargo');
+        }
+
+        const cuadrillas = audienceType === 'cuadrilla' ? cuadrillasPedidas(body) : [];
+        if (audienceType === 'cuadrilla' && cuadrillas.length === 0) {
+            return error('Debe indicar al menos una cuadrilla');
         }
 
         if (audienceType === 'personalizado' && (!Array.isArray(body.ruts) || body.ruts.length === 0)) {
@@ -270,11 +346,11 @@ module.exports.create = async (event) => {
             llaveDeArreglos(tenantId), llaveSaludDe(tenantId),
         ]);
         const workers = await scanAllWorkers(tenantId);
-        const recipients = buildRecipients(workers, {
-            tipo: audienceType,
-            cargo: body.cargoDestino,
-            ruts: body.ruts,
-        }, llaveArreglos, llaveSalud);
+        const apuntadas = personasDeAudiencia(workers, { tipo: audienceType, obraId: obraDestino, cargos, cuadrillas, ruts: body.ruts });
+        // Personas que quien crea la encuesta sacó de los grupos elegidos.
+        const excluidas = new Set(Array.isArray(body.excluidos) ? body.excluidos : []);
+        const incluidas = apuntadas.filter((w) => !excluidas.has(w.personaId));
+        const recipients = incluidas.map((w) => construirDestinatario(w, {}, llaveArreglos, llaveSalud));
 
         if (recipients.length === 0) {
             return error('No se encontraron trabajadores para la audiencia seleccionada');
@@ -289,10 +365,20 @@ module.exports.create = async (event) => {
             tenantId,
             obraId: body.obraId || null,
             estado: body.estado || 'activa',
+            // Se decide al crearla y no cambia: quien responde lo hace sabiendo quién lo verá.
+            anonima: body.anonima !== false,
             createdBy: sesion.personaId,
             audience: {
                 tipo: audienceType,
-                cargo: body.cargoDestino || null,
+                // A quién apunta, no de qué obra es la encuesta: `survey.obraId`
+                // ata el vale de firma sin conexión y aquí no debe cambiar.
+                obraId: obraDestino,
+                cargo: cargos.length === 1 ? cargos[0] : null,
+                cargos,
+                // Solo cuántas: quiénes las forman ya está en `recipients`, y
+                // `audience` la recibe toda la empresa en el listado.
+                totalCuadrillas: cuadrillas.length,
+                totalExcluidos: apuntadas.length - incluidas.length,
                 // Solo el número. Los RUT se usan para resolver la audiencia y
                 // ahí terminan: quién quedó dentro ya está en `recipients`, y la
                 // pantalla solo muestra "N trabajador(es)". Un dato cifrado que
@@ -372,6 +458,11 @@ module.exports.list = async (event) => {
         // mandarlos: el listado nunca los expone, así que tampoco los descifra.
         let visibles = items.map(({ recipients, preguntas, ...resto }) => resto);
         const contenido = await leerContenido(visibles.map((e) => e.surveyId));
+        visibles = visibles.filter((e) => {
+            if (!contenido.get(e.surveyId)?.eliminadaEn) return true;
+            contenido.delete(e.surveyId);
+            return false;
+        });
 
         // `?asignadoA=<personaId>`: las encuestas de UNA persona, para su ficha.
         // Solo a quien puede ver el detalle de personas (el mismo permiso que ya
@@ -446,7 +537,15 @@ module.exports.get = conAuditoriaSalud(async (event) => {
         const visible = await descifrarEncuestaDeTenant(encuesta, sesion.tenantId);
         const propio = (r) => idDestinatario(r) === sesion.personaId;
         let recipients = visible.recipients || [];
-        if (!gestiona) {
+        let respuestas;
+        if (gestiona && esAnonima(encuesta) && !esFichaSalud(encuesta)) {
+            respuestas = respuestasSinNombre(recipients);
+            recipients = recipients.map((r) => {
+                if (propio(r)) return r;
+                const { responses, ...sinRespuestas } = r;
+                return sinRespuestas;
+            });
+        } else if (!gestiona) {
             recipients = recipients.filter(propio);
         } else if (esFichaSalud(encuesta) && !sesionPuede(sesion, PERMISSIONS.PERSONA_VIGILANCIA_SALUD)) {
             // Gestionar encuestas no es ver datos de salud: quién respondió sí,
@@ -477,6 +576,8 @@ module.exports.get = conAuditoriaSalud(async (event) => {
         return success({
             ...visible,
             recipients,
+            anonima: esAnonima(encuesta),
+            ...(respuestas ? { respuestas } : {}),
             esFichaSalud: esFichaSalud(encuesta),
             stats: visible.stats || calculateStats(visible.recipients || []),
         });
@@ -668,6 +769,61 @@ module.exports.updateResponseStatus = async (event) => {
 }
 
 /**
+ * POST /surveys/{id}/eliminar - Eliminar una encuesta de la plataforma.
+ *
+ * Es una baja lógica, como la de una obra: deja de listarse, de abrirse y de
+ * responderse, pero el registro queda, porque cada respuesta está firmada con
+ * PIN y es evidencia que la empresa conserva. POST y no DELETE: el cliente no
+ * repite los POST por su cuenta.
+ */
+module.exports.eliminar = async (event) => {
+    try {
+        const ses = conSesion(event);
+        if (!ses.ok) return ses.respuesta;
+        const sesion = ses.sesion;
+        if (!sesionPuede(sesion, PERMISSIONS.ENCUESTAS_ELIMINAR)) {
+            return error('No tienes permiso para eliminar encuestas', 403);
+        }
+
+        const { id } = event.pathParameters || {};
+        if (!id) return error('ID de encuesta requerido');
+        const encuesta = await encuestaDelTenant(id, sesion);
+        if (!encuesta) return error('Encuesta no encontrada', 404);
+        // Se crea y se sincroniza sola: quitarla es apagarla en Mi Empresa.
+        if (esFichaSalud(encuesta)) {
+            return error('La Ficha Básica de Salud no se elimina: se deshabilita en Mi Empresa.', 409);
+        }
+
+        try {
+            await docClient.send(new UpdateCommand({
+                TableName: TABLE_NAME,
+                Key: { surveyId: id },
+                UpdateExpression: 'SET eliminadaEn = :ahora, eliminadaPor = :quien, updatedAt = :ahora',
+                ConditionExpression: 'attribute_exists(surveyId) AND attribute_not_exists(eliminadaEn)',
+                ExpressionAttributeValues: { ':ahora': new Date().toISOString(), ':quien': sesion.personaId },
+            }));
+        } catch (err) {
+            // Otra persona la eliminó entre la lectura y esto.
+            if (err.name === 'ConditionalCheckFailedException') return error('Encuesta no encontrada', 404);
+            throw err;
+        }
+
+        const { totalRecipients, responded } = calculateStats(encuesta.recipients);
+        await auditoria.registrar({
+            tenantId: sesion.tenantId, operacion: 'admin.encuesta_eliminada',
+            actor: { tipo: 'persona', id: sesion.personaId, rol: sesion.rol },
+            recurso: { tipo: 'encuesta', id },
+            origen: auditoria.origenDe(event),
+            detalle: { destinatarios: totalRecipients, respondidas: responded },
+        });
+        return success({ surveyId: id });
+    } catch (err) {
+        console.error('Error deleting survey:', err);
+        return error('Error interno al eliminar la encuesta', 500);
+    }
+};
+
+/**
  * Una sola función para el módulo (8 de noviembre de 2026). Eran cuatro, y cada
  * función con ruta HTTP suma 4 recursos al stack contra el tope de 500 (D-16).
  * Las rutas siguen declaradas una por una en `serverless.yml`, con su
@@ -679,6 +835,7 @@ const RUTAS_SURVEYS = {
     'GET /surveys': module.exports.list,
     'GET /surveys/{id}': module.exports.get,
     'POST /surveys/{id}/responses/{workerId}': module.exports.updateResponseStatus,
+    'POST /surveys/{id}/eliminar': module.exports.eliminar,
 };
 module.exports.enrutar = async (event, contexto) => {
     const atender = RUTAS_SURVEYS[event?.routeKey];

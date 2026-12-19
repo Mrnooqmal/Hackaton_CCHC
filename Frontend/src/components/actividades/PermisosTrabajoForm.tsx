@@ -1,5 +1,6 @@
 import type { PermisoTrabajo, PermisoTrabajoTipo, PermisosTrabajoDef } from '../../api/client';
 import { Select } from '../ui';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 
 interface WorkerOption { personaId: string; nombre: string; apellido?: string; cargo?: string; }
 
@@ -17,6 +18,7 @@ const RESPUESTAS: { value: 'si' | 'no' | 'na'; label: string }[] = [
 ];
 
 export default function PermisosTrabajoForm({ value, onChange, permisosDef, workers }: Props) {
+    const { nombreCargo } = useCargoCatalog();
     const tipos = Object.keys(permisosDef) as PermisoTrabajoTipo[];
 
     const permisoDe = (tipo: PermisoTrabajoTipo) => value.find((p) => p.tipo === tipo);
@@ -76,7 +78,7 @@ export default function PermisosTrabajoForm({ value, onChange, permisosDef, work
                                             options={workers.map((w) => ({
                                                 value: w.personaId,
                                                 label: `${w.nombre} ${w.apellido || ''}`.trim(),
-                                                description: w.cargo,
+                                                description: nombreCargo(w.cargo) || undefined,
                                             }))}
                                         />
                                     </div>

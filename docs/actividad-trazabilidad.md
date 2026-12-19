@@ -107,6 +107,7 @@ Lo que se audita hoy, con su punto exacto en el código:
 | `caso.reclasificacion` | `handlers/incidents-module/handler.js` | tipo anterior y nuevo del caso, no el motivo |
 | `admin.cambio_rol`, `admin.roles_empresa` | `handlers/tenants-module`, `personas-module` | el rol nuevo |
 | `admin.obra_eliminada` | `handlers/obras-module` | cuántas personas se retiraron de la obra |
+| `admin.encuesta_eliminada` | `handlers/surveys` | cuántos destinatarios tenía y cuántos habían respondido |
 | `derechos.*` (11) | `handlers/gobernanza/derechos.js`, `titular.js` | el flujo completo de una solicitud del titular |
 | `contencion.*` (5) | `lib/gobernanza/contencion.js` | operador, motivo y alcance |
 | `auditoria.consulta` | `handlers/gobernanza/auditoria.js` | **quien investiga también deja rastro**, con los filtros que usó |

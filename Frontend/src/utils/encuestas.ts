@@ -2,20 +2,31 @@
  * Lo que comparten las pantallas de Encuestas: el listado, el detalle y la de
  * responder. Formatos de texto y el armado de la respuesta que se firma.
  */
-import type { Survey, SurveyAnswer, SurveyQuestion, SurveyQuestionType } from '../api/client';
+import type { Survey, SurveyAnswer, SurveyQuestion } from '../api/client';
+import { plural } from './plural';
 
-export const etiquetaTipoPregunta = (tipo: SurveyQuestionType): string => {
-    switch (tipo) {
-        case 'multiple': return 'Selección múltiple';
-        case 'escala': return 'Escala 1–N';
-        case 'abierta': return 'Pregunta abierta';
-        default: return tipo;
-    }
-};
-
-export const etiquetaAudiencia = (survey: Survey): string => {
+/**
+ * `nombreCargo` (de `useCargoCatalog`) y `obras`: la audiencia guarda el código
+ * del cargo y el id de la obra, no sus nombres.
+ */
+export const etiquetaAudiencia = (
+    survey: Survey,
+    nombreCargo: (codigo?: string | null) => string,
+    obras: { obraId: string; nombre: string }[],
+): string => {
     if (survey.esFichaSalud) return 'Trabajadores nuevos';
-    if (survey.audience?.tipo === 'cargo') return `Cargo: ${survey.audience.cargo}`;
+    const audiencia = survey.audience;
+    const menos = audiencia?.totalExcluidos ? `, menos ${plural(audiencia.totalExcluidos, 'persona', 'personas')}` : '';
+    if (audiencia?.tipo === 'obra') {
+        const obra = obras.find((o) => o.obraId === audiencia.obraId);
+        return obra ? `Toda la obra: ${obra.nombre}` : 'Toda la obra';
+    }
+    if (audiencia?.tipo === 'cargo') {
+        const cargos = audiencia.cargos?.length ? audiencia.cargos : [audiencia.cargo];
+        const nombres = cargos.map((c) => nombreCargo(c));
+        return `${cargos.length === 1 ? 'Cargo' : 'Cargos'}: ${cargos.length > 3 ? `${nombres.slice(0, 2).join(', ')} y ${cargos.length - 2} más` : nombres.join(', ')}${menos}`;
+    }
+    if (audiencia?.tipo === 'cuadrilla') return plural(audiencia.totalCuadrillas ?? 0, 'cuadrilla', 'cuadrillas') + menos;
     if (survey.audience?.tipo === 'personalizado') return `Lista personalizada (${survey.audience.totalRuts ?? 0})`;
     return 'Todos los trabajadores';
 };
@@ -45,6 +56,30 @@ export const antiguedadAsignacion = (desde?: string | null, ahora = new Date()):
 
 export const porcentaje = (parte: number, total: number): number =>
     total > 0 ? Math.round((parte / total) * 100) : 0;
+
+export interface EstadoAvance {
+    total: number;
+    respondidas: number;
+    pct: number;
+    completada: boolean;
+    /** Pasó el primer día y nadie ha respondido. */
+    sinRespuestas: boolean;
+    /** Clase de `.survey-row` que da el color del estado. */
+    tono: '' | 'is-completada' | 'is-sin-respuestas';
+}
+
+/** Cómo va una encuesta: lo mismo en la lista y en su detalle. */
+export const estadoAvance = (survey: Survey): EstadoAvance => {
+    const total = survey.stats?.totalRecipients ?? survey.recipients?.length ?? 0;
+    const respondidas = survey.stats?.responded ?? survey.recipients?.filter((r) => r.estado === 'respondida').length ?? 0;
+    const completada = survey.estado === 'completada';
+    const sinRespuestas = !completada && total > 0 && respondidas === 0 && antiguedadAsignacion(survey.createdAt) !== 'Nueva';
+    return {
+        total, respondidas, completada, sinRespuestas,
+        pct: completada ? 100 : porcentaje(respondidas, total),
+        tono: completada ? 'is-completada' : sinRespuestas ? 'is-sin-respuestas' : '',
+    };
+};
 
 export type ValoresRespuesta = Record<string, string | number>;
 
@@ -98,6 +133,8 @@ export interface EncuestaEnCache {
     esFichaSalud?: boolean;
     /** Obra de la encuesta (null si es de la empresa): ata el vale de firma. */
     obraId?: string | null;
+    /** Falta en las copias guardadas antes de que existiera la opción. */
+    anonima?: boolean;
 }
 
 export const guardarPreguntasEnCache = (survey: Survey): void => {
@@ -115,6 +152,7 @@ export const guardarPreguntasEnCache = (survey: Survey): void => {
         preguntas: survey.preguntas,
         esFichaSalud: survey.esFichaSalud,
         obraId: survey.obraId ?? null,
+        anonima: survey.anonima,
     };
     try {
         localStorage.setItem(CLAVE_CACHE(survey.surveyId), JSON.stringify(copia));

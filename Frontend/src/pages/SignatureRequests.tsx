@@ -33,6 +33,7 @@ import { PERMISSIONS } from '../permissions';
 import ConfirmModal from '../components/ConfirmModal';
 import PinInput from '../components/PinInput';
 import { useOfflineSignature, type OfflinePendingSignature } from '../hooks/useOfflineSignature';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 import { Modal, AlertBanner, PageHeader } from '../components/ui';
@@ -43,6 +44,7 @@ type TabType = 'pendientes' | 'historial';
 
 export default function SignatureRequests() {
     const { user, hasPermission } = useAuth();
+    const { nombreCargo } = useCargoCatalog();
     const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
     const { isOnline, pendingCount, getPendingSignatures } = useOfflineSignature();
     // La lista no se pudo cargar por falta de señal: ni "0 solicitudes" ni "No hay pendientes".
@@ -1152,7 +1154,7 @@ export default function SignatureRequests() {
                                                             )}
                                                         </div>
                                                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                                            {worker.cargo} • {worker.rut}
+                                                            {[nombreCargo(worker.cargo), worker.rut].filter(Boolean).join(' • ')}
                                                         </div>
                                                     </div>
                                                 </label>

@@ -7,6 +7,7 @@ import WorkerPicker from '../components/actividades/WorkerPicker';
 import PlanificacionDiariaForm from '../components/actividades/PlanificacionDiariaForm';
 import PermisosTrabajoForm from '../components/actividades/PermisosTrabajoForm';
 import { ACTIVITY_TYPES, CAPACITACION_SUBTIPOS, FRECUENCIA_OPCIONES, labelFrecuencia } from '../utils/actividadCatalogos';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useNuevaActividad, TIPOS_CON_PLANIFICACION, TIPOS_CON_PERMISOS } from '../hooks/useNuevaActividad';
 
 export default function ActivityNueva() {
@@ -14,6 +15,7 @@ export default function ActivityNueva() {
     const location = useLocation();
     const { selectedObraId } = useObraContext();
     const { toast } = useToast();
+    const { nombreCargo } = useCargoCatalog();
 
     // Formulario, catálogos, trabajadores y envío: compartidos con la ficha de la persona.
     const { form, setForm, workers, catalogos, permisosDef, enviando: submitting, grupoDelRelator, alternarAsistente: toggleAttendee, crear } =
@@ -212,7 +214,7 @@ export default function ActivityNueva() {
                             searchable
                             value={form.relatorId}
                             onChange={(v) => setForm((prev) => ({ ...prev, relatorId: v }))}
-                            options={workers.map((w) => ({ value: w.personaId, label: `${w.nombre} ${w.apellido || ''}`.trim(), description: w.cargo }))}
+                            options={workers.map((w) => ({ value: w.personaId, label: `${w.nombre} ${w.apellido || ''}`.trim(), description: nombreCargo(w.cargo) || undefined }))}
                         />
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>

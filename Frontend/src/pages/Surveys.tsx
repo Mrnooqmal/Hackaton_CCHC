@@ -5,18 +5,22 @@ import {
     FiPlus,
     FiCheckCircle,
     FiAlertCircle,
+    FiArrowDown,
     FiChevronRight,
     FiClipboard,
     FiSearch,
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
+import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
-import { PageHeader, SegmentedControl } from '../components/ui';
-import { SurveyStatTileSkeleton, SurveyRowSectionSkeleton, SurveyCardSkeleton } from '../components/surveys/SurveysSkeleton';
-import { antiguedadAsignacion, etiquetaAudiencia, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, porcentaje } from '../utils/encuestas';
+import { PageHeader } from '../components/ui';
+import { SurveyRowsSkeleton } from '../components/surveys/SurveysSkeleton';
+import { Avance, FechaIndice, Llenado } from '../components/surveys/PiezasEncuesta';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
+import { antiguedadAsignacion, estadoAvance, etiquetaAudiencia, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, porcentaje } from '../utils/encuestas';
 
 type Pestana = 'created' | 'assigned';
 
@@ -25,6 +29,8 @@ const coincideBusqueda = (survey: SurveyListItem, busqueda: string) => {
     if (!q) return true;
     return survey.titulo.toLowerCase().includes(q) || (survey.descripcion || '').toLowerCase().includes(q);
 };
+
+const fechaMs = (survey: SurveyListItem) => new Date(survey.createdAt || 0).getTime() || 0;
 
 /**
  * Encuestas: las que gestiono y las que me asignaron.
@@ -43,6 +49,8 @@ export default function Surveys() {
     const { user, hasPermission } = useAuth();
     const { pendingCount } = useOfflineSignature();
     const hay = useHaySenal();
+    const { nombreCargo } = useCargoCatalog();
+    const { obras } = useObraContext();
     const canManageSurveys = hasPermission(PERMISSIONS.ENCUESTAS_CREAR);
     const [surveys, setSurveys] = useState<SurveyListItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -53,10 +61,8 @@ export default function Surveys() {
     );
     const [showOnlyMine, setShowOnlyMine] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    // "Trabajadores alcanzados N de M": lo calcula el backend (personas
-    // distintas). Antes se sumaban los destinatarios de cada encuesta y el total
-    // salía de otra lista: "48 de 0 en la obra" (prueba en terreno, 11-nov-2026).
-    const [alcance, setAlcance] = useState<{ personasAlcanzadas: number; totalPersonas: number } | null>(null);
+    // La fecha de creación es el índice de la lista: lo último creado va primero.
+    const [masRecientes, setMasRecientes] = useState(true);
     // La lista no se pudo cargar por falta de señal: no se muestran ceros.
     const [sinDatos, setSinDatos] = useState(false);
 
@@ -67,7 +73,6 @@ export default function Surveys() {
             const res = await surveysApi.list();
             if (res.success && res.data) {
                 setSurveys(res.data.surveys || []);
-                setAlcance(res.data.alcance || null);
                 setSinDatos(false);
                 precargarPendientes(res.data.surveys || []);
             } else if (res.sinRed) {
@@ -115,34 +120,30 @@ export default function Surveys() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingCount]);
 
-    const coincide = (survey: SurveyListItem) => coincideBusqueda(survey, searchQuery);
-
     const mySurveys = useMemo(
         () => surveys.filter((s) => s.createdBy === user?.personaId),
         [surveys, user?.personaId]
     );
 
     const createdVisible = useMemo(
-        () => (showOnlyMine ? mySurveys : surveys).filter((s) => coincideBusqueda(s, searchQuery)),
-        [showOnlyMine, mySurveys, surveys, searchQuery]
+        () => (showOnlyMine ? mySurveys : surveys)
+            .filter((s) => coincideBusqueda(s, searchQuery))
+            .sort((a, b) => (masRecientes ? 1 : -1) * (fechaMs(b) - fechaMs(a))),
+        [showOnlyMine, mySurveys, surveys, searchQuery, masRecientes]
     );
 
-    const asignadas = useMemo(() => surveys.filter((s) => s.miAsignacion), [surveys]);
+    const asignadas = useMemo(
+        () => surveys.filter((s) => s.miAsignacion).sort((a, b) => fechaMs(b) - fechaMs(a)),
+        [surveys]
+    );
     const pendientesTotal = asignadas.filter((s) => s.miAsignacion?.estado !== 'respondida').length;
-
-    const globalStats = useMemo(() => {
-        // La tasa es por asignación (respondidas / asignadas): ahí sí se suman.
-        const asignaciones = surveys.reduce((acc, s) => acc + (s.stats?.totalRecipients || 0), 0);
-        const respondidas = surveys.reduce((acc, s) => acc + (s.stats?.responded || 0), 0);
-        return {
-            total: surveys.length,
-            activas: surveys.filter((s) => s.estado !== 'completada').length,
-            tasa: porcentaje(respondidas, asignaciones),
-        };
-    }, [surveys]);
 
     // Quien no gestiona encuestas no tiene pestañas: solo ve lo suyo.
     const pestana: Pestana = canManageSurveys ? activeTab : 'assigned';
+
+    /** Nada cargado y sin señal: ni ceros ni "Estás al día". */
+    const noDisponible = sinDatos && surveys.length === 0;
+    const buscando = searchQuery.trim() !== '';
 
     const renderFilaAsignada = (survey: SurveyListItem) => {
         const respondida = survey.miAsignacion?.estado === 'respondida';
@@ -150,195 +151,137 @@ export default function Surveys() {
             ? `Respondida el ${fechaCorta(survey.miAsignacion?.respondedAt)}`
             : survey.esFichaSalud
                 ? 'Asignada automáticamente al ingresar a la obra'
-                : `Asignada el ${fechaCorta(survey.createdAt)}`;
-        const chip = respondida ? 'Respondida' : antiguedadAsignacion(survey.createdAt);
+                : '';
+        const antiguedad = antiguedadAsignacion(survey.createdAt);
         return (
             <li key={survey.surveyId}>
                 <Link
                     to={respondida ? `/surveys/${survey.surveyId}` : `/surveys/${survey.surveyId}/responder`}
-                    className="survey-row"
+                    className={`survey-row ${respondida ? 'is-respondida' : ''}`}
                     aria-label={respondida ? `Ver ${survey.titulo}` : `Responder ${survey.titulo}`}
                 >
-                    <span className="survey-row-icon" aria-hidden="true">
-                        {respondida ? <FiCheckCircle size={16} /> : <FiClipboard size={16} />}
-                    </span>
+                    <FechaIndice valor={survey.createdAt} />
                     <span className="survey-row-main">
                         <span className="survey-row-title">{survey.titulo}</span>
+                        {survey.descripcion && <span className="survey-row-desc">{survey.descripcion}</span>}
                         <span className="survey-row-meta">
-                            {survey.totalPreguntas} pregunta{survey.totalPreguntas === 1 ? '' : 's'} · {meta}
+                            {survey.totalPreguntas} pregunta{survey.totalPreguntas === 1 ? '' : 's'}{meta && ` · ${meta}`}
                         </span>
                     </span>
-                    <span className={`badge ${respondida ? 'badge-neutral' : chip === 'Nueva' ? 'badge-accent' : 'badge-warning'}`}>
-                        {chip}
-                    </span>
+                    {!respondida && (
+                        antiguedad === 'Nueva'
+                            ? <span className="badge badge-accent">Nueva</span>
+                            : <span className="survey-row-espera">Hace {antiguedad}</span>
+                    )}
+                    {!respondida && <span className="survey-row-accion">Responder</span>}
                     <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" />
                 </Link>
             </li>
         );
     };
 
-    /** Nada cargado y sin señal: ni ceros ni "Estás al día". */
-    const noDisponible = sinDatos && surveys.length === 0;
+    /**
+     * Una encuesta creada: cuál es y cuánta gente ha respondido. La fila es la
+     * barra: su fondo se llena según las respuestas, así la lista se lee como un
+     * gráfico. Las preguntas y los resultados están en su detalle.
+     */
+    const renderFilaCreada = (survey: SurveyListItem) => {
+        const avance = estadoAvance(survey);
+        return (
+            <li key={survey.surveyId}>
+                <Link to={`/surveys/${survey.surveyId}`} className={`survey-row ${avance.tono}`}>
+                    <Llenado avance={avance} />
+                    <FechaIndice valor={survey.createdAt} />
+                    <span className="survey-row-main">
+                        <span className="survey-row-heading">
+                            <span className="survey-row-title">{survey.titulo}</span>
+                            {survey.esFichaSalud && <span className="badge badge-neutral">Ficha de salud</span>}
+                        </span>
+                        {survey.descripcion && <span className="survey-row-desc">{survey.descripcion}</span>}
+                        <span className="survey-row-meta">
+                            {etiquetaAudiencia(survey, nombreCargo, obras)}{survey.esFichaSalud && ' · Creación automática'}
+                        </span>
+                    </span>
+                    <Avance avance={avance} />
+                    <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" />
+                </Link>
+            </li>
+        );
+    };
+
+    const sinCoincidencias = (
+        <div className="card empty-state">
+            <div className="empty-state-icon"><FiSearch /></div>
+            <h3 className="empty-state-title">Ninguna encuesta coincide</h3>
+            <p className="empty-state-description">No encontramos encuestas que coincidan con «{searchQuery}».</p>
+        </div>
+    );
 
     const renderAsignadas = () => {
-        if (loading) {
-            return <SurveyRowSectionSkeleton rows={3} />;
-        }
-        if (noDisponible) {
-            return <div className="card"><SinConexion detalle="Tus encuestas se cargan cuando vuelva la señal." /></div>;
-        }
-
-        const visibles = asignadas.filter(coincide);
-        if (visibles.length === 0) {
-            const porBusqueda = searchQuery.trim() !== '' && asignadas.length > 0;
+        if (asignadas.length === 0) {
             return (
-                <div className="card">
-                    <div className="empty-state">
-                        <div className="empty-state-icon">{porBusqueda ? <FiSearch /> : <FiCheckCircle />}</div>
-                        <h3 className="empty-state-title">{porBusqueda ? 'Ninguna encuesta coincide' : 'Estás al día'}</h3>
-                        <p className="empty-state-description">
-                            {porBusqueda
-                                ? `No encontramos encuestas que coincidan con «${searchQuery}».`
-                                : 'No tienes encuestas asignadas. Cuando te asignen una, te llega un aviso a la bandeja y aparece aquí.'}
-                        </p>
-                    </div>
+                <div className="card empty-state">
+                    <div className="empty-state-icon"><FiCheckCircle /></div>
+                    <h3 className="empty-state-title">Estás al día</h3>
+                    <p className="empty-state-description">
+                        No tienes encuestas asignadas. Cuando te asignen una, te llega un aviso a la bandeja y aparece aquí.
+                    </p>
                 </div>
             );
         }
+        const visibles = asignadas.filter((s) => coincideBusqueda(s, searchQuery));
+        if (visibles.length === 0) return sinCoincidencias;
 
         const pendientes = visibles.filter((s) => s.miAsignacion?.estado !== 'respondida');
         const respondidas = visibles.filter((s) => s.miAsignacion?.estado === 'respondida');
         return (
-            <div className="survey-assigned">
+            <>
                 {pendientes.length > 0 && (
-                    <section className="survey-row-section" aria-label="Pendientes">
-                        <div className="survey-row-section-header">
-                            <h2>Pendientes</h2>
-                            <span>{pendientes.length} por responder</span>
-                        </div>
+                    <section aria-label="Pendientes">
+                        <div className="survey-group"><h2>Pendientes</h2></div>
                         <ul className="survey-row-list">{pendientes.map(renderFilaAsignada)}</ul>
                     </section>
                 )}
                 {respondidas.length > 0 && (
-                    <section className="survey-row-section" aria-label="Respondidas">
-                        <div className="survey-row-section-header">
-                            <h2>Respondidas</h2>
-                            <span>{respondidas.length} en total</span>
-                        </div>
+                    <section aria-label="Respondidas">
+                        <div className="survey-group"><h2>Respondidas</h2><span>{respondidas.length}</span></div>
                         <ul className="survey-row-list">{respondidas.map(renderFilaAsignada)}</ul>
                     </section>
                 )}
-            </div>
+            </>
         );
     };
 
-    const renderTarjeta = (survey: SurveyListItem) => {
-        const total = survey.stats?.totalRecipients || 0;
-        const responded = survey.stats?.responded || 0;
-        const pct = porcentaje(responded, total);
-        const completada = survey.estado === 'completada';
-        const colorAvance = pct >= 100 ? 'var(--success-apagado)' : 'var(--accent)';
-        return (
-            <article key={survey.surveyId} className="card survey-card">
-                <div className="survey-card-head">
-                    <div className="survey-card-title">
-                        <h3>{survey.titulo}</h3>
-                        {survey.esFichaSalud && <span className="badge badge-salud">Ficha de salud</span>}
-                    </div>
-                    <span className={`badge ${completada ? 'badge-neutral' : 'badge-accent'}`}>
-                        {completada ? 'Completada' : 'Activa'}
-                    </span>
+    const renderCreadas = () => {
+        if (createdVisible.length === 0) {
+            if (buscando) return sinCoincidencias;
+            return (
+                <div className="card empty-state">
+                    <div className="empty-state-icon"><FiClipboard /></div>
+                    <h3 className="empty-state-title">{showOnlyMine ? 'No has creado encuestas' : 'Aún no hay encuestas'}</h3>
+                    <p className="empty-state-description">
+                        Crea una encuesta para recoger la opinión de los trabajadores de la obra.
+                    </p>
+                    {hay && (
+                        <button className="btn btn-primary" onClick={() => navigate('/surveys/nueva')}>
+                            <FiPlus /> Nueva encuesta
+                        </button>
+                    )}
                 </div>
-                <p className="survey-card-desc">{survey.descripcion || 'Sin descripción'}</p>
-                <span className="survey-card-meta">
-                    {survey.esFichaSalud ? 'Creación automática' : `Creada el ${fechaCorta(survey.createdAt)}`}
-                    {' · '}Audiencia: {etiquetaAudiencia(survey)}
-                </span>
-                <div className="survey-card-metrics">
-                    <span><strong>{survey.totalPreguntas}</strong><small>Preguntas</small></span>
-                    <span><strong>{total}</strong><small>Destinatarios</small></span>
-                    <span><strong>{responded}</strong><small>Respondidas</small></span>
-                    <span><strong style={{ color: colorAvance }}>{pct}%</strong><small>Respuesta</small></span>
-                </div>
-                <div className="progress survey-card-progress">
-                    <div className="progress-bar" style={{ width: `${pct}%`, background: colorAvance }} />
-                </div>
-                <Link to={`/surveys/${survey.surveyId}`} className="btn btn-secondary survey-card-cta">
-                    Ver detalles
-                </Link>
-            </article>
-        );
+            );
+        }
+
+        return <ul className="survey-row-list">{createdVisible.map(renderFilaCreada)}</ul>;
     };
 
-    const renderCreadas = () => (noDisponible && !loading ? (
-        <div className="card"><SinConexion detalle="Las encuestas se cargan cuando vuelva la señal." /></div>
-    ) : (
-        <>
-            <div className="survey-stats">
-                {loading ? (
-                    <>
-                        <SurveyStatTileSkeleton />
-                        <SurveyStatTileSkeleton />
-                        <SurveyStatTileSkeleton />
-                    </>
-                ) : (
-                    <>
-                        <div className="survey-stat-tile">
-                            <span className="survey-stat-tile-label">Encuestas creadas</span>
-                            <span className="survey-stat-tile-value">{globalStats.total}</span>
-                            <span className="survey-stat-tile-sub">{globalStats.activas} activa{globalStats.activas === 1 ? '' : 's'} ahora</span>
-                        </div>
-                        <div className="survey-stat-tile">
-                            <span className="survey-stat-tile-label">Trabajadores alcanzados</span>
-                            <span className="survey-stat-tile-value">{alcance ? alcance.personasAlcanzadas : '—'}</span>
-                            <span className="survey-stat-tile-sub">{alcance ? `de ${alcance.totalPersonas} en la empresa` : ''}</span>
-                        </div>
-                        <div className="survey-stat-tile">
-                            <span className="survey-stat-tile-label">Tasa de respuesta</span>
-                            <span className="survey-stat-tile-value">{globalStats.tasa}%</span>
-                            <div className="progress">
-                                <div className="progress-bar" style={{ width: `${globalStats.tasa}%` }} />
-                            </div>
-                        </div>
-                    </>
-                )}
-            </div>
+    // La tasa es por asignación (respondidas / asignadas) de lo que se está viendo.
+    const tasaVisible = porcentaje(
+        createdVisible.reduce((acc, s) => acc + (s.stats?.responded || 0), 0),
+        createdVisible.reduce((acc, s) => acc + (s.stats?.totalRecipients || 0), 0)
+    );
 
-            <section className="survey-created" aria-label="Encuestas creadas">
-                <div className="survey-created-header">
-                    <span>Encuestas creadas</span>
-                    <small>Ordenadas por fecha de creación</small>
-                </div>
-                {loading ? (
-                    <div className="survey-card-grid">
-                        <SurveyCardSkeleton i={0} />
-                        <SurveyCardSkeleton i={1} />
-                    </div>
-                ) : createdVisible.length === 0 ? (
-                    <div className="card">
-                        <div className="empty-state">
-                            <div className="empty-state-icon">{searchQuery.trim() ? <FiSearch /> : <FiClipboard />}</div>
-                            <h3 className="empty-state-title">
-                                {searchQuery.trim() ? 'Ninguna encuesta coincide' : showOnlyMine ? 'No has creado encuestas' : 'Aún no hay encuestas'}
-                            </h3>
-                            <p className="empty-state-description">
-                                {searchQuery.trim()
-                                    ? `No encontramos encuestas que coincidan con «${searchQuery}».`
-                                    : 'Crea una encuesta para recoger la opinión de los trabajadores de la obra.'}
-                            </p>
-                            {!searchQuery.trim() && hay && (
-                                <button className="btn btn-primary" onClick={() => navigate('/surveys/nueva')}>
-                                    <FiPlus /> Nueva encuesta
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                ) : (
-                    <div className="survey-card-grid">{createdVisible.map(renderTarjeta)}</div>
-                )}
-            </section>
-        </>
-    ));
+    // Sin encuestas no hay nada que filtrar ni buscar.
+    const conBarra = loading || (pestana === 'created' ? surveys : asignadas).length > 0;
 
     return (
         <div className="page-content">
@@ -374,31 +317,60 @@ export default function Surveys() {
                 </div>
             )}
 
-            <div className="tbar">
-                <div className="tbar-search">
-                    <FiSearch size={15} />
-                    <input
-                        type="search"
-                        placeholder={pestana === 'created' ? 'Buscar encuestas…' : 'Buscar en tus encuestas asignadas…'}
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                    />
+            {noDisponible && !loading ? (
+                <div className="card">
+                    <SinConexion detalle={pestana === 'created'
+                        ? 'Las encuestas se cargan cuando vuelva la señal.'
+                        : 'Tus encuestas se cargan cuando vuelva la señal.'} />
                 </div>
-                {pestana === 'created' && !noDisponible && (
-                    <SegmentedControl
-                        ariaLabel="Mostrar"
-                        fullWidth={false}
-                        value={showOnlyMine ? 'mias' : 'todas'}
-                        onChange={(v) => setShowOnlyMine(v === 'mias')}
-                        options={[
-                            { value: 'todas', label: `Todas · ${surveys.length}` },
-                            { value: 'mias', label: `Creadas por mí · ${mySurveys.length}` },
-                        ]}
-                    />
-                )}
-            </div>
-
-            {pestana === 'created' ? renderCreadas() : renderAsignadas()}
+            ) : (
+                <div className="survey-panel" aria-busy={loading}>
+                    {conBarra && (
+                        <div className="survey-panel-bar">
+                            {pestana === 'created' ? (
+                                <div className="survey-filters" role="group" aria-label="Mostrar">
+                                    <button type="button" aria-pressed={!showOnlyMine} onClick={() => setShowOnlyMine(false)}>
+                                        Todas
+                                    </button>
+                                    <button type="button" aria-pressed={showOnlyMine} onClick={() => setShowOnlyMine(true)}>
+                                        Creadas por mí
+                                    </button>
+                                </div>
+                            ) : (
+                                <span className="survey-panel-resumen">
+                                    {loading ? '' : pendientesTotal > 0 ? `${pendientesTotal} por responder` : 'Estás al día'}
+                                </span>
+                            )}
+                            <div className="tbar-search">
+                                <FiSearch size={15} />
+                                <input
+                                    type="search"
+                                    aria-label="Buscar encuesta"
+                                    placeholder="Buscar encuesta…"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    )}
+                    {pestana === 'created' && (loading || createdVisible.length > 0) && (
+                        <div className="survey-index">
+                            <button
+                                type="button"
+                                className={masRecientes ? '' : 'is-asc'}
+                                onClick={() => setMasRecientes((v) => !v)}
+                                aria-label={`Fecha de creación, ${masRecientes ? 'más recientes' : 'más antiguas'} primero`}
+                                title={masRecientes ? 'Ver primero las más antiguas' : 'Ver primero las más recientes'}
+                            >
+                                Fecha de creación <FiArrowDown size={14} aria-hidden="true" />
+                            </button>
+                            {!loading && <span>{tasaVisible}% de respuesta en total</span>}
+                        </div>
+                    )}
+                    {loading ? <SurveyRowsSkeleton avance={pestana === 'created'} />
+                        : pestana === 'created' ? renderCreadas() : renderAsignadas()}
+                </div>
+            )}
         </div>
     );
 }

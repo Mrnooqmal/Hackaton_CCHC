@@ -4,6 +4,7 @@ import { FiAlertCircle, FiArrowRight, FiCheckCircle, FiCircle, FiClock, FiImage 
 import { incidentsApi, type Incident } from '../api/client';
 import { useObraContext } from '../context/ObraContext';
 import { useAuth } from '../context/AuthContext';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { PERMISSIONS } from '../permissions';
 import { PageHeader, AlertBanner, LoadingSpinner } from '../components/ui';
 import PapelesDelCaso from '../components/PapelesDelCaso';
@@ -88,6 +89,7 @@ export default function IncidentDetalle() {
     const navegacion = (location.state || {}) as EstadoNavegacion;
     const { obras } = useObraContext();
     const { user, hasPermission } = useAuth();
+    const { nombreCargo } = useCargoCatalog();
     const verPapeles = hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
     const puedeSubirPapeles = hasPermission(PERMISSIONS.INCIDENTES_REPORTAR);
     const puedeClasificar = hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE);
@@ -149,7 +151,7 @@ export default function IncidentDetalle() {
     const puedeAgregarFotos = !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
     const anonimizado = Boolean(incidente.anonimizadoEl);
     const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
-    const cargoAfectado = incidente.trabajador?.cargo || '';
+    const cargoAfectado = nombreCargo(incidente.trabajador?.cargo);
     const mostrarAfectado = verPapeles && !anonimizado && clase === 'incidente' && (incidente.tipo === 'accidente' || Boolean(afectado));
     const meToca = Boolean(siguiente.permiso) && verPapeles && hasPermission(siguiente.permiso as string);
 

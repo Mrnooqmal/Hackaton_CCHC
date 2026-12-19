@@ -117,6 +117,7 @@ const OPERACIONES = {
     'admin.cambio_rol': CATEGORIAS.ADMINISTRACION,
     'admin.roles_empresa': CATEGORIAS.ADMINISTRACION,
     'admin.obra_eliminada': CATEGORIAS.ADMINISTRACION,
+    'admin.encuesta_eliminada': CATEGORIAS.ADMINISTRACION,
     'contencion.revocar_sesiones': CATEGORIAS.CONTENCION,
     'contencion.suspender_cuenta': CATEGORIAS.CONTENCION,
     'contencion.reactivar_cuenta': CATEGORIAS.CONTENCION,

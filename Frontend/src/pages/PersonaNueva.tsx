@@ -8,7 +8,6 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { FormPage, FieldSection, Select, PageHeader } from '../components/ui';
 import { FiCheckCircle } from 'react-icons/fi';
-import { getCargoLabel } from '../utils/ds44';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import type { PersonaResponse } from '../api/types';
 import { DIAS_ACCESO_INICIAL } from '../utils/accesoPersona';
@@ -107,7 +106,7 @@ export default function PersonaNueva() {
     const { user } = useAuth();
     const { obras, selectedObraId } = useObraContext();
     const navigate = useNavigate();
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
 
     const tenantId = user?.tenantId || user?.empresaId || localStorage.getItem('tenant_id') || '';
     const solicitanteId = user?.personaId || (user as any)?.id || undefined;
@@ -400,7 +399,7 @@ export default function PersonaNueva() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                         <label className="form-label">Cargo</label>
                         <Select ariaLabel="Cargo" value={form.cargo} onChange={v => setForm(prev => ({ ...prev, cargo: v }))} options={cargoSelectOptions} />
-                        {form.cargo && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: 2 }}>{getCargoLabel(form.cargo)}</span>}
+                        {form.cargo && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: 2 }}>{nombreCargo(form.cargo)}</span>}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                         <label className="form-label">Nivel de escolaridad</label>

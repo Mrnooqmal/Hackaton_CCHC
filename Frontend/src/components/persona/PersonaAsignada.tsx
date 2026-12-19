@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { getCargoLabel } from '../../utils/ds44';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import '../../css/asignar.css';
 
 // Franja superior de los modales "Asignar contenido" de la ficha: a quién se
@@ -10,9 +10,10 @@ export default function PersonaAsignada({ persona, nota, children }: {
     nota: ReactNode;
     children?: ReactNode;
 }) {
+    const { nombreCargo } = useCargoCatalog();
     const nombre = `${persona.nombre} ${persona.apellido || ''}`.trim();
     const iniciales = `${persona.nombre?.[0] ?? ''}${persona.apellido?.[0] ?? ''}`.toUpperCase() || '?';
-    const cargo = persona.cargo ? getCargoLabel(persona.cargo) || persona.cargo : null;
+    const cargo = nombreCargo(persona.cargo);
     return (
         <div className="asg-persona">
             <span className="asg-avatar" aria-hidden="true">

@@ -6,7 +6,7 @@ import PlanificacionDiariaForm from '../actividades/PlanificacionDiariaForm';
 import PermisosTrabajoForm from '../actividades/PermisosTrabajoForm';
 import { useNuevaActividad, formActividadInicial, TIPOS_CON_PLANIFICACION, TIPOS_CON_PERMISOS } from '../../hooks/useNuevaActividad';
 import { ACTIVITY_TYPES, CAPACITACION_SUBTIPOS, FRECUENCIA_OPCIONES, labelFrecuencia } from '../../utils/actividadCatalogos';
-import { getCargoLabel } from '../../utils/ds44';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import PersonaAsignada from './PersonaAsignada';
 
 // Actividad desde la ficha de una persona: los mismos campos y el mismo envío
@@ -27,6 +27,7 @@ interface Props {
 }
 
 export default function ProgramarActividadModal({ isOpen, onClose, persona, obraId, obraNombre, onCreada }: Props) {
+    const { nombreCargo } = useCargoCatalog();
     const act = useNuevaActividad(isOpen ? obraId : null);
     const { form, setForm, workers, cargandoWorkers, catalogos, permisosDef, enviando } = act;
     const [participa, setParticipa] = useState<Participa>('asistente');
@@ -230,7 +231,7 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
                                     }))}
                                     options={workers
                                         .filter((w) => w.personaId !== persona.personaId)
-                                        .map((w) => ({ value: w.personaId, label: `${w.nombre} ${w.apellido || ''}`.trim(), description: w.cargo ? getCargoLabel(w.cargo) || w.cargo : undefined }))}
+                                        .map((w) => ({ value: w.personaId, label: `${w.nombre} ${w.apellido || ''}`.trim(), description: nombreCargo(w.cargo) || undefined }))}
                                 />
                             </div>
                         )}

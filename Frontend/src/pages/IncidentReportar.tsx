@@ -9,6 +9,7 @@ import { privacidadApi } from '../api/gobernanza.api';
 import type { CreateIncidentData, Worker } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useToast } from '../context/ToastContext';
 import { PERMISSIONS } from '../permissions';
 import { FormPage, FieldSection, PageHeader, Select, SegmentedControl, AlertBanner } from '../components/ui';
@@ -46,6 +47,7 @@ export default function IncidentReportar() {
     const { user, hasPermission } = useAuth();
     const { selectedObraId } = useObraContext();
     const { toast } = useToast();
+    const { nombreCargo } = useCargoCatalog();
 
     const canCreateIncidente = hasPermission(PERMISSIONS.INCIDENTES_REPORTAR);
 
@@ -286,11 +288,14 @@ export default function IncidentReportar() {
                 tenantId: user?.tenantId,
                 empresaId: user?.tenantId,
                 centroTrabajo: formData.centroTrabajo || '',
+                // El reporte guarda el cargo como texto (y lo imprimen sus
+                // documentos): va el nombre, no el código.
+                trabajador: { ...formData.trabajador, cargo: nombreCargo(formData.trabajador.cargo) },
                 ...(esHallazgoForm && !formData.trabajador.nombre
                     ? { trabajador: { nombre: '', rut: '', genero: '', cargo: '' } }
                     : {}),
                 ...(esHallazgoForm && formData.tipoHallazgo === 'accion'
-                    ? { afectados: afectados.filter((a) => a.nombre.trim() !== '') }
+                    ? { afectados: afectados.filter((a) => a.nombre.trim() !== '').map((a) => ({ ...a, cargo: nombreCargo(a.cargo) })) }
                     : {}),
             };
 
@@ -467,7 +472,7 @@ export default function IncidentReportar() {
                                                     }}
                                                 >
                                                     <span className="inc-autocomplete-name">{p.nombre} {p.apellido || ''}</span>
-                                                    <span className="inc-autocomplete-meta">{p.rut}{p.cargo ? ` · ${p.cargo}` : p.puesto ? ` · ${p.puesto}` : ''}</span>
+                                                    <span className="inc-autocomplete-meta">{p.rut}{p.cargo ? ` · ${nombreCargo(p.cargo)}` : p.puesto ? ` · ${p.puesto}` : ''}</span>
                                                 </button>
                                             ))}
                                         </div>
@@ -477,7 +482,7 @@ export default function IncidentReportar() {
                             {formData.trabajador.nombre && (
                                 <p className="form-hint" style={{ color: 'var(--primary-400)' }}>
                                     <FiCheck style={{ display: 'inline', marginRight: '4px' }} />
-                                    {formData.trabajador.nombre}{formData.trabajador.rut ? ` — ${formData.trabajador.rut}` : ''}{formData.trabajador.cargo ? ` · ${formData.trabajador.cargo}` : ''}
+                                    {formData.trabajador.nombre}{formData.trabajador.rut ? ` — ${formData.trabajador.rut}` : ''}{formData.trabajador.cargo ? ` · ${nombreCargo(formData.trabajador.cargo)}` : ''}
                                 </p>
                             )}
                         </div>
@@ -524,7 +529,7 @@ export default function IncidentReportar() {
                                                                 }}
                                                             >
                                                                 <span className="inc-autocomplete-name">{p.nombre} {p.apellido || ''}</span>
-                                                                <span className="inc-autocomplete-meta">{p.rut}{p.cargo ? ` · ${p.cargo}` : p.puesto ? ` · ${p.puesto}` : ''}</span>
+                                                                <span className="inc-autocomplete-meta">{p.rut}{p.cargo ? ` · ${nombreCargo(p.cargo)}` : p.puesto ? ` · ${p.puesto}` : ''}</span>
                                                             </button>
                                                         ))}
                                                     </div>
@@ -548,7 +553,7 @@ export default function IncidentReportar() {
                                     {afectado.nombre && (
                                         <p className="form-hint" style={{ color: 'var(--primary-400)', marginTop: 'var(--space-2)' }}>
                                             <FiCheck size={13} style={{ display: 'inline', marginRight: '4px' }} />
-                                            {afectado.nombre}{afectado.rut ? ` — ${afectado.rut}` : ''}{afectado.cargo ? ` · ${afectado.cargo}` : ''}
+                                            {afectado.nombre}{afectado.rut ? ` — ${afectado.rut}` : ''}{afectado.cargo ? ` · ${nombreCargo(afectado.cargo)}` : ''}
                                         </p>
                                     )}
                                 </div>

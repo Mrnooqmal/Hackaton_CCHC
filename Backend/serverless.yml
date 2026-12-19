@@ -1281,6 +1281,11 @@ functions:
           method: POST
           authorizer:
             name: sesionUsuario
+      - httpApi:
+          path: /surveys/{id}/eliminar
+          method: POST
+          authorizer:
+            name: sesionUsuario
 
   incidentsModule:
     handler: handlers/incidents-module/handler.incidentsHandler
