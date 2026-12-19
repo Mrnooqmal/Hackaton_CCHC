@@ -92,6 +92,22 @@ con **Guardar cambios**:
 - **Pausada** — los trabajos se detienen temporalmente. Se conserva todo.
 - **Finalizada** — el proyecto terminó. Se conserva todo para consulta.
 
+:::: solo obras.eliminar
+## Eliminar una obra
+
+Elimina solo las obras creadas por error. Si el proyecto terminó, cámbiala a **Finalizada**.
+Por defecto solo el **Administrador** tiene el permiso **Eliminar obra**.
+
+1. En **Obras**, toca el basurero de la obra.
+2. Escribe la frase **Confirmo que deseo eliminar la obra** seguida del nombre de la obra, tal como
+   aparece en pantalla, y toca **Continuar**.
+3. Ingresa tu **PIN de firma** y toca **Eliminar obra**.
+
+La obra deja de aparecer en la plataforma y su equipo queda sin asignación a ella. Los documentos
+firmados y los incidentes **se conservan** como respaldo legal. No se puede recuperar la obra desde
+la plataforma.
+::::
+
 ## Preguntas frecuentes
 
 **No veo el botón "Nueva obra".**

@@ -26,6 +26,7 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 
 | Permiso | Por qué |
 | --- | --- |
+| **Eliminar obra** | Saca la obra de la plataforma y deja a su equipo sin asignación. |
 | **Restablecer PIN de firma** | Quien lo tiene puede dejar a cualquiera sin poder firmar. |
 | **Habilitar la Ficha Básica de Salud** | Decide si se recolectan datos de salud de todo el personal. |
 | **Derechos de los titulares** | Ve qué pidió cada persona sobre sus datos y decide sobre ellos. |
@@ -45,6 +46,7 @@ configuración.
 | Ver obras | Sí | Sí | Sí | Sí |  |
 | Crear obra | Sí |  | Sí |  |  |
 | Ver detalle | Sí | Sí | Sí | Sí |  |
+| Eliminar obra | Sí |  |  |  |  |
 | Asignar trabajadores | Sí |  | Sí | Sí |  |
 | Subir documentos de fase | Sí | Sí | Sí |  |  |
 | Firma asistida | Sí | Sí | Sí | Sí |  |

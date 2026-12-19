@@ -4,11 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { useNavigate } from 'react-router-dom';
 import { LuPlus } from 'react-icons/lu';
-import { FiAlertTriangle, FiCopy } from 'react-icons/fi';
+import { FiAlertTriangle, FiCopy, FiTrash2 } from 'react-icons/fi';
 import { Select } from '../components/ui';
 import { PageHeader, CollectionView, DataTable, Badge, ObrasSkeleton } from '../components/ui';
 import type { CollectionMode, DataTableColumn } from '../components/ui';
 import { PERMISSIONS } from '../permissions';
+import EliminarObraModal from '../components/obra/EliminarObraModal';
 import { useObraImagenes } from '../hooks/useObraImagenes';
 
 interface Obra {
@@ -47,8 +48,10 @@ export const Obras: React.FC = () => {
   const { hasPermission } = useAuth();
   const canCrearObra = hasPermission(PERMISSIONS.OBRAS_CREAR);
   const canVerDetalle = hasPermission(PERMISSIONS.OBRAS_DETALLE);
+  const canEliminarObra = hasPermission(PERMISSIONS.OBRAS_ELIMINAR);
+  const [porEliminar, setPorEliminar] = useState<{ obraId: string; nombre: string } | null>(null);
   const navigate = useNavigate();
-  const { obras: contextObras, isLoadingObras } = useObraContext();
+  const { obras: contextObras, isLoadingObras, refreshObras } = useObraContext();
   const obras = contextObras as unknown as Obra[];
 
   const [ds44Alerts, setDs44Alerts] = useState<Record<string, number>>({});
@@ -111,6 +114,20 @@ export const Obras: React.FC = () => {
       </div>
     );
   }
+
+  // La fila y la tarjeta completas abren el detalle: el botón no deja pasar ni el clic ni el teclado.
+  const botonEliminar = (o: Obra) => canEliminarObra && o.obraId ? (
+    <button
+      type="button"
+      className="btn btn-ghost btn-icon"
+      title="Eliminar obra"
+      aria-label={`Eliminar obra ${o.nombre}`}
+      onClick={e => { e.stopPropagation(); setPorEliminar({ obraId: o.obraId!, nombre: o.nombre }); }}
+      onKeyDown={e => e.stopPropagation()}
+    >
+      <FiTrash2 size={16} />
+    </button>
+  ) : null;
 
   const obraColumns: DataTableColumn<Obra>[] = [
     {
@@ -183,6 +200,13 @@ export const Obras: React.FC = () => {
       hideOnMobile: true,
       render: (o) => <span style={{ color: 'var(--text-secondary)' }}>{[o.comuna, o.region].filter(Boolean).join(', ') || '—'}</span>,
     },
+    ...(canEliminarObra ? [{
+      key: 'acciones',
+      header: '',
+      width: '56px',
+      align: 'right' as const,
+      render: botonEliminar,
+    }] : []),
   ];
 
   const tableList = (
@@ -238,7 +262,8 @@ export const Obras: React.FC = () => {
                 </div>
               )}
             </div>
-            <div style={{ padding: 'var(--space-3)' }}>
+            <div style={{ padding: 'var(--space-3)', position: 'relative' }}>
+              {canEliminarObra && <div style={{ position: 'absolute', right: 8, bottom: 8 }}>{botonEliminar(obra)}</div>}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', marginBottom: 6 }}>
                 <span className="font-bold">{obra.nombre}</span>
                 <Badge variant={estadoVariant(obra.estado)} size="sm">{obra.estado}</Badge>
@@ -342,6 +367,15 @@ export const Obras: React.FC = () => {
           }
           list={loading ? <ObrasSkeleton vista="list" /> : tableList}
           grid={loading ? <ObrasSkeleton vista="grid" /> : cardGrid}
+        />
+      )}
+
+      {porEliminar && (
+        <EliminarObraModal
+          key={porEliminar.obraId}
+          obra={porEliminar}
+          onClose={() => setPorEliminar(null)}
+          onEliminada={() => { setPorEliminar(null); void refreshObras(); }}
         />
       )}
     </div>

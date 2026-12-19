@@ -14,6 +14,10 @@ const PERMISSIONS = {
     OBRAS_VER: 'obras.ver',
     OBRAS_CREAR: 'obras.crear',
     OBRAS_DETALLE: 'obras.detalle',
+    // Eliminar una obra de la plataforma. Aparte de crear y editar porque no se
+    // deshace desde la interfaz: por defecto solo el administrador (ningún
+    // preset lo trae) y, además del permiso, pide una frase y el PIN de firma.
+    OBRAS_ELIMINAR: 'obras.eliminar',
     // Detalle de obra
     OBRA_ASIGNAR_TRABAJADORES: 'obra.asignar_trabajadores',
     OBRA_SUBIR_DOCUMENTOS: 'obra.subir_documentos',

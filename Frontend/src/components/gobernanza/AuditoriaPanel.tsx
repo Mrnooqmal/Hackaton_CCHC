@@ -55,6 +55,7 @@ const OPERACION_LABEL: Record<string, string> = {
     'datos.descarga_documento': 'Descarga de un documento firmado',
     'admin.cambio_rol': 'Cambio de rol',
     'admin.roles_empresa': 'Cambio de roles y permisos',
+    'admin.obra_eliminada': 'Eliminación de una obra',
     'contencion.revocar_sesiones': 'Sesiones revocadas (contención)',
     'contencion.suspender_cuenta': 'Cuenta suspendida (contención)',
     'contencion.reactivar_cuenta': 'Cuenta reactivada',

@@ -115,6 +115,7 @@ async function revisarEstructuraPreventiva(ahora = new Date()) {
         resumen.revisados += 1;
         const estado = EP.estadoOrgano(organo, ahora);
         if (estado === EP.ESTADO_ORGANO.DISUELTO) continue;
+        if (organo.obraId && await obraService.estaEliminada(organo.tenantId, organo.obraId).catch(() => false)) continue;
 
         const destinatarios = await administradoresDe(organo.tenantId, cacheAdmins);
         const etiqueta = EP.TIPO_ORGANO_LABEL?.[organo.tipo] || organo.tipo;

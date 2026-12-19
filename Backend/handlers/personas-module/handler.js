@@ -1294,6 +1294,29 @@ module.exports.dependenciasCarga = dependenciasCarga;
 module.exports.createTemplateBuffer = createTemplateBuffer;
 module.exports.syncPlantillasToWorkers = syncPlantillasToWorkers;
 module.exports.syncPlantillasObra = syncPlantillasObra;
+
+/**
+ * Retira a todo el equipo de una obra que se va a eliminar: cada asignación pasa
+ * al historial con su egreso y su onboarding de esa obra se archiva, igual que
+ * al quitar a una sola persona. Repetible: si se corta a medias, la siguiente
+ * pasada toma solo a quienes faltan.
+ * @returns {Promise<number>} cuántas personas se retiraron
+ */
+module.exports.retirarEquipoDeObra = async ({ tenantId, obraId, finalizadaPor }) => {
+    const equipo = await personaService.listByTenant(tenantId, { obraId, incluirBloqueadas: true });
+    if (equipo.length === 0) return 0;
+    const docs = await documentosDeEmpresa(tenantId);
+    const DE_A = 10;
+    for (let i = 0; i < equipo.length; i += DE_A) {
+        await Promise.all(equipo.slice(i, i + DE_A).map(async ({ personaId }) => {
+            for (const d of onboardingDePersonaObra(docs, obraId, personaId)) {
+                if (d.estado !== 'archivado') await setOnboardingDocEstado(d.documentId, 'archivado');
+            }
+            await personaService.quitarDeObra(tenantId, personaId, obraId, { finalizadaPor, motivo: 'obra_eliminada' });
+        }));
+    }
+    return equipo.length;
+};
 module.exports.ensureCompanyDocsForPersona = ensureCompanyDocsForPersona;
 
 /**
