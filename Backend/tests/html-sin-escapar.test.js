@@ -219,6 +219,7 @@ test('sabotaje: los correos de SES escapan nombres, empresas y mensajes', async 
         const { docClient } = require('../lib/clients/dynamodb');
         const originalDynamo = docClient.send;
         docClient.send = async () => ({});
+        process.env.SUGGESTIONS_RECIPIENT = 'soporte@example.cl';
         try {
             const sugerencias = require('../handlers/suggestions/handler');
             const sugerencia = async (t) => {
@@ -235,6 +236,7 @@ test('sabotaje: los correos de SES escapan nombres, empresas y mensajes', async 
             assert.deepEqual(esqueleto(sa, ATAQUE), esqueleto(sn, NORMAL), 'el correo de sugerencias creó etiquetas con texto de usuario');
         } finally {
             docClient.send = originalDynamo;
+            delete process.env.SUGGESTIONS_RECIPIENT;
         }
         assert.deepEqual(esqueleto(atacado, ATAQUE), esqueleto(normal, NORMAL), 'un correo creó etiquetas con texto de usuario');
         assert.ok(!atacado.includes('<script>window.__pwned'));

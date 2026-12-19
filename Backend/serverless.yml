@@ -25,6 +25,7 @@ custom:
     dev: 14
 
   destinatarioAlertas: soporte@buildandserve.cl
+  destinatarioSugerencias: soporte@buildandserve.cl
 
   # Cada backend acepta el frontend de su ambiente (D-20). El de dev sale de la
   # salida del stack del frontend, así que ese stack se despliega primero. Dev ya
@@ -1467,6 +1468,8 @@ functions:
   # Suggestions (Sugerencias)
   createSuggestion:
     handler: handlers/suggestions/handler.create
+    environment:
+      SUGGESTIONS_RECIPIENT: ${self:custom.destinatarioSugerencias}
     events:
       - httpApi:
           path: /suggestions

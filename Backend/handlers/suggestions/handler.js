@@ -8,7 +8,6 @@ const { conSesion } = require('../../lib/auth/sesion');
 const { escaparHtml } = require('../../lib/escaparHtml');
 
 const SUGGESTIONS_TABLE = process.env.SUGGESTIONS_TABLE || 'Suggestions';
-const SUGGESTIONS_RECIPIENT = 'thecodecookers@gmail.com';
 
 const ROUTE_LABELS = {
     '/': 'Dashboard',
@@ -107,8 +106,13 @@ const sendSuggestionEmail = async ({ userName, interfaceLabel, message, createdA
 </body>
 </html>`.trim();
 
+    const recipient = process.env.SUGGESTIONS_RECIPIENT;
+    if (!recipient) {
+        console.error('Suggestion email not sent: SUGGESTIONS_RECIPIENT is not configured');
+        return;
+    }
     try {
-        const r = await enviarCorreo({ para: SUGGESTIONS_RECIPIENT, asunto: subject, html: htmlBody, texto: textBody });
+        const r = await enviarCorreo({ para: recipient, asunto: subject, html: htmlBody, texto: textBody });
         console.log(r.enviado ? 'Suggestion email sent' : `Suggestion email not sent: ${r.suprimida}`);
     } catch (err) {
         console.error('Error sending suggestion email:', err);
