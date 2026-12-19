@@ -43,7 +43,8 @@ const VIGENCIA_S = 30 * 24 * 3600;
 const ESPERA_REINTENTO_S = 360;
 
 const ESTADOS_CARGA = { EN_PROCESO: 'en_proceso', COMPLETADA: 'completada', CON_ERRORES: 'completada_con_errores', ENCOLADO_INCOMPLETO: 'encolado_incompleto' };
-const TERMINAL = new Set(['creada', 'fallida']);
+const TERMINAL = new Set(['creada', 'fallida', 'omitida']);
+const OMISION_YA_EXISTE = 'Ya existe en la empresa: se omite';
 const VINCULOS = { ASIGNADO: 'asignado', SIN_OBRA: 'sin_obra', NO_ENCONTRADO: 'no_encontrado' };
 
 const skFila = (n) => `FILA#${String(n).padStart(6, '0')}`;
@@ -62,7 +63,7 @@ class Reintentar extends Error {}
 
 /**
  * @param {object} p
- * @param {Array<{fila, valida: boolean, motivo?, tipoFallo?, rutKey, obraIds, supervisorRutKey}>} p.filas - ya validadas.
+ * @param {Array<{fila, valida: boolean, omision?, motivo?, tipoFallo?, rutKey, obraIds, supervisorRutKey}>} p.filas - ya validadas.
  */
 async function crearCarga({ tenantId, iniciadaPor, filas, enviarCorreo }) {
     if (!filas.length) throw Object.assign(new Error('No hay filas para cargar'), { status: 400 });
@@ -70,16 +71,23 @@ async function crearCarga({ tenantId, iniciadaPor, filas, enviarCorreo }) {
 
     const cargaId = crypto.randomUUID();
     const ahora = new Date().toISOString();
-    const invalidas = filas.filter((f) => !f.valida);
+    const omitidas = filas.filter((f) => f.omision).length;
+    const invalidas = filas.filter((f) => !f.valida && !f.omision).length;
+    const sinProcesar = filas.length - omitidas - invalidas;
+    let estadoInicial = ESTADOS_CARGA.EN_PROCESO;
+    if (!sinProcesar) estadoInicial = invalidas ? ESTADOS_CARGA.CON_ERRORES : ESTADOS_CARGA.COMPLETADA;
     const meta = {
         cargaId, sk: 'CARGA', tenantId, creadaEn: ahora, iniciadaPor,
-        total: filas.length, procesadas: invalidas.length, creadas: 0, fallidas: invalidas.length,
-        estado: invalidas.length === filas.length ? ESTADOS_CARGA.CON_ERRORES : ESTADOS_CARGA.EN_PROCESO,
+        total: filas.length, procesadas: omitidas + invalidas, creadas: 0, fallidas: invalidas, omitidas,
+        estado: estadoInicial,
         enviarCorreo: Boolean(enviarCorreo), expira: expira(),
     };
     // La clave sale de la posición, no del número de fila que manda el cliente:
     // dos filas con el mismo número no se pisan.
-    const items = filas.map((f, i) => ({
+    const items = filas.map((f, i) => (f.omision ? {
+        cargaId, sk: skFila(i + 1), filaExcel: f.fila.filaExcel, rutKey: f.rutKey,
+        rut: f.fila.rut || null, estado: 'omitida', motivo: f.omision, intentos: 0, expira: expira(),
+    } : {
         cargaId, sk: skFila(i + 1), filaExcel: f.fila.filaExcel, rutKey: f.rutKey,
         rut: f.fila.rut || null,
         estado: f.valida ? 'pendiente' : 'fallida',
@@ -169,9 +177,9 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
         }
     } catch (err) {
         if (err?.permanente) {
-            return terminar(meta, fila, 'fallida', err.tipoFallo === 'duplicado'
-                ? { motivo: 'Ya existe una persona con este RUT', tipoFallo: 'duplicado', reintentable: false }
-                : { motivo: err.message, tipoFallo: 'error', reintentable: false });
+            return err.tipoFallo === 'duplicado'
+                ? terminar(meta, fila, 'omitida', { motivo: OMISION_YA_EXISTE })
+                : terminar(meta, fila, 'fallida', { motivo: err.message, tipoFallo: 'error', reintentable: false });
         }
         if (intento >= MAX_INTENTOS) {
             return terminar(meta, fila, 'fallida', { motivo: `No se pudo crear tras ${intento} intentos: ${err.message}`, tipoFallo: 'error', reintentable: true });
@@ -221,25 +229,33 @@ async function liberar(cargaId, sk, err, recibidaEn) {
 async function terminar(meta, fila, estado, extra = {}, tenantsTable = null) {
     const { cargaId, sk } = fila;
     const creada = estado === 'creada';
+    const omitida = estado === 'omitida';
+    let actualizarFila = 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta, proximoIntentoEn';
+    let valores = { ':m': extra.motivo, ':tf': extra.tipoFallo, ':r': Boolean(extra.reintentable) };
+    if (creada) {
+        // Creada: los datos del Excel ya viven en la ficha.
+        actualizarFila = `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, motivo, tipoFallo, reintentable`;
+        valores = { ':pid': extra.personaId, ...(extra.aviso ? { ':av': extra.aviso } : {}) };
+    } else if (omitida) {
+        actualizarFila = 'SET estado = :e, motivo = :m, terminadaEn = :t REMOVE datos, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, tipoFallo, reintentable';
+        valores = { ':m': extra.motivo };
+    }
+    let contador = 'ADD procesadas :uno, fallidas :uno';
+    if (creada) contador = 'ADD procesadas :uno, creadas :uno';
+    else if (omitida) contador = 'ADD procesadas :uno, omitidas :uno';
     const operaciones = [
         {
             Update: {
                 TableName: TABLA(), Key: { cargaId, sk },
-                UpdateExpression: creada
-                    // Creada: los datos del Excel ya viven en la ficha.
-                    ? `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, motivo, tipoFallo, reintentable`
-                    : 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta, proximoIntentoEn',
+                UpdateExpression: actualizarFila,
                 ConditionExpression: 'estado = :p',
-                ExpressionAttributeValues: {
-                    ':e': estado, ':t': new Date().toISOString(), ':p': 'procesando',
-                    ...(creada ? { ':pid': extra.personaId, ...(extra.aviso ? { ':av': extra.aviso } : {}) } : { ':m': extra.motivo, ':tf': extra.tipoFallo, ':r': Boolean(extra.reintentable) }),
-                },
+                ExpressionAttributeValues: { ':e': estado, ':t': new Date().toISOString(), ':p': 'procesando', ...valores },
             },
         },
         {
             Update: {
                 TableName: TABLA(), Key: { cargaId, sk: 'CARGA' },
-                UpdateExpression: creada ? 'ADD procesadas :uno, creadas :uno' : 'ADD procesadas :uno, fallidas :uno',
+                UpdateExpression: contador,
                 ExpressionAttributeValues: { ':uno': 1 },
             },
         },
@@ -399,7 +415,8 @@ async function estadoDe(cargaId, tenantId) {
     return {
         cargaId, estado: meta.estado, creadaEn: meta.creadaEn, terminadaEn: meta.terminadaEn || null,
         iniciadaPor: meta.iniciadaPor, total: meta.total, procesadas: meta.procesadas,
-        creadas: meta.creadas, fallidas: meta.fallidas,
+        creadas: meta.creadas, fallidas: meta.fallidas, omitidas: meta.omitidas || 0,
+        filasOmitidas: filas.filter((f) => f.estado === 'omitida').map((f) => ({ fila: f.filaExcel, rut: f.rut || null, motivo: f.motivo })),
         filasFallidas: filas.filter((f) => f.estado === 'fallida')
             .map((f) => ({ fila: f.filaExcel, rut: f.rut, motivo: f.motivo, tipoFallo: f.tipoFallo, reintentable: Boolean(f.reintentable) })),
         filasEnReintento: filas.filter((f) => (f.estado === 'pendiente' || f.estado === 'procesando') && f.ultimoError)
@@ -423,7 +440,7 @@ async function listarDeEmpresa(tenantId, limite = 10) {
         KeyConditionExpression: 'tenantId = :t', ExpressionAttributeValues: { ':t': tenantId },
         ScanIndexForward: false, Limit: limite,
     }));
-    return (r.Items || []).map(({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, iniciadaPor }) => ({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, iniciadaPor }));
+    return (r.Items || []).map(({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, omitidas, iniciadaPor }) => ({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, omitidas: omitidas || 0, iniciadaPor }));
 }
 
 /**

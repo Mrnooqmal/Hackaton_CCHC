@@ -4,7 +4,7 @@ import { apiBaseUrl, personasApi } from '../api/client';
 import { normalizarFechaNacimiento } from '../utils/fechaNacimiento';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
-import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, resumenRevision, revalidar, seCarga, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, observacion, resumenRevision, revalidar, seCarga, seEnvia, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
 import { textoProximoIntento, tituloEnReintento } from '../utils/cargaMasivaReintento';
 import { PageHeader } from '../components/ui';
 import { DIAS_ACCESO_INICIAL } from '../utils/accesoPersona';
@@ -225,11 +225,10 @@ export default function PersonasCargaMasiva() {
 
     // Paso 2 → 3: crea solo las filas incluidas (JSON).
     const handleConfirmar = async () => {
-        const incluidas = rows.filter(seCarga);
-        if (!incluidas.length) { setError('No hay filas válidas para cargar. Corrige o incluye al menos una.'); return; }
+        if (!rows.some(seCarga)) { setError('No hay filas válidas para cargar. Corrige o incluye al menos una.'); return; }
         setLoading(true); setError('');
         try {
-            const filas: BulkRowInput[] = incluidas.map((r) => ({
+            const filas: BulkRowInput[] = rows.filter(seEnvia).map((r) => ({
                 filaExcel: r.filaExcel, rut: r.rut, nombre: r.nombre,
                 apellidoPaterno: r.apellidoPaterno, apellidoMaterno: r.apellidoMaterno,
                 fechaNacimiento: r.fechaNacimiento, email: r.email,
@@ -288,7 +287,8 @@ export default function PersonasCargaMasiva() {
         if (r?.success) cargarEstado(carga.cargaId); else setError(r?.error || 'No se pudo reintentar.');
     };
 
-    const { seCargan: incluidasOk, conError, excluidas } = resumenRevision(rows);
+    const resumen = resumenRevision(rows);
+    const { seCargan: incluidasOk, conError } = resumen;
     const conAdv = rows.filter((r) => r.estado === 'advertencia').length;
     const visibles = soloProblemas ? rows.filter((r) => r.estado !== 'ok') : rows;
     const todasVisiblesSeleccionadas = visibles.length > 0 && visibles.every((r) => seleccion.has(r.filaExcel));
@@ -560,6 +560,7 @@ export default function PersonasCargaMasiva() {
                                                     {r.incluir && r.estado === 'ok' && <FiCheck size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Listo" />}
                                                     {r.incluir && r.estado === 'advertencia' && <FiInfo size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Con advertencia" />}
                                                     {r.estado === 'error' && <FiAlertTriangle size={15} style={{ color: 'var(--danger-alerta)' }} aria-label="Con error" />}
+                                                    {r.estado === 'omitida' && <FiInfo size={15} style={{ color: 'var(--warning-600)' }} aria-label="Se omite" />}
                                                 </td>
                                                 <td><input className={cls('nombre')} style={{ width: 130 }} value={r.nombre} onChange={e => updateRow(idx, { nombre: e.target.value })} /></td>
                                                 <td><input className="cm-input" style={{ width: 110 }} value={r.apellidoPaterno || ''} onChange={e => updateRow(idx, { apellidoPaterno: e.target.value })} placeholder="—" /></td>
@@ -600,8 +601,8 @@ export default function PersonasCargaMasiva() {
                                                     </select>
                                                 </td>
                                                 <td><input className="cm-input" style={{ width: 200 }} value={r.cursos || ''} onChange={e => updateRow(idx, { cursos: e.target.value })} placeholder="Curso 1; Curso 2" /></td>
-                                                <td className={r.errores.length ? 'cm-obs cm-obs--err' : 'cm-obs'}>
-                                                    {[...(!r.incluir ? ['No se carga porque la excluiste de la carga.'] : []), ...(r.estado === 'error' ? ['No se carga hasta corregir:'] : []), ...r.errores, ...r.advertencias].join(' · ') || '—'}
+                                                <td className={`cm-obs${r.errores.length ? ' cm-obs--err' : ''}${r.estado === 'omitida' ? ' cm-obs--omitida' : ''}`}>
+                                                    {observacion(r)}
                                                 </td>
                                             </tr>
                                             );
@@ -616,7 +617,7 @@ export default function PersonasCargaMasiva() {
                                 <button type="button" className="btn btn-secondary" onClick={reset} disabled={loading}>Volver</button>
                                 <span style={{ flex: 1 }} />
                                 <span className="cm-repisa-hint" style={{ marginRight: 0 }}>
-                                    {pieDeRevision(conError, excluidas)}
+                                    {pieDeRevision(resumen)}
                                 </span>
                                 <button type="button" className="btn btn-primary" onClick={handleConfirmar} disabled={loading || incluidasOk === 0}>
                                     {loading ? 'Cargando…' : `Crear ${incluidasOk} persona${incluidasOk !== 1 ? 's' : ''}`}
@@ -633,6 +634,7 @@ export default function PersonasCargaMasiva() {
                         const pct = carga.total ? Math.round((carga.procesadas / carga.total) * 100) : 100;
                         const reintentables = carga.filasFallidas.filter((f) => f.reintentable).length;
                         const pendientes = carga.total - carga.procesadas;
+                        const omitidas = carga.omitidas ?? 0;
                         const enReintento = carga.filasEnReintento ?? [];
                         return (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', paddingBottom: 'var(--space-8)' }}>
@@ -645,10 +647,11 @@ export default function PersonasCargaMasiva() {
                                         <div className="cm-progreso-barra" style={{ width: `${pct}%` }} />
                                     </div>
                                 </div>
-                                <div className="grid-collapse-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-4)' }}>
+                                <div className="grid-collapse-mobile" style={{ display: 'grid', gridTemplateColumns: `repeat(${omitidas ? 4 : 3}, 1fr)`, gap: 'var(--space-4)' }}>
                                     <div className="cm-stat cm-stat-ok"><FiCheckCircle size={26} /><div className="cm-stat-n">{carga.creadas}</div><div className="cm-stat-l">Creadas</div></div>
                                     <div className="cm-stat cm-stat-adv"><FiClock size={26} /><div className="cm-stat-n">{pendientes}</div><div className="cm-stat-l">Pendientes</div></div>
                                     <div className={`cm-stat ${carga.fallidas ? 'cm-stat-err' : 'cm-stat-ok'}`}>{carga.fallidas ? <FiAlertTriangle size={26} /> : <FiCheckCircle size={26} />}<div className="cm-stat-n">{carga.fallidas}</div><div className="cm-stat-l">Fallidas</div></div>
+                                    {omitidas > 0 && <div className="cm-stat cm-stat-omitida"><FiInfo size={26} /><div className="cm-stat-n">{omitidas}</div><div className="cm-stat-l">Ya existían</div></div>}
                                 </div>
                                 {carga.creadas > 0 && (
                                     <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--text-secondary)', maxWidth: '72ch' }}>
@@ -681,6 +684,23 @@ export default function PersonasCargaMasiva() {
                                             </tbody>
                                         </table>
                                     </div>
+                                )}
+                                {(carga.filasOmitidas?.length ?? 0) > 0 && (
+                                    <section className="cm-omitidas" aria-label="Ya existían">
+                                        <strong>{carga.filasOmitidas!.length === 1 ? '1 fila ya existía y se omitió' : `${carga.filasOmitidas!.length} filas ya existían y se omitieron`}</strong>
+                                        <table className="cm-table">
+                                            <thead><tr><th style={{ width: 60 }}>Fila</th><th>RUT</th><th>Motivo</th></tr></thead>
+                                            <tbody>
+                                                {carga.filasOmitidas!.map((f) => (
+                                                    <tr key={`o${f.fila}-${f.rut}`}>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.fila}</td>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.rut || '—'}</td>
+                                                        <td>{f.motivo}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </section>
                                 )}
                                 {carga.filasFallidas.length > 0 && (
                                     <div style={{ border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
@@ -747,7 +767,7 @@ export default function PersonasCargaMasiva() {
                                     <li key={c.cargaId}>
                                         <button type="button" onClick={() => setSearchParams({ carga: c.cargaId })}>
                                             <span>{new Date(c.creadaEn).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}{c.iniciadaPor?.nombre ? ` · ${c.iniciadaPor.nombre}` : ''}</span>
-                                            <span>{ESTADO_CARGA_LABEL[c.estado]} · {c.creadas} de {c.total} creadas{c.fallidas ? ` · ${c.fallidas} fallidas` : ''}</span>
+                                            <span>{ESTADO_CARGA_LABEL[c.estado]} · {c.creadas} de {c.total} creadas{c.omitidas ? ` · ${c.omitidas} ya existían` : ''}{c.fallidas ? ` · ${c.fallidas} fallidas` : ''}</span>
                                         </button>
                                     </li>
                                 ))}
@@ -947,6 +967,7 @@ export default function PersonasCargaMasiva() {
                 .cm-row-error td:first-child { box-shadow: inset 2px 0 0 var(--danger-alerta); }
                 .cm-obs { white-space: normal; max-width: 260px; color: var(--text-secondary); font-size: 11.5px; }
                 .cm-obs--err { color: var(--danger-alerta); }
+                .cm-obs--omitida { color: var(--warning-600); }
                 .cm-input {
                     width: 100%; min-width: 90px; padding: 4px 8px;
                     border: 1px solid var(--surface-border); border-radius: 6px;
@@ -970,6 +991,9 @@ export default function PersonasCargaMasiva() {
                     color: var(--danger-alerta);
                     border-color: color-mix(in srgb, var(--danger-alerta) 40%, transparent);
                 }
+                .cm-stat-omitida { color: var(--warning-600); }
+                .cm-omitidas { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--surface-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+                .cm-omitidas > strong { font-size: 0.9rem; color: var(--warning-600); }
             `}</style>
         </>
     );

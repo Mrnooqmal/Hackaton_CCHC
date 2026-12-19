@@ -23,10 +23,11 @@ export interface BulkRowInput {
 }
 // Fila del preview: los campos + el resultado de validación del backend.
 export interface BulkPreviewRow extends BulkRowInput {
-    estado: 'ok' | 'advertencia' | 'error';
+    estado: 'ok' | 'advertencia' | 'error' | 'omitida';
     errores: string[];
     advertencias: string[];
-    esDuplicado: boolean;
+    omision?: string | null;
+    yaExisteEnEmpresa?: boolean;
     obraIds: string[];
     supervisorRutKey: string | null;
 }
@@ -37,7 +38,7 @@ export interface BulkCatalogos {
     obras: Array<{ label: string; codigo: string | null; obraId: string }>;
     supervisores: Array<{ rut: string; nombre: string; enSistema: boolean }>;
 }
-export interface BulkResumen { total: number; ok: number; advertencias: number; errores: number }
+export interface BulkResumen { total: number; ok: number; advertencias: number; errores: number; omitidas?: number }
 
 // Capacitación/actividad a la que asistió la persona (historial cross-obra).
 export interface Capacitacion {
@@ -75,6 +76,8 @@ export interface CargaEstado {
     procesadas: number;
     creadas: number;
     fallidas: number;
+    omitidas?: number;
+    filasOmitidas?: Array<{ fila: number; rut: string | null; motivo: string }>;
     filasFallidas: Array<{ fila: number; rut: string | null; motivo: string; tipoFallo: 'duplicado' | 'error'; reintentable: boolean }>;
     filasEnReintento?: FilaEnReintento[];
     correosFallidos: Array<{ fila: number; rut: string | null; correo: 'fallido' | 'suprimido' }>;
@@ -82,7 +85,7 @@ export interface CargaEstado {
     supervisoresAsignados?: number;
     sinSupervisor?: Array<{ fila: number; motivo: 'sin_obra' | 'no_encontrado' }>;
 }
-export type CargaResumen = Pick<CargaEstado, 'cargaId' | 'estado' | 'creadaEn' | 'total' | 'procesadas' | 'creadas' | 'fallidas' | 'iniciadaPor'>;
+export type CargaResumen = Pick<CargaEstado, 'cargaId' | 'estado' | 'creadaEn' | 'total' | 'procesadas' | 'creadas' | 'fallidas' | 'omitidas' | 'iniciadaPor'>;
 
 // ========================================
 // PERSONAS API (Multi-tenant)
