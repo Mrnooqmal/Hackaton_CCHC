@@ -8,12 +8,8 @@
     "main": "index.js",
     "scripts": {
         "dev": "serverless offline start --httpPort 3001",
-        "deploy": "serverless deploy --stage dev",
-        "deploy:dev": "serverless deploy --stage dev",
-        "deploy:prod": "serverless deploy --stage prod",
         "print:dev": "serverless print --stage dev",
         "print:prod": "serverless print --stage prod",
-        "remove": "serverless remove --stage dev",
         "test": "node --test --require ./tests/sin-aws.js tests/*.test.js"
     },
     "dependencies": {
@@ -31,7 +27,6 @@
         "@aws-sdk/s3-request-presigner": "^3.700.0",
         "exceljs": "^4.4.0",
         "itty-router": "^5.0.22",
-        "jspdf-autotable": "^5.0.7",
         "mammoth": "^1.13.0",
         "pdf-lib": "^1.17.1",
         "rut.js": "^2.1.0",
@@ -40,7 +35,6 @@
         "xlsx": "^0.18.5"
     },
     "devDependencies": {
-        "cross-env": "^7.0.3",
         "serverless": "^4.0.0",
         "serverless-offline": "^14.0.0",
         "serverless-prune-plugin": "^2.1.0"
