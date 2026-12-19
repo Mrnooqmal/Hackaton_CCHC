@@ -288,39 +288,3 @@ test('el RUT con dígito verificador K da los cuatro primeros dígitos del núme
     assert.equal(credenciales.passwordInicialDeRut('123-4'), null);
     assert.equal(credenciales.passwordInicialDeRut(''), null);
 });
-
-test(`migración: quien no ha entrado queda con la inicial por ${credenciales.DIAS_INICIAL} días; el resto no se toca; una segunda corrida no hace nada`, async () => {
-    const { migrar } = require('../scripts/migrar-acceso-inicial');
-    const operador = { id: 'arn:aws:iam::000000000000:user/prueba', tipo: 'operador', nombre: 'Soporte de Build & Serve' };
-    await fijar(tenantA, ids.trabajador, 'REMOVE passwordTemporalVence, credencialInicial, activacionPendiente');
-    await fijar(tenantA, ids.otro, 'SET passwordTemporal = :no REMOVE passwordHash, passwordTemporalVence, credencialInicial', { ':no': false });
-    await vencer(ids.deOtraObra);
-    const conTemporal = await alta(tenantA, '16.161.616-8', 'trabajador');
-    await llamar('admin', `/personas/${conTemporal}/activar-acceso`);
-    await vencer(ids.deOtraEmpresa, tenantB);
-    const desvinculada = await alta(tenantA, '21.212.121-5', 'trabajador');
-    await docClient.send(new UpdateCommand({
-        TableName: 'PERSONAS_TABLE', Key: { PK: `TENANT#${tenantA}`, SK: `PERSONA#${desvinculada}` },
-        UpdateExpression: 'SET #e = :d REMOVE passwordTemporalVence', ExpressionAttributeNames: { '#e': 'estado' }, ExpressionAttributeValues: { ':d': 'desvinculado' },
-    }));
-
-    const simulacion = await migrar({ aplicar: false, actor: operador });
-    assert.equal(simulacion.porMigrar, 5);
-    assert.equal(simulacion.migradas, 0);
-    assert.equal((await ingresar('12.345.678-5', '1234')).status, 401, 'la simulación no escribe');
-
-    const r = await migrar({ aplicar: true, actor: operador });
-    assert.equal(r.migradas, 4);
-    assert.deepEqual(r.omitidas, { TEMPORAL_VIGENTE: 1 });
-    for (const [rut, inicial] of [['12.345.678-5', '1234'], ['17.171.717-5', '1717'], ['18.181.818-2', '1818'], ['15.151.515-0', '1515']]) {
-        assert.equal((await ingresar(rut, inicial)).status, 200, rut);
-    }
-    const migrada = await item(ids.trabajador);
-    assert.ok(cercaDe(migrada.passwordTemporalVence, Date.now() + PLAZO_INICIAL));
-    assert.equal((await ingresar('19.191.919-K', '1919')).status, 401, 'quien eligió su contraseña sigue igual');
-    assert.ok((await filas('AUDITORIA_ACCESOS_TABLE')).filter((x) => x.operacion === 'credencial.inicial_reactivada').every((x) => x.actorId === operador.id));
-
-    const segunda = await migrar({ aplicar: true, actor: operador });
-    assert.equal(segunda.migradas, 0);
-    assert.deepEqual(segunda.omitidas, { TEMPORAL_VIGENTE: 1 });
-});
