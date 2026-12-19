@@ -8,10 +8,10 @@ Los **roles** definen qué puede hacer cada persona. La empresa parte con cinco 
 aquí puedes ajustarlos o crear otros:
 
 - **Añadir rol** — con nombre, descripción y permisos.
-- **Permisos** — marca qué puede hacer cada rol. Están agrupados por módulo (Obras, Personas,
-  Repositorio, Firma electrónica, Incidentes, Encuestas, Actividades, Mi Empresa). Algunos
-  traen una nota que explica su alcance.
-- **Eliminar rol** — junto a cada rol ves cuántas personas lo tienen. Si lo eliminas, tendrás
+- **Permisos** — toca un rol para abrirlo, elige un módulo (Obras, Personas, Repositorio, Firma
+  electrónica, Incidentes, Encuestas, Actividades, Mi Empresa) y marca qué puede hacer. La primera
+  casilla marca o quita el módulo completo. Algunos permisos traen una nota que explica su alcance.
+- **Eliminar rol** — está dentro de cada rol que hayas creado. Junto a cada rol ves cuántas personas lo tienen. Si lo eliminas, tendrás
   que **reasignarlas** a otro rol. Los cinco **roles base** (marcados con un candado) no se
   eliminan: puedes renombrarlos y ajustar sus permisos.
 
