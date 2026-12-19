@@ -58,7 +58,7 @@ test('reporte de dev: las dos filas llegan con error de rol, se corrigen en la t
         fila(3, { ...LUCIA, rol: 'Supervisora' }, 'error', ['El rol "Supervisora" no existe en la empresa']),
     ]);
     await expect(boton(page)).toHaveText('Crear 0 personas');
-    await expect(pie(page)).toHaveText('Quedan fuera 2 filas: 2 con error (corrígelas aquí mismo).');
+    await expect(pie(page)).toHaveText('Quedan fuera 2 filas: 2 por corregir.');
 
     await filaN(page, 2).locator('select').first().selectOption('Persona trabajadora');
     await filaN(page, 3).locator('select').first().selectOption('Supervisor');

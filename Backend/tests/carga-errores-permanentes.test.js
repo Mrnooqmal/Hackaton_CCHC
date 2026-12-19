@@ -93,12 +93,13 @@ test('el servicio marca como permanente a la persona que ya existe, como duplica
     await assert.rejects(new PersonaService().crear(T, data), (err) => err.permanente === true && err.tipoFallo === 'duplicado');
 });
 
-test('la persona que ya existe deja la fila fallida como duplicado al primer intento', async () => {
+test('la persona que ya existe deja la fila omitida al primer intento, sin contarla como fallida', async () => {
     await new PersonaService().crear(T, { rut: RUT, nombre: 'Ya estaba', rol: 'Persona trabajadora' });
     const id = await encolarFila(datos());
     await cola.drenar();
     const f = filaDe(id);
-    assert.deepEqual([f.estado, f.intentos, f.tipoFallo, f.reintentable, f.motivo], ['fallida', 1, 'duplicado', false, 'Ya existe una persona con este RUT']);
+    assert.deepEqual([f.estado, f.intentos, f.motivo, f.datos], ['omitida', 1, 'Ya existe en la empresa: se omite', undefined]);
+    assert.deepEqual([metaDe(id).fallidas, metaDe(id).omitidas, metaDe(id).estado], [0, 1, cargas.ESTADOS_CARGA.COMPLETADA]);
 });
 
 test('un error de AWS se sigue reintentando y la fila se crea en el intento siguiente', async () => {

@@ -83,14 +83,15 @@ test('una obra con coma en el nombre se escribe por su id para que no se parta',
     assert.equal(de(r, 2).estado, 'ok');
 });
 
-test('volver a incluir una fila con el mismo RUT que otra la marca como duplicada', () => {
+test('volver a incluir una fila con el mismo RUT que otra la omite como repetida, y la primera se carga', () => {
     const rows = revalidar([
         fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora' }),
         fila(3, { rut: '12.345.678-5', nombre: 'Ana bis', rol: '', incluir: false }),
     ], CAT);
     const r = aplicarEnLote(rows, new Set([3]), { rol: 'Persona trabajadora' }, CAT);
-    assert.ok(de(r, 3).errores.includes('RUT duplicado en el archivo'));
-    assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
+    assert.deepEqual([de(r, 3).estado, de(r, 3).omision], ['omitida', 'RUT repetido en la planilla (fila 2): se omite']);
+    assert.equal(seCarga(de(r, 2)), true);
+    assert.equal(seCarga(de(r, 3)), false);
 });
 
 test('excluir e incluir en lote cambia solo las seleccionadas, y una fila con error queda pedida pero no se carga hasta corregirla', () => {
@@ -101,14 +102,14 @@ test('excluir e incluir en lote cambia solo las seleccionadas, y una fila con er
     assert.deepEqual(dentro.map((r) => [r.filaExcel, r.incluir, seCarga(r)]), [[2, true, true], [3, true, false], [4, true, true]]);
 });
 
-test('incluir en lote una fila con el mismo RUT que otra la marca como duplicada', () => {
+test('incluir en lote una fila con el mismo RUT que otra la omite como repetida, sin error en ninguna', () => {
     const rows = revalidar([
         fila(2, { rut: '12.345.678-5', nombre: 'Ana', rol: 'Persona trabajadora' }),
         fila(3, { rut: '12.345.678-5', nombre: 'Ana bis', rol: 'Persona trabajadora', incluir: false }),
     ], CAT);
     assert.equal(de(rows, 3).estado, 'ok');
     const r = marcarIncluidas(rows, new Set([3]), true, CAT);
-    assert.ok(de(r, 2).errores.includes('RUT duplicado en el archivo'));
+    assert.deepEqual(r.map((x) => [x.filaExcel, x.estado, x.errores]), [[2, 'ok', []], [3, 'omitida', []]]);
 });
 
 const CAT_CAPATAZ = { ...CAT, roles: ['Persona trabajadora', 'Capataz'], rolesSupervisor: ['Capataz'], supervisores: [] };
@@ -166,8 +167,8 @@ test('reporte de dev: Mirian con supervisorRut de Lucía y Lucía Supervisor en 
     ]), CAT_REPORTE);
     assert.deepEqual(rows.map((r) => [r.filaExcel, r.incluir, seCarga(r)]), [[2, true, true], [3, true, true]]);
     const resumen = resumenRevision(rows);
-    assert.deepEqual(resumen, { seCargan: 2, conError: 0, excluidas: 0 });
-    assert.equal(pieDeRevision(resumen.conError, resumen.excluidas), 'Ninguna fila queda fuera.');
+    assert.deepEqual(resumen, { seCargan: 2, conError: 0, yaExisten: 0, repetidas: 0, excluidas: 0 });
+    assert.equal(pieDeRevision(resumen), 'Ninguna fila queda fuera.');
     assert.ok(!de(rows, 2).advertencias.some((a) => /no está en este archivo/.test(a)), de(rows, 2).advertencias.join(' | '));
     assert.deepEqual(sinSupervisor(rows, CAT_REPORTE), []);
 });
@@ -177,12 +178,12 @@ test('reporte de dev: si las dos filas llegaron con error y se corrigen en la ta
         filaServidor(2, { ...MIRIAN, rol: 'Trabajadora' }, 'error', ['El rol "Trabajadora" no existe en la empresa']),
         filaServidor(3, { ...LUCIA, rol: 'Supervisora' }, 'error', ['El rol "Supervisora" no existe en la empresa']),
     ]), CAT_REPORTE);
-    assert.deepEqual(resumenRevision(llegada), { seCargan: 0, conError: 2, excluidas: 0 });
-    assert.match(pieDeRevision(2, 0), /Quedan fuera 2 filas: 2 con error/);
+    assert.deepEqual(resumenRevision(llegada), { seCargan: 0, conError: 2, yaExisten: 0, repetidas: 0, excluidas: 0 });
+    assert.equal(pieDeRevision(resumenRevision(llegada)), 'Quedan fuera 2 filas: 2 por corregir.');
 
     const corregidas = revalidar(llegada.map((r) => ({ ...r, rol: r.filaExcel === 2 ? 'Persona trabajadora' : 'Supervisor' })), CAT_REPORTE);
     assert.deepEqual(corregidas.map((r) => [r.filaExcel, r.estado === 'error', seCarga(r)]), [[2, false, true], [3, false, true]]);
-    assert.deepEqual(resumenRevision(corregidas), { seCargan: 2, conError: 0, excluidas: 0 });
+    assert.deepEqual(resumenRevision(corregidas), { seCargan: 2, conError: 0, yaExisten: 0, repetidas: 0, excluidas: 0 });
     assert.ok(!de(corregidas, 2).advertencias.some((a) => /no está en este archivo/.test(a)));
 });
 
@@ -190,8 +191,8 @@ test('reporte de dev: si se excluye la fila del supervisor, el pie lo cuenta, el
     const rows = revalidar(editablesDesdeValidacion([filaServidor(2, MIRIAN), filaServidor(3, LUCIA)]), CAT_REPORTE);
     const sinLucia = marcarIncluidas(rows, new Set([3]), false, CAT_REPORTE);
     const resumen = resumenRevision(sinLucia);
-    assert.deepEqual(resumen, { seCargan: 1, conError: 0, excluidas: 1 });
-    assert.equal(pieDeRevision(resumen.conError, resumen.excluidas), 'Queda fuera 1 fila: 1 excluida por ti.');
+    assert.deepEqual(resumen, { seCargan: 1, conError: 0, yaExisten: 0, repetidas: 0, excluidas: 1 });
+    assert.equal(pieDeRevision(resumen), 'Queda fuera 1 fila: 1 excluida por ti.');
     const [aviso] = sinSupervisor(sinLucia, CAT_REPORTE);
     assert.deepEqual([aviso.fila, aviso.nombre, aviso.motivo, aviso.filaSupervisor], [2, 'Mirian Perez', 'fila_excluida', 3]);
     assert.equal(textoSinSupervisor(aviso), 'El supervisor 26443156-5 está en la fila 3, pero esa fila está excluida de la carga. Inclúyela para que se arme la cuadrilla.');

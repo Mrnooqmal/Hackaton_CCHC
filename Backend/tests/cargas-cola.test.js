@@ -134,12 +134,13 @@ test('un fallo transitorio que se repite deja la fila fallida y reintentable; re
     assert.equal(personasCreadas().length, 2);
 });
 
-test('un duplicado que aparece entre validar y procesar queda fallido como duplicado, y reintentar no lo toca', async () => {
+test('una persona que aparece en la empresa entre validar y procesar queda como que ya existía, no fallida, y reintentar no la toca', async () => {
     const id = await confirmar([fila(2, RUTS[0])]);
     await new PersonaService().crear(T, { rut: RUTS[0], nombre: 'Ya estaba', rol: 'Persona trabajadora' });
     await cola.drenar();
     const e = await estado(id);
-    assert.equal(e.filasFallidas[0].tipoFallo, 'duplicado');
+    assert.deepEqual([e.estado, e.creadas, e.fallidas, e.omitidas, e.filasFallidas.length], ['completada', 0, 0, 1, 0]);
+    assert.deepEqual(e.filasOmitidas, [{ fila: 2, rut: RUTS[0], motivo: 'Ya existe en la empresa: se omite' }]);
     assert.equal((await pedir('POST', `/personas/cargas/${id}/reintentar`)).data.reencoladas, 0);
 });
 

@@ -1185,6 +1185,8 @@ const filaEsSupervisor = (fila, ctx) => {
 const rolesDeSupervisor = (ctx) => ctx.rolesValidos.filter((nombre) => filaEsSupervisor({ rol: nombre }, ctx));
 
 const AVISO_SUPERVISOR_SIN_OBRA = 'Sin obra no se puede armar la cuadrilla: quedará sin supervisor';
+const OMISION_YA_EXISTE = 'Ya existe en la empresa: se omite';
+const omisionRepetida = (filaExcel) => `RUT repetido en la planilla (fila ${filaExcel}): se omite`;
 
 // Valida y resuelve una fila. Devuelve errores (bloquean), advertencias (no
 // bloquean) y lo resuelto (obraIds, supervisorRutKey). `seenRut` acumula RUTs
@@ -1192,7 +1194,6 @@ const AVISO_SUPERVISOR_SIN_OBRA = 'Sin obra no se puede armar la cuadrilla: qued
 const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     const errores = [], advertencias = [];
     const rk = bulkRutKey(fila.rut);
-    let esDuplicado = false;
 
     if (!fila.rut) errores.push('Falta el RUT');
     else if (!validateRut(fila.rut).valid) errores.push('RUT inválido');
@@ -1203,8 +1204,10 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     else if (ctx.rolesValidos.length && !rolDeEmpresa(fila.rol, ctx.tenant)) {
         errores.push(`El rol "${fila.rol}" no existe en la empresa`);
     }
-    if (rk && seenRut.has(rk)) { errores.push('RUT duplicado en el archivo'); esDuplicado = true; }
-    if (rk && ctx.existentesPorRut.has(rk)) { errores.push('Ya existe una persona con este RUT'); esDuplicado = true; }
+    const yaExisteEnEmpresa = Boolean(rk && ctx.existentesPorRut.has(rk));
+    let omision = null;
+    if (yaExisteEnEmpresa) omision = OMISION_YA_EXISTE;
+    else if (rk && seenRut.has(rk)) omision = omisionRepetida(seenRut.get(rk));
 
     const { obraIds, noResueltas } = resolverObrasBulk(fila.obra, ctx);
     if (noResueltas.length) advertencias.push(`Obra no encontrada: ${noResueltas.join(', ')}`);
@@ -1224,9 +1227,21 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     }
     if (supervisorRutKey && !obraIds.length) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
 
+    if (omision) {
+        return { errores: [], advertencias: [], estado: 'omitida', omision, yaExisteEnEmpresa, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
+    }
     const estado = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
-    return { errores, advertencias, estado, esDuplicado, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
+    return { errores, advertencias, estado, omision, yaExisteEnEmpresa, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
 };
+
+const recordarRut = (seenRut, fila) => {
+    const rk = bulkRutKey(fila.rut);
+    if (rk && !seenRut.has(rk)) seenRut.set(rk, fila.filaExcel);
+};
+
+const supervisoresDelLote = (filas, ctx) => new Set(filas
+    .filter((f) => filaEsSupervisor(f, ctx) && !ctx.existentesPorRut.has(bulkRutKey(f.rut)))
+    .map((f) => bulkRutKey(f.rut)));
 
 // Broadcast retroactivo de plantillas (lo invoca el guardado de cargos del tenant).
 
@@ -1558,13 +1573,12 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             if (parsed.headerError) return error(parsed.headerError);
 
             const ctx = await buildBulkContext(tenantId);
-            const supRutsLote = new Set();
-            parsed.filas.forEach((f) => { if (filaEsSupervisor(f, ctx)) supRutsLote.add(bulkRutKey(f.rut)); });
+            const supRutsLote = supervisoresDelLote(parsed.filas, ctx);
 
-            const seenRut = new Set();
+            const seenRut = new Map();
             const filas = parsed.filas.map((f) => {
                 const v = validarFilaBulk(f, ctx, supRutsLote, seenRut);
-                if (bulkRutKey(f.rut)) seenRut.add(bulkRutKey(f.rut));
+                recordarRut(seenRut, f);
                 const rolActual = rolDeEmpresa(f.rol, ctx.tenant)?.nombre;
                 return { ...f, ...(rolActual ? { rol: rolActual } : {}), ...v };
             });
@@ -1588,6 +1602,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 ok: filas.filter((x) => x.estado === 'ok').length,
                 advertencias: filas.filter((x) => x.estado === 'advertencia').length,
                 errores: filas.filter((x) => x.estado === 'error').length,
+                omitidas: filas.filter((x) => x.estado === 'omitida').length,
             };
             return success({ filas, catalogos, resumen });
         }
@@ -1608,18 +1623,17 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // Se valida de nuevo acá: lo que llega del navegador no se cree. Y se
             // guarda solo lo que la plantilla define, nada más del cuerpo.
             const ctx = await buildBulkContext(tenantId);
-            const supRutsLote = new Set();
-            filasInput.forEach((f) => { if (filaEsSupervisor(f, ctx)) supRutsLote.add(bulkRutKey(f.rut)); });
-            const seenRut = new Set();
+            const supRutsLote = supervisoresDelLote(filasInput, ctx);
+            const seenRut = new Map();
             const filas = filasInput.map((f, i) => {
                 const fila = { filaExcel: Number(f.filaExcel) || i + 2 };
                 for (const c of CAMPOS_FILA_CARGA) fila[c] = f[c] == null ? '' : String(f[c]).slice(0, 500);
                 const v = validarFilaBulk(fila, ctx, supRutsLote, seenRut);
-                if (bulkRutKey(fila.rut)) seenRut.add(bulkRutKey(fila.rut));
+                recordarRut(seenRut, fila);
                 fila.fechaNacimiento = v.fechaNacimiento;
                 return {
-                    fila, valida: !v.errores.length,
-                    motivo: v.errores.join('; ') || undefined, tipoFallo: v.esDuplicado ? 'duplicado' : 'error',
+                    fila, valida: !v.errores.length && !v.omision, omision: v.omision || undefined,
+                    motivo: v.errores.join('; ') || undefined, tipoFallo: 'error',
                     rutKey: bulkRutKey(fila.rut), obraIds: v.obraIds, supervisorRutKey: v.supervisorRutKey,
                 };
             });
