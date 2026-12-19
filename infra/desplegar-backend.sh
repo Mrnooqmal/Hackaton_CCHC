@@ -90,9 +90,21 @@ while IFS= read -r f; do
 done < <(cd "$TMP/wt/Backend" && git ls-files handlers lib)
 echo "archivos: $total, distintos: $distintos"
 [ "$distintos" -eq 0 ] || exit 1
-paquetes="$(aws lambda list-functions --query "Functions[?starts_with(FunctionName,'BuildAndServe-$STAGE-')].CodeSha256" --output text | tr '\t' '\n' | sort -u | wc -l)"
-[ "$paquetes" -eq 1 ] || { echo "Las funciones de $STAGE no comparten un mismo paquete ($paquetes distintos)." >&2; exit 1; }
-echo "Desplegado $SHA en $STAGE (todas las funciones con el mismo paquete)."
+FN_CORS="BuildAndServe-$STAGE-corsPreflight"
+paquetes="$(aws lambda list-functions --query "Functions[?starts_with(FunctionName,'BuildAndServe-$STAGE-') && FunctionName!='$FN_CORS'].CodeSha256" --output text | tr '\t' '\n' | sed '/^$/d' | sort -u | wc -l)"
+[ "$paquetes" -eq 1 ] || { echo "Las funciones de $STAGE no comparten un mismo paquete ($paquetes distintos, sin contar $FN_CORS)." >&2; exit 1; }
+read -r TAMANO_CORS HUELLA_CORS < <(aws lambda get-function --function-name "$FN_CORS" --query '[Configuration.CodeSize, Configuration.CodeSha256]' --output text)
+url_cors() { aws lambda get-function --function-name "$FN_CORS" --query Code.Location --output text; }
+descargar_reanudable "$TMP/cors.zip" "$TAMANO_CORS" url_cors || exit 1
+[ "$(openssl dgst -sha256 -binary "$TMP/cors.zip" | base64)" = "$HUELLA_CORS" ] || { echo "El paquete descargado de $FN_CORS no tiene la huella de la función." >&2; exit 1; }
+mkdir -p "$TMP/cors" && (cd "$TMP/cors" && unzip -q ../cors.zip)
+ESPERADOS_CORS="$(cd "$TMP/wt/Backend" && { git ls-files handlers/cors; echo lib/utils/response.js; } | sort)"
+PRESENTES_CORS="$(cd "$TMP/cors" && find . -type f | sed 's#^\./##' | sort)"
+[ "$ESPERADOS_CORS" = "$PRESENTES_CORS" ] || { echo "El paquete de $FN_CORS no trae exactamente los archivos esperados:" >&2; diff <(echo "$ESPERADOS_CORS") <(echo "$PRESENTES_CORS") >&2; exit 1; }
+while IFS= read -r f; do
+    cmp -s "$TMP/wt/Backend/$f" "$TMP/cors/$f" || { echo "DISTINTO en $FN_CORS: $f" >&2; exit 1; }
+done <<< "$ESPERADOS_CORS"
+echo "Desplegado $SHA en $STAGE (un paquete común, y $FN_CORS con su paquete propio)."
 TOPICO_ALERTAS="$(aws cloudformation describe-stack-resource --stack-name "BuildAndServe-$STAGE" --logical-resource-id AlertasOperacionTopic --query StackResourceDetail.PhysicalResourceId --output text)"
 CONFIRMADAS="$(aws sns get-topic-attributes --topic-arn "$TOPICO_ALERTAS" --query Attributes.SubscriptionsConfirmed --output text)"
 if [ "${CONFIRMADAS:-0}" -lt 1 ] 2>/dev/null || ! [[ "$CONFIRMADAS" =~ ^[0-9]+$ ]]; then
