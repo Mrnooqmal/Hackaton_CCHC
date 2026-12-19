@@ -421,11 +421,14 @@ package:
   individually: false
   excludeDevDependencies: true
   patterns:
-    - '!node_modules/.prisma/**'
-    - '!node_modules/@prisma/**'
     - '!node_modules/.bin/**'
     - '!tests/**'
     - '!**/__tests__/**'
+    - '!scripts/**'
+    - '!plugins/**'
+    - '!*.md'
+    - '!package-lock.json'
+    - '!.env*'
 
 functions:
   # ========================================
