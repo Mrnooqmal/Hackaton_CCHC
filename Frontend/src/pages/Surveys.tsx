@@ -11,16 +11,14 @@ import {
     FiSearch,
 } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
-import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 import { PageHeader } from '../components/ui';
 import { SurveyRowsSkeleton } from '../components/surveys/SurveysSkeleton';
-import { Avance, FechaIndice, Llenado } from '../components/surveys/PiezasEncuesta';
-import { useCargoCatalog } from '../hooks/useCargoCatalog';
-import { antiguedadAsignacion, estadoAvance, etiquetaAudiencia, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, porcentaje } from '../utils/encuestas';
+import { Avance, FechaIndice } from '../components/surveys/PiezasEncuesta';
+import { antiguedadAsignacion, estadoAvance, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, mesDe, porcentaje } from '../utils/encuestas';
 
 type Pestana = 'created' | 'assigned';
 
@@ -49,8 +47,6 @@ export default function Surveys() {
     const { user, hasPermission } = useAuth();
     const { pendingCount } = useOfflineSignature();
     const hay = useHaySenal();
-    const { nombreCargo } = useCargoCatalog();
-    const { obras } = useObraContext();
     const canManageSurveys = hasPermission(PERMISSIONS.ENCUESTAS_CREAR);
     const [surveys, setSurveys] = useState<SurveyListItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -163,44 +159,36 @@ export default function Surveys() {
                     <FechaIndice valor={survey.createdAt} />
                     <span className="survey-row-main">
                         <span className="survey-row-title">{survey.titulo}</span>
-                        {survey.descripcion && <span className="survey-row-desc">{survey.descripcion}</span>}
                         <span className="survey-row-meta">
                             {survey.totalPreguntas} pregunta{survey.totalPreguntas === 1 ? '' : 's'}{meta && ` · ${meta}`}
+                            {!meta && survey.descripcion && <span className="survey-row-desc"> · {survey.descripcion}</span>}
                         </span>
                     </span>
-                    {!respondida && (
-                        antiguedad === 'Nueva'
-                            ? <span className="badge badge-accent">Nueva</span>
-                            : <span className="survey-row-espera">Hace {antiguedad}</span>
+                    {respondida ? <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" /> : (
+                        <span className="survey-row-pendiente">
+                            <span>{antiguedad === 'Nueva' ? antiguedad : `Hace ${antiguedad}`}</span>
+                            <span className="survey-row-accion">Responder</span>
+                        </span>
                     )}
-                    {!respondida && <span className="survey-row-accion">Responder</span>}
-                    <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" />
                 </Link>
             </li>
         );
     };
 
     /**
-     * Una encuesta creada: cuál es y cuánta gente ha respondido. La fila es la
-     * barra: su fondo se llena según las respuestas, así la lista se lee como un
-     * gráfico. Las preguntas y los resultados están en su detalle.
+     * Una encuesta creada: cuál es y cuánta gente ha respondido. El mes está al
+     * margen, así que la fila solo lleva el día. Las preguntas, los resultados
+     * y a quién va dirigida están en su detalle.
      */
     const renderFilaCreada = (survey: SurveyListItem) => {
         const avance = estadoAvance(survey);
         return (
             <li key={survey.surveyId}>
                 <Link to={`/surveys/${survey.surveyId}`} className={`survey-row ${avance.tono}`}>
-                    <Llenado avance={avance} />
-                    <FechaIndice valor={survey.createdAt} />
+                    <FechaIndice valor={survey.createdAt} soloDia />
                     <span className="survey-row-main">
-                        <span className="survey-row-heading">
-                            <span className="survey-row-title">{survey.titulo}</span>
-                            {survey.esFichaSalud && <span className="badge badge-neutral">Ficha de salud</span>}
-                        </span>
-                        {survey.descripcion && <span className="survey-row-desc">{survey.descripcion}</span>}
-                        <span className="survey-row-meta">
-                            {etiquetaAudiencia(survey, nombreCargo, obras)}{survey.esFichaSalud && ' · Creación automática'}
-                        </span>
+                        <span className="survey-row-title">{survey.titulo}</span>
+                        {survey.descripcion && <span className="survey-row-meta">{survey.descripcion}</span>}
                     </span>
                     <Avance avance={avance} />
                     <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" />
@@ -237,14 +225,14 @@ export default function Surveys() {
         return (
             <>
                 {pendientes.length > 0 && (
-                    <section aria-label="Pendientes">
-                        <div className="survey-group"><h2>Pendientes</h2></div>
+                    <section className="survey-tramo survey-tramo--estado" aria-label="Pendientes">
+                        <h2>Pendientes</h2>
                         <ul className="survey-row-list">{pendientes.map(renderFilaAsignada)}</ul>
                     </section>
                 )}
                 {respondidas.length > 0 && (
-                    <section aria-label="Respondidas">
-                        <div className="survey-group"><h2>Respondidas</h2><span>{respondidas.length}</span></div>
+                    <section className="survey-tramo survey-tramo--estado" aria-label="Respondidas">
+                        <h2>Respondidas</h2>
                         <ul className="survey-row-list">{respondidas.map(renderFilaAsignada)}</ul>
                     </section>
                 )}
@@ -271,7 +259,16 @@ export default function Surveys() {
             );
         }
 
-        return <ul className="survey-row-list">{createdVisible.map(renderFilaCreada)}</ul>;
+        // Ya vienen ordenadas por fecha: las de un mismo mes están juntas.
+        const meses = [...new Set(createdVisible.map((s) => mesDe(s.createdAt)))];
+        return meses.map((mes) => (
+            <section key={mes} className="survey-tramo" aria-label={mes}>
+                <h2>{mes}</h2>
+                <ul className="survey-row-list">
+                    {createdVisible.filter((s) => mesDe(s.createdAt) === mes).map(renderFilaCreada)}
+                </ul>
+            </section>
+        ));
     };
 
     // La tasa es por asignación (respondidas / asignadas) de lo que se está viendo.

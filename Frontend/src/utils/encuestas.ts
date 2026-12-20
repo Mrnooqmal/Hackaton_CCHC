@@ -39,6 +39,17 @@ export const fechaCorta = (valor?: string | null): string => {
     return fecha.toLocaleDateString('es-CL', { day: 'numeric', month: 'short', timeZone: 'America/Santiago' }).replace('.', '');
 };
 
+/** "Diciembre", o "Diciembre 2025" si no es de este año: el margen de la lista. */
+export const mesDe = (valor?: string | null, ahora = new Date()): string => {
+    const fecha = new Date(valor || NaN);
+    if (Number.isNaN(fecha.getTime())) return 'Sin fecha';
+    const parte = (d: Date, opciones: Intl.DateTimeFormatOptions) =>
+        d.toLocaleDateString('es-CL', { ...opciones, timeZone: 'America/Santiago' });
+    const mes = parte(fecha, { month: 'long' });
+    const anio = parte(fecha, { year: 'numeric' });
+    return `${mes[0].toUpperCase()}${mes.slice(1)}${anio === parte(ahora, { year: 'numeric' }) ? '' : ` ${anio}`}`;
+};
+
 export const fechaHora = (valor?: string | null): string => {
     if (!valor) return '—';
     const fecha = new Date(valor);
@@ -62,10 +73,8 @@ export interface EstadoAvance {
     respondidas: number;
     pct: number;
     completada: boolean;
-    /** Pasó el primer día y nadie ha respondido. */
-    sinRespuestas: boolean;
     /** Clase de `.survey-row` que da el color del estado. */
-    tono: '' | 'is-completada' | 'is-sin-respuestas';
+    tono: '' | 'is-completada';
 }
 
 /** Cómo va una encuesta: lo mismo en la lista y en su detalle. */
@@ -73,11 +82,10 @@ export const estadoAvance = (survey: Survey): EstadoAvance => {
     const total = survey.stats?.totalRecipients ?? survey.recipients?.length ?? 0;
     const respondidas = survey.stats?.responded ?? survey.recipients?.filter((r) => r.estado === 'respondida').length ?? 0;
     const completada = survey.estado === 'completada';
-    const sinRespuestas = !completada && total > 0 && respondidas === 0 && antiguedadAsignacion(survey.createdAt) !== 'Nueva';
     return {
-        total, respondidas, completada, sinRespuestas,
+        total, respondidas, completada,
         pct: completada ? 100 : porcentaje(respondidas, total),
-        tono: completada ? 'is-completada' : sinRespuestas ? 'is-sin-respuestas' : '',
+        tono: completada ? 'is-completada' : '',
     };
 };
 

@@ -9,7 +9,7 @@ import { PERMISSIONS } from '../permissions';
 import ConfirmModal from '../components/ConfirmModal';
 import { PageHeader } from '../components/ui';
 import { SurveyDetalleSkeleton } from '../components/surveys/SurveysSkeleton';
-import { Avance, FechaIndice, Llenado, MarcaRespuesta, VistaRespuesta } from '../components/surveys/PiezasEncuesta';
+import { Avance, FechaIndice, MarcaRespuesta, VistaRespuesta } from '../components/surveys/PiezasEncuesta';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { estadoAvance, etiquetaAudiencia, fechaCorta, fechaHora, porcentaje, type EstadoAvance } from '../utils/encuestas';
 
@@ -171,11 +171,10 @@ export default function SurveyDetalle() {
 
             <div className="survey-detail">
                 {gestiona ? (
-                    <div className={`survey-row ${avance.tono}`}>
-                        <Llenado avance={avance} />
+                    <div className={`survey-row survey-row--resumen ${avance.tono}`}>
                         <FechaIndice valor={survey.createdAt} />
                         <span className="survey-row-main">
-                            <span className="survey-row-title survey-detail-faltan">{fraseAvance(avance)}</span>
+                            <span className="survey-row-title">{fraseAvance(avance)}</span>
                             <span className="survey-row-meta">
                                 {etiquetaAudiencia(survey, nombreCargo, obras)}
                                 {survey.esFichaSalud ? ' · Ficha de salud, creación automática' : survey.anonima && ' · Anónima'}

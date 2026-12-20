@@ -42,12 +42,12 @@
   font-weight: 600;
 }
 
-/* Listado. Arriba los filtros y el buscador, en la misma línea; debajo las
-   encuestas, ordenadas por su fecha de creación, que encabeza cada una. Cada
-   encuesta es una pieza propia y su fondo es su barra de avance.
+/* Listado, al modo de un libro de obra: los meses al margen, el día como índice
+   y una encuesta por renglón, sin cajas. La jerarquía la lleva el título; el
+   avance va en una columna pareja a la derecha, para comparar una con otra.
 
-   El color solo dice el estado (en curso, completada, sin respuestas), y lo
-   dice en dos lugares: la línea de avance y la palabra. El resto es neutro. */
+   El color solo dice el estado (en curso o completada) y solo
+   aparece en el avance. El resto es neutro. */
 
 .survey-panel-bar {
   display: flex;
@@ -83,22 +83,21 @@
 
 .survey-filters button:focus-visible, .survey-index button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.survey-group, .survey-index {
+.survey-index {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: 24px;
-  margin: var(--space-5) 0 var(--space-3);
-  font-size: var(--text-sm);
+  margin: var(--space-6) 0 var(--space-3);
+  font-size: 13px;
   color: var(--text-secondary);
 }
-
-.survey-group h2 { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
 
 /* Encabezado de "Encuestas creadas": nombra el índice de la lista (la fecha de
    creación) y lo invierte al tocarlo. */
 
-.survey-index { justify-content: space-between; font-size: 13px; }
+/* La cifra cierra en el borde de la columna del avance (chevron y su espacio). */
+.survey-index { justify-content: space-between; padding-right: calc(16px + var(--space-5)); }
 
 .survey-index button {
   display: inline-flex;
@@ -119,109 +118,126 @@
 
 .survey-index button.is-asc svg { transform: rotate(180deg); }
 
-.survey-row-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Un tramo de la lista: su nombre (el mes, o Pendientes / Respondidas) al margen y sus filas. */
+
+.survey-tramo {
+  --vuelo: var(--space-4);
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  border-top: 1px solid var(--surface-border);
 }
 
-/* `isolation`: el llenado (z-index -1) queda sobre el fondo de la fila y bajo su texto. */
+.survey-panel-bar + .survey-tramo { margin-top: var(--space-6); }
+
+/* Los 28px son el alto de línea del título: ambos comparten renglón. */
+.survey-tramo > h2, .survey-tramo-skel { align-self: start; margin: 0; padding-top: var(--space-5); font-size: var(--text-sm); line-height: 28px; font-weight: 600; color: var(--text-primary); }
+
+.survey-tramo > h2 { position: sticky; top: var(--header-height); }
+
+.survey-tramo-skel { display: flex; align-items: center; min-height: calc(28px + var(--space-5)); }
+
+.survey-row-list { list-style: none; margin: 0; padding: 0; }
+
+.survey-row-list > li { position: relative; }
+
+.survey-row-list > li + li::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: color-mix(in srgb, var(--surface-border) 65%, transparent); }
+
 .survey-row {
   --tono: var(--accent);
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
   display: flex;
   align-items: center;
   gap: var(--space-5);
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--surface-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-sm);
+  margin: 0 calc(-1 * var(--vuelo));
+  padding: var(--space-5) var(--vuelo);
+  border-radius: var(--radius-md);
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition: background var(--transition-fast);
 }
 
 .survey-row.is-completada { --tono: var(--success-apagado); }
 
-.survey-row.is-sin-respuestas { --tono: var(--danger-alerta); }
+a.survey-row:hover { background: color-mix(in srgb, var(--surface-hover) 45%, transparent); }
 
-a.survey-row:hover { border-color: var(--text-muted); box-shadow: var(--shadow-md); }
+a.survey-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-a.survey-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.survey-row-llenado {
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
-  border-bottom: 2px solid var(--tono);
-  transform-origin: left;
-  animation: survey-llenar 600ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes survey-llenar { from { transform: scaleX(0); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .survey-row-llenado { animation: none; }
-}
-
-.survey-row-fecha { flex: 0 0 56px; display: flex; flex-direction: column; font-size: 12px; line-height: 1.3; color: var(--text-secondary); white-space: nowrap; }
-
-.survey-row-fecha strong { font-size: 24px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.survey-row-fecha { align-self: flex-start; flex: 0 0 28px; font-size: var(--text-sm); line-height: 28px; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .survey-row-main { flex: 1; min-width: 0; }
 
-.survey-row-heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.survey-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: pretty; font-size: 18px; line-height: 28px; font-weight: 600; letter-spacing: -0.005em; color: var(--text-primary); overflow-wrap: anywhere; }
 
-.survey-row-heading > .badge { flex-shrink: 0; padding: 1px var(--space-2); }
+.survey-row-meta { display: block; margin-top: 2px; font-size: var(--text-sm); line-height: 22px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.survey-row-title { display: block; min-width: 0; font-size: var(--text-base); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.survey-row-avance { flex: 0 0 200px; margin-left: var(--space-5); font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
-.survey-row-desc { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.survey-avance-cifras { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-height: 22px; }
 
-.survey-row-meta { display: block; margin-top: var(--space-1); font-size: 13px; color: var(--text-secondary); }
+.survey-avance-cifras strong { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
 
-/* El alto de una fila real con descripción, para que nada se corra al cargar. */
-.survey-row--skel { min-height: 108px; }
+/* Lo completado ya no pide atención: su color queda en el visto y en una barra más tenue. */
+.is-completada .survey-avance-cifras strong { font-weight: 500; color: var(--text-secondary); }
 
-.survey-row-avance { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.is-completada .survey-avance-cifras svg { margin-right: 2px; vertical-align: -2px; color: var(--tono); }
 
-.survey-row-avance strong { display: inline-flex; align-items: center; gap: var(--space-1); font-size: 20px; line-height: 1.3; font-weight: 700; color: var(--text-primary); }
+.is-completada .survey-avance-barra > span { opacity: 0.6; }
 
-.is-completada .survey-row-avance strong, .is-sin-respuestas .survey-row-avance strong { font-size: 15px; line-height: 1.6; color: var(--tono); }
+.survey-avance-barra { display: block; height: 4px; margin-top: 6px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
 
-.survey-row-chevron { flex-shrink: 0; color: var(--text-muted); }
+.survey-avance-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--tono); transform-origin: left; animation: survey-llenar 600ms cubic-bezier(0.22, 1, 0.36, 1); }
 
-.survey-row-espera { flex-shrink: 0; font-size: 13px; color: var(--text-secondary); }
+@keyframes survey-llenar { from { transform: scaleX(0); } }
 
-.survey-row-accion { flex-shrink: 0; margin-right: calc(-1 * var(--space-3)); font-size: var(--text-sm); font-weight: 600; color: var(--accent-text); }
+.survey-row-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform var(--transition-fast), color var(--transition-fast); }
+
+a.survey-row:hover .survey-row-chevron { color: var(--text-primary); transform: translateX(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .survey-avance-barra > span { animation: none; }
+  .survey-row-chevron { transition: none; }
+}
+
+/* Asignadas: la fecha lleva el mes, y lo pendiente termina en su acción. */
+.survey-tramo--estado .survey-row-fecha, .survey-row--resumen .survey-row-fecha { flex-basis: 52px; }
+
+.survey-row-fecha small { display: block; font-size: 13px; line-height: 22px; }
+
+/* El alto del título y su línea, para que nada se corra al cargar. */
+.survey-row--skel .survey-row-main { min-height: 52px; padding-top: 5px; }
+
+.survey-row--skel .survey-row-fecha { padding-top: 7px; }
+
+.survey-row-pendiente { display: flex; align-items: center; flex-shrink: 0; gap: var(--space-5); font-size: 13px; color: var(--text-secondary); }
+
+.survey-row-accion { padding: 6px 14px; border-radius: var(--radius-md); background: var(--accent-tint); font-size: var(--text-sm); font-weight: 600; color: var(--accent-text); transition: background var(--transition-fast), color var(--transition-fast); }
+
+a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #fff; }
 
 /* Lo ya respondido no pide nada: queda en segundo plano. */
-.survey-row.is-respondida { background: none; box-shadow: none; }
+.is-respondida .survey-row-title { font-weight: 500; color: var(--text-secondary); }
 
-.is-respondida .survey-row-title, .is-respondida .survey-row-fecha strong { font-weight: 500; color: var(--text-secondary); }
+@media (max-width: 900px) {
+  .survey-tramo { grid-template-columns: minmax(0, 1fr); }
+  .survey-tramo > h2 { position: static; }
+  .survey-row-list > li:first-child .survey-row { padding-top: var(--space-3); }
+}
 
+/* En el teléfono, lo necesario: qué encuesta es y cómo va. */
 @media (max-width: 640px) {
   .survey-panel-bar { flex-direction: column; align-items: stretch; gap: var(--space-3); }
   .survey-panel-bar .tbar-search { flex: none; max-width: none; }
-  .survey-row { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-4); }
-  .survey-row-fecha { flex-basis: 48px; align-self: flex-start; }
-  /* Todo el ancho menos la fecha, el chevron y sus dos espacios: lo demás baja de línea. */
-  .survey-row-main { flex: 1 0 calc(100% - 48px - 16px - 2 * var(--space-3)); }
-  .survey-row-title { white-space: normal; }
-  .survey-row-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
-  .survey-row-heading { flex-wrap: wrap; gap: 2px var(--space-2); }
-  /* El avance (o la espera y "Responder") baja a su propia línea, bajo el título. */
-  .survey-row-avance { order: 1; flex: 1 0 100%; flex-direction: row; align-items: center; gap: var(--space-2); padding-left: calc(48px + var(--space-3)); }
-  .survey-row-espera, .survey-row > .badge { order: 1; margin-left: calc(48px + var(--space-3)); }
-  .survey-row-accion { order: 1; margin: 0 0 0 auto; }
-  .survey-row--skel { min-height: 160px; align-content: center; }
+  .survey-index { padding-right: 0; }
+  .survey-row { flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-4); padding-bottom: var(--space-4); }
+  .survey-row-title { font-size: 17px; line-height: 24px; -webkit-line-clamp: 3; }
+  .survey-row-fecha { line-height: 24px; }
+  .survey-row-main { flex: 1 0 calc(100% - 52px - var(--space-3)); }
+  .survey-row-meta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .survey-row-desc, .survey-row-chevron { display: none; }
+  .survey-row--skel .survey-row-main { min-height: 48px; }
+  .survey-row-avance, .survey-row-pendiente { flex: 1 0 100%; margin-left: 0; padding-left: calc(28px + var(--space-3)); }
+  .survey-row-pendiente { justify-content: space-between; }
+  .survey-row-pendiente, .survey-row--resumen .survey-row-avance { padding-left: calc(52px + var(--space-3)); }
 }
 
 /* ── Encuestas: listado, detalle y responder (diseño "Interfaz Encuestas - Obra") ── */
@@ -235,9 +251,7 @@ a.survey-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 
 .survey-eliminar:hover:not(:disabled) { color: var(--danger-alerta); }
 
-.survey-detail-faltan { white-space: normal; }
-
-.survey-row--resumen { min-height: 86px; }
+.survey-row--resumen { padding-top: 0; border-radius: 0; border-bottom: 1px solid var(--surface-border); }
 
 .survey-detail-note { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
 

@@ -10,29 +10,34 @@
 /** Anchos que no se repiten fila a fila: un bloque parejo se lee como tabla. */
 const ANCHOS = ['62%', '78%', '54%', '70%', '84%'];
 
-/** `avance`: las filas de "Encuestas creadas" (con sus respuestas y sin rótulo de grupo). */
-export function SurveyRowsSkeleton({ rows = 4, avance = false }: { rows?: number; avance?: boolean }) {
+const Linea = ({ ancho, alto }: { ancho: number | string; alto: number }) => (
+    <span className="ui-skel ui-skel--linea" style={{ display: 'block', width: ancho, height: alto }} />
+);
+
+const AvanceSkeleton = () => (
+    <span className="survey-row-avance">
+        <span className="survey-avance-cifras"><Linea ancho={40} alto={14} /><Linea ancho={56} alto={12} /></span>
+        <span className="survey-avance-barra" />
+    </span>
+);
+
+/** `avance`: las filas de "Encuestas creadas"; sin él, las asignadas, con su botón. */
+export function SurveyRowsSkeleton({ rows = 5, avance = false }: { rows?: number; avance?: boolean }) {
     return (
-        <div aria-hidden="true">
-            {!avance && (
-                <div className="survey-group">
-                    <span className="ui-skel ui-skel--linea" style={{ width: 80, height: 13, margin: '4px 0' }} />
-                </div>
-            )}
+        <div className={`survey-tramo ${avance ? '' : 'survey-tramo--estado'}`} aria-hidden="true">
+            <div className="survey-tramo-skel"><Linea ancho={84} alto={14} /></div>
             <ul className="survey-row-list">
                 {Array.from({ length: rows }, (_, i) => (
                     <li key={i}>
                         <div className="survey-row survey-row--skel">
-                            <span className="survey-row-fecha"><span className="ui-skel ui-skel--linea" style={{ display: 'block', width: 30, height: 30 }} /></span>
+                            <span className="survey-row-fecha"><Linea ancho={20} alto={14} /></span>
                             <div className="survey-row-main">
-                                <div className="ui-skel ui-skel--linea" style={{ width: `calc(${ANCHOS[i % ANCHOS.length]} * 0.6)`, height: 14 }} />
-                                <div className="ui-skel ui-skel--linea" style={{ width: '58%', height: 12, marginTop: 10 }} />
-                                <div className="ui-skel ui-skel--linea" style={{ width: '22%', height: 11, marginTop: 10 }} />
+                                <Linea ancho={`calc(${ANCHOS[i % ANCHOS.length]} * 0.6)`} alto={17} />
+                                <div style={{ marginTop: 11 }}><Linea ancho={ANCHOS[(i + 2) % ANCHOS.length]} alto={12} /></div>
                             </div>
                             {avance
-                                ? <span className="survey-row-avance"><span className="ui-skel ui-skel--linea" style={{ width: 70, height: 14 }} /></span>
-                                : <span className="ui-skel ui-skel--linea" style={{ width: 64, height: 11 }} />}
-                            <span className="survey-row-chevron" style={{ width: 16 }} />
+                                ? <><AvanceSkeleton /><span className="survey-row-chevron" style={{ width: 16 }} /></>
+                                : <span className="survey-row-pendiente"><Linea ancho={96} alto={34} /></span>}
                         </div>
                     </li>
                 ))}
@@ -64,12 +69,12 @@ export function SurveyDetalleSkeleton() {
     return (
         <div className="survey-detail" aria-hidden="true">
             <div className="survey-row survey-row--resumen">
-                <span className="survey-row-fecha"><span className="ui-skel ui-skel--linea" style={{ display: 'block', width: 30, height: 30 }} /></span>
+                <span className="survey-row-fecha"><Linea ancho={40} alto={14} /></span>
                 <div className="survey-row-main">
-                    <div className="ui-skel ui-skel--linea" style={{ width: '42%', height: 15 }} />
-                    <div className="ui-skel ui-skel--linea" style={{ width: '24%', height: 11, marginTop: 10 }} />
+                    <Linea ancho="42%" alto={17} />
+                    <div style={{ marginTop: 11 }}><Linea ancho="24%" alto={12} /></div>
                 </div>
-                <span className="survey-row-avance"><span className="ui-skel ui-skel--linea" style={{ width: 70, height: 14 }} /></span>
+                <AvanceSkeleton />
             </div>
             <PreguntasSkeleton />
         </div>

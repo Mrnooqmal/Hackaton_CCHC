@@ -3,38 +3,31 @@ import { FiCheck } from 'react-icons/fi';
 import type { SurveyQuestionType } from '../../api/client';
 import { fechaCorta, type EstadoAvance } from '../../utils/encuestas';
 
-/** La fecha que encabeza cada fila, como hoja de calendario; el año solo si no es el actual. */
-export function FechaIndice({ valor }: { valor?: string }) {
-    const [dia, mes] = fechaCorta(valor).split(' ');
+/** La fecha de la fila: "19 dic" (con el año si no es el actual), o solo el día cuando el mes ya está al margen. */
+export function FechaIndice({ valor, soloDia = false }: { valor?: string; soloDia?: boolean }) {
+    const fecha = fechaCorta(valor);
     const anio = valor ? new Date(valor).getFullYear() : NaN;
     return (
         <time className="survey-row-fecha" dateTime={valor}>
-            <strong>{dia}</strong>{' '}
-            <span>{mes}{Number.isFinite(anio) && anio !== new Date().getFullYear() && ` ${anio}`}</span>
+            {soloDia ? fecha.split(' ')[0] : fecha}
+            {!soloDia && Number.isFinite(anio) && anio !== new Date().getFullYear() && <small>{anio}</small>}
         </time>
     );
 }
 
-/** El fondo de la fila, que se llena según las respuestas. */
-export function Llenado({ avance }: { avance: EstadoAvance }) {
-    if (avance.pct <= 0) return null;
-    return <span className="survey-row-llenado" style={{ width: `${avance.pct}%` }} aria-hidden="true" />;
-}
-
-/** El estado y cuántos van: "25% / 12 de 48", "Completada / 20 de 20". */
+/** Cómo va: "25%  12 de 48" y su barra. Siempre del mismo ancho, para comparar una fila con otra. */
 export function Avance({ avance }: { avance: EstadoAvance }) {
-    const { total, respondidas, pct, completada, sinRespuestas } = avance;
+    const { total, respondidas, pct, completada } = avance;
+    if (total === 0) return <span className="survey-row-avance">Sin destinatarios</span>;
     return (
         <span className="survey-row-avance">
-            {total > 0 ? (
-                <>
-                    <strong>
-                        {completada ? <><FiCheck size={16} aria-hidden="true" /> Completada</>
-                            : sinRespuestas ? 'Sin respuestas' : `${pct}%`}
-                    </strong>
-                    <span>{respondidas} de {total}</span>
-                </>
-            ) : <span>Sin destinatarios</span>}
+            <span className="survey-avance-cifras">
+                <strong>
+                    {completada ? <><FiCheck size={15} aria-hidden="true" /> Completada</> : `${pct}%`}
+                </strong>
+                <span>{respondidas} de {total}</span>
+            </span>
+            <span className="survey-avance-barra" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
         </span>
     );
 }

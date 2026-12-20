@@ -38,20 +38,19 @@ Quien tiene el permiso **Crear encuesta** prepara encuestas para el equipo y rev
 :::: solo encuestas.crear
 ## Revisar resultados
 
-En **Encuestas creadas** están todas, ordenadas por **fecha de creación**: la más reciente va
-primero, y tocando **Fecha de creación** inviertes el orden. Arriba a la derecha ves el
+En **Encuestas creadas** están todas, agrupadas por mes y ordenadas por **fecha de creación**: la más
+reciente va primero, y tocando **Fecha de creación** inviertes el orden. Arriba a la derecha ves el
 porcentaje de respuesta de las que aparecen en la lista.
 
-Cada encuesta muestra su descripción y a quién va dirigida, y su línea de avance crece a
-medida que responden, con el porcentaje y cuántas personas van ("12 de 48"). Si ya
-respondieron todos, dice **Completada**; si pasó el primer día y nadie ha respondido, dice
-**Sin respuestas**.
+Cada encuesta muestra su descripción, y su barra de avance crece a medida que responden, con
+el porcentaje y cuántas personas van ("12 de 48"). Si ya respondieron todos, dice
+**Completada**.
 
 Con **"Todas / Creadas por mí"** filtras las tuyas, y con el buscador, en la misma línea,
 encuentras una específica.
 
-Toca una encuesta para abrirla. Arriba ves cuántas personas faltan por responder, y debajo
-hay dos pestañas:
+Toca una encuesta para abrirla. Arriba ves cuántas personas faltan por responder y a quién va
+dirigida, y debajo hay dos pestañas:
 
 - **Resultados** — cada pregunta con cuántos eligieron cada opción, el promedio de las escalas
   y las respuestas abiertas. Mientras nadie responde, se llama **Preguntas**.

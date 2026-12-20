@@ -70,6 +70,8 @@ test('con señal, Encuestas creadas: por fecha de creación, con las completadas
 
     const titulos = page.locator('a.survey-row .survey-row-title');
     await expect(titulos).toHaveText(['Encuesta 3', 'Encuesta 2', 'Encuesta 1']);
+    // El mes se dice una sola vez, al margen.
+    await expect(page.getByRole('heading', { name: /^Noviembre/ })).toHaveCount(1);
     await expect(fila(3)).toContainText('Completada');
     await expect(fila(1)).toContainText('25%');
     await page.getByRole('button', { name: /Fecha de creación/ }).click();
