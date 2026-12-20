@@ -70,8 +70,11 @@ class RegistroService {
      * Función pura y aparte a propósito: la prueba de la huella recorre la
      * salida de ESTE constructor, campo por campo, así que un campo que se
      * agregue mañana queda cubierto sin que nadie tenga que acordarse.
+     *
+     * `nombreCargo` pasa el código del cargo a su nombre en la empresa: el
+     * informe lo lee gente, y firmado ya no se corrige.
      */
-    static construirSnapshotInvestigacion(incident, { tenantId, obraId, generadoEn }) {
+    static construirSnapshotInvestigacion(incident, { tenantId, obraId, generadoEn, nombreCargo = (c) => c }) {
         return {
             tipoRegistro: 'INVESTIGACION_ACCIDENTE',
             articulos: 'Art. 71',
@@ -82,7 +85,7 @@ class RegistroService {
             afectado: {
                 nombreCompleto: incident.afectado?.nombreCompleto || incident.trabajador?.nombre || '',
                 rut: incident.afectado?.rut || incident.trabajador?.rut || '',
-                cargo: incident.afectado?.cargo || incident.trabajador?.cargo || '',
+                cargo: nombreCargo(incident.afectado?.cargo || incident.trabajador?.cargo || ''),
                 puestoAlMomentoAccidente: incident.afectado?.puestoAlMomentoAccidente || ''
             },
             accidente: {
@@ -99,7 +102,7 @@ class RegistroService {
             causasRaiz: incident.causasRaiz || [],
             arbolCausasUrl: incident.arbolCausasUrl || null,
             medidasCorrectivas: incident.medidasCorrectivas || [],
-            entrevistados: incident.entrevistados || []
+            entrevistados: (incident.entrevistados || []).map((e) => (e?.cargo ? { ...e, cargo: nombreCargo(e.cargo) } : e))
         };
     }
 
@@ -607,7 +610,7 @@ ${filasMed || '<tr><td colspan="5" class="muted">Sin medidas correctivas.</td></
      * @param {Object} p { tenantId, obraId, incident, firmante:{personaId,pin}, metodo, firmaManuscrita?, contexto? }
      */
     async generarInformeInvestigacion(p) {
-        const { tenantId, obraId, incident, firmante, metodo = 'PIN', firmaManuscrita, contexto = {} } = p;
+        const { tenantId, obraId, incident, firmante, metodo = 'PIN', firmaManuscrita, contexto = {}, nombreCargo } = p;
         if (!tenantId) throw new Error('tenantId es requerido');
         if (!incident) throw new Error('Incidente no encontrado');
         if (!firmante?.personaId) throw new Error('firmante.personaId es requerido');
@@ -619,7 +622,7 @@ ${filasMed || '<tr><td colspan="5" class="muted">Sin medidas correctivas.</td></
         const generadoEn = new Date().toISOString();
         const documentId = uuidv4();
 
-        const snapshot = RegistroService.construirSnapshotInvestigacion(incident, { tenantId, obraId, generadoEn });
+        const snapshot = RegistroService.construirSnapshotInvestigacion(incident, { tenantId, obraId, generadoEn, nombreCargo });
 
         // Primero la huella, sobre el contenido EN CLARO; recién después se
         // cifra para guardar. Al revés, rotar la llave invalidaría la huella de

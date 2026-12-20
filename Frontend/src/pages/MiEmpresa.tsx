@@ -23,7 +23,8 @@ import { MIN_NOMBRE_EMPRESA, nombreEmpresaValido } from '../utils/nombreEmpresa'
 import LogoModos from '../components/LogoModos';
 import type { LogosValor } from '../components/LogoModos';
 import { useToast } from '../context/ToastContext';
-import { tenantsApi, type Tenant, type TenantRole, type TenantCargo } from '../api/tenants.api';
+import { tenantsApi, type Tenant, type TenantRole, type TenantCargo, type PersonasPorCargo } from '../api/tenants.api';
+import { claveCargo } from '../utils/ds44';
 import { eppApi, CERTIFICADO_TIPO_LABEL, type EppElemento, type EppAdjunto, type CertificadoTipo } from '../api/epp.api';
 import { uploadsApi } from '../api/uploads.api';
 import { personasApi } from '../api/personas.api';
@@ -220,9 +221,6 @@ export default function MiEmpresa() {
             {tab === 'cargos' && can.cargos && (
                 <CargosTab
                     tenantId={tenantId}
-                    personas={personas}
-                    personasListas={!loading}
-                    canEditKits={hasPermission(PERMISSIONS.CARGOS_GESTIONAR)}
                 />
             )}
             {tab === 'catalogos' && can.catalogos && <CatalogosActividad />}
@@ -1123,13 +1121,9 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
 }
 
 // ── Cargos (solo lectura + toggle lista/grilla) ───────────────────────────────
-function CargosTab({ tenantId, personas, personasListas }: {
-    tenantId: string;
-    personas: PersonaResponse[];
-    personasListas: boolean;
-    canEditKits: boolean;
-}) {
+function CargosTab({ tenantId }: { tenantId: string }) {
     const [cargos, setCargos] = useState<TenantCargo[]>([]);
+    const [personas, setPersonas] = useState<PersonasPorCargo>({});
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState('');
     const [mode, setMode] = useState<CollectionMode>('list');
@@ -1137,23 +1131,23 @@ function CargosTab({ tenantId, personas, personasListas }: {
 
     useEffect(() => {
         let alive = true;
-        tenantsApi.getCargos(tenantId)
-            .then((res) => { if (alive && res.success && res.data) setCargos(res.data.cargos); })
+        tenantsApi.getCargos(tenantId, { conPersonas: true })
+            .then((res) => {
+                if (!alive) return;
+                if (res.success && res.data) { setCargos(res.data.cargos); setPersonas(res.data.personas || {}); }
+                else setErr(res.error || 'No se pudo cargar el catálogo de cargos.');
+            })
             .catch(() => alive && setErr('No se pudo cargar el catálogo de cargos.'))
             .finally(() => alive && setLoading(false));
         return () => { alive = false; };
     }, [tenantId]);
 
-    const countByCargo = (codigo: string) => personas.filter((p) => personaActiva(p) && p.cargo === codigo).length;
+    const countByCargo = (codigo: string) => personas[codigo]?.length || 0;
 
     const filtered = cargos.filter((c) => {
         if (!search) return true;
-        const s = search.toLowerCase();
-        return c.label.toLowerCase().includes(s) || c.codigo.toLowerCase().includes(s);
+        return claveCargo(c.label).includes(claveCargo(search));
     });
-
-    // Sin las personas los conteos por cargo saldrían en cero: se espera a ambas.
-    const cargando = loading || !personasListas;
 
     const tipo = (c: TenantCargo) => c.legacy
         ? { label: 'Heredado', cls: 'heredado' }
@@ -1171,9 +1165,8 @@ function CargosTab({ tenantId, personas, personasListas }: {
             {filtered.map((c) => {
                 const t = tipo(c);
                 return (
-                    <Link key={c.codigo} to={`/cargos-onboarding?cargo=${c.codigo}`} className="me-cargo-row">
+                    <Link key={c.codigo} to="/cargos-onboarding" state={{ cargo: c.codigo }} className="me-cargo-row">
                         <span className="me-cargo-row-name">{c.label}</span>
-                        <span className="me-cargo-row-code">{c.codigo}</span>
                         <span className={`me-tipo ${t.cls}`}>{t.label}</span>
                         <span className="me-cargo-row-meta me-cargo-row-kit">{kitLabel(c)}</span>
                         <span className="me-cargo-row-meta">{personasLabel(countByCargo(c.codigo))}</span>
@@ -1189,12 +1182,11 @@ function CargosTab({ tenantId, personas, personasListas }: {
             {filtered.map((c) => {
                 const t = tipo(c);
                 return (
-                    <Link key={c.codigo} to={`/cargos-onboarding?cargo=${c.codigo}`} className="me-cargo-card">
+                    <Link key={c.codigo} to="/cargos-onboarding" state={{ cargo: c.codigo }} className="me-cargo-card">
                         <span className="me-cargo-card-top">
                             <span className="me-cargo-card-name">{c.label}</span>
                             <span className={`me-tipo ${t.cls}`}>{t.label}</span>
                         </span>
-                        <span className="me-cargo-row-code">{c.codigo}</span>
                         <span className="me-cargo-card-footer">
                             <span>{kitLabel(c)}</span>
                             <span>{personasLabel(countByCargo(c.codigo))}</span>
@@ -1215,10 +1207,10 @@ function CargosTab({ tenantId, personas, personasListas }: {
                 searchPlaceholder="Buscar cargo…"
                 mode={mode}
                 onModeChange={setMode}
-                count={cargando ? undefined : filtered.length}
+                count={loading ? undefined : filtered.length}
                 countNoun="cargo"
-                list={cargando ? <CargosListSkeleton /> : listView}
-                grid={cargando ? <CargosGridSkeleton /> : gridView}
+                list={loading ? <CargosListSkeleton /> : listView}
+                grid={loading ? <CargosGridSkeleton /> : gridView}
             />
         </div>
     );
@@ -1887,7 +1879,6 @@ function CargosListSkeleton({ filas = 6 }: { filas?: number }) {
             {Array.from({ length: filas }, (_, i) => (
                 <div key={i} className="me-cargo-row">
                     <span className="me-cargo-row-name"><Txt w={[140, 110, 170, 96, 150, 124][i % 6]} h={13} lh={22} /></span>
-                    <span className="me-cargo-row-code"><Sk w={52} h={10} /></span>
                     <Sk w={[80, 72, 94][i % 3]} h={21} r={999} />
                     <span className="me-cargo-row-meta me-cargo-row-kit"><Sk w={110} h={10} /></span>
                     <span className="me-cargo-row-meta"><Sk w={70} h={10} /></span>
@@ -1907,7 +1898,6 @@ function CargosGridSkeleton({ tarjetas = 8 }: { tarjetas?: number }) {
                         <Txt w={[120, 96, 140, 110][i % 4]} h={13} lh={22} />
                         <Sk w={[80, 72, 94][i % 3]} h={21} r={999} />
                     </span>
-                    <Txt w={52} h={10} lh={19} />
                     <span className="me-cargo-card-footer">
                         <Txt w={100} h={10} lh={19} />
                         <Txt w={64} h={10} lh={19} />
@@ -2262,7 +2252,7 @@ const styles = `
 .me-cargo-row:last-child { border-bottom: none; }
 .me-cargo-row:hover { background: var(--surface-hover); }
 .me-cargo-row-name { flex: 2 1 0; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-cargo-row-code { flex: 1 1 0; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.me-cargo-row .me-tipo { flex: 0 0 104px; box-sizing: border-box; text-align: center; }
 .me-cargo-row-meta { flex: 1 1 0; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .me-cargo-row-chevron { flex-shrink: 0; color: var(--text-muted); }
 
@@ -2278,7 +2268,7 @@ const styles = `
 .me-cargo-card-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
 
 @media (max-width: 720px) {
-  .me-cargo-row-code, .me-cargo-row-kit { display: none; }
+  .me-cargo-row-kit { display: none; }
 }
 
 /* ── Catálogo de EPP ─────────────────────────────────────────────────────── */

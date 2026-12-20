@@ -7,7 +7,7 @@ const { plural } = require('../../lib/utils/plural');
 const { TenantService } = require('../../lib/services/TenantService');
 const { PersonaService } = require('../../lib/services/PersonaService');
 const { success, error, created, cors } = require('../../lib/utils/response');
-const { buildDefaultCargoCatalog, sanitizeCargoCatalog } = require('../../lib/ds44');
+const { buildDefaultCargoCatalog, sanitizeCargoCatalog, catalogoDeCargos, personasPorCargo, nombresDeEliminados } = require('../../lib/ds44');
 const { sanitizeCatalogosActividad, resolveCatalogos, PERMISOS_TRABAJO_DEF } = require('../../lib/catalogos-actividad');
 const { EppCatalogoService } = require('../../lib/services/EppCatalogoService');
 const { PERMISSIONS } = require('../../lib/permissions');
@@ -21,6 +21,14 @@ const { problemaNombreEmpresa } = require('../../lib/utils/nombreEmpresa');
 const tenantService = new TenantService();
 const personaService = new PersonaService();
 const eppCatalogoService = new EppCatalogoService();
+
+/** «Ana Soto, Luis Vera y 3 más». */
+const algunosNombres = (personas, max = 3) => {
+    const nombres = personas.slice(0, max).map((p) => p.nombre);
+    const resto = personas.length - nombres.length;
+    if (resto > 0) return `${nombres.join(', ')} y ${resto} más`;
+    return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0];
+};
 
 module.exports.tenantsHandler = async (event) => {
     const method = event.requestContext?.http?.method || event.httpMethod;
@@ -204,7 +212,9 @@ module.exports.tenantsHandler = async (event) => {
             if (body.reglas && typeof body.reglas === 'object') {
                 const existing = await tenantService.getById(tenantId);
                 if (!existing) return error('Tenant no encontrado', 404);
-                body.reglas = { ...(existing.reglas || {}), ...body.reglas };
+                // Los cargos tienen su propia ruta, que revisa que nadie tenga los que se quitan.
+                const { cargos: _cargos, cargosEliminados: _eliminados, ...reglas } = body.reglas;
+                body.reglas = { ...(existing.reglas || {}), ...reglas };
             }
 
             const tenant = await tenantService.updateConfig(tenantId, body);
@@ -316,13 +326,22 @@ module.exports.tenantsHandler = async (event) => {
         // GET /tenants/{id}/cargos — Catálogo de cargos del tenant (constructor).
         // Si el tenant aún no lo tiene, devuelve la semilla EBCO (no persiste
         // hasta que el tenant guarde, para no escribir en cada lectura).
+        // Con `?conPersonas=1` dice además quiénes tienen cada cargo, que es lo que
+        // impide eliminarlo. Solo a quien administra los cargos.
         if (method === 'GET' && tenantId && action === 'cargos') {
             const tenant = await tenantService.getById(tenantId);
             if (!tenant) return error('Tenant no encontrado', 404);
             const cargos = Array.isArray(tenant.reglas?.cargos) && tenant.reglas.cargos.length
                 ? tenant.reglas.cargos
                 : buildDefaultCargoCatalog();
-            return success({ cargos, sembrado: !(tenant.reglas?.cargos?.length) });
+            const pideQuienes = event.queryStringParameters?.conPersonas === '1'
+                && (puede(PERMISSIONS.EMPRESA_CARGOS) || puede(PERMISSIONS.CARGOS_GESTIONAR));
+            return success({
+                cargos,
+                sembrado: !(tenant.reglas?.cargos?.length),
+                eliminados: tenant.reglas?.cargosEliminados || {},
+                ...(pideQuienes ? { personas: personasPorCargo(await personaService.listByTenant(tenantId, { incluirBloqueadas: true }), cargos) } : {}),
+            });
         }
 
         // PUT /tenants/{id}/cargos — Guardar catálogo de cargos. Mergea en
@@ -341,7 +360,25 @@ module.exports.tenantsHandler = async (event) => {
             const tenant = await tenantService.getById(tenantId);
             if (!tenant) return error('Tenant no encontrado', 404);
             const oldCargos = Array.isArray(tenant.reglas?.cargos) ? tenant.reglas.cargos : [];
-            const reglas = { ...(tenant.reglas || {}), cargos };
+
+            // Un cargo se elimina, sea de fábrica o propio, solo si nadie lo tiene:
+            // quien lo tuviera quedaría con un cargo que no existe y sin su kit.
+            const codigos = new Set(cargos.map((c) => c.codigo));
+            const vigentes = catalogoDeCargos(tenant.reglas?.cargos);
+            const quitados = vigentes.filter((c) => !codigos.has(c.codigo));
+            if (quitados.length) {
+                const quienes = personasPorCargo(await personaService.listByTenant(tenantId, { incluirBloqueadas: true }), vigentes);
+                const enUso = quitados.filter((c) => quienes[c.codigo]);
+                if (enUso.length) {
+                    const detalle = enUso.map((c) => `«${c.label}» (${algunosNombres(quienes[c.codigo])})`).join(', ');
+                    return error(`No se guardó: hay personas con ${enUso.length === 1 ? 'el cargo' : 'los cargos'} ${detalle}. Cámbiales el cargo antes de ${enUso.length === 1 ? 'eliminarlo' : 'eliminarlos'}.`, 409);
+                }
+            }
+
+            const reglas = {
+                ...(tenant.reglas || {}), cargos,
+                cargosEliminados: nombresDeEliminados(tenant.reglas?.cargosEliminados, vigentes, cargos),
+            };
             const updated = await tenantService.updateConfig(tenantId, { reglas });
 
             // Broadcast retroactivo: si se subió/actualizó alguna plantilla (IRL, PTS,

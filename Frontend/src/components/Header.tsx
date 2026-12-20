@@ -32,6 +32,7 @@ const SECTION: Record<string, { label: string; path?: string }> = {
     'signature-requests': { label: 'Firmas', path: '/my-signatures' },
     inbox: { label: 'Notificaciones', path: '/inbox' },
     settings: { label: 'Configuración' },
+    'cargos-onboarding': { label: 'Onboarding por cargo' },
     'change-password': { label: 'Cambiar contraseña' },
     'enroll-me': { label: 'Mi enrolamiento' },
 };

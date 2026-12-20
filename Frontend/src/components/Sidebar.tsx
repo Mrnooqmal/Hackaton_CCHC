@@ -20,6 +20,7 @@ import {
     FiRepeat,
     FiMoreHorizontal
 } from 'react-icons/fi';
+import { LuBuilding2 } from 'react-icons/lu';
 import { surveysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
@@ -105,7 +106,7 @@ const navObra = (obraId: string | null): NavSection[] => [
         section: 'Gestión',
         items: [
             obraId
-                ? { path: `/obras/${obraId}`, icon: FiMapPin, label: 'Detalle de obra', permission: PERMISSIONS.OBRAS_DETALLE }
+                ? { path: `/obras/${obraId}`, icon: LuBuilding2, label: 'Detalle de obra', permission: PERMISSIONS.OBRAS_DETALLE }
                 : { path: '/obras', icon: FiMapPin, label: 'Obras', permission: PERMISSIONS.OBRAS_VER },
             { path: '/personas', icon: FiUsers, label: 'Personas', permission: PERMISSIONS.PERSONAS_VER },
             { path: '/documents-repository', icon: FiFileText, label: 'Repositorio', permission: PERMISSIONS.REPOSITORIO_VER },

@@ -13,6 +13,7 @@ const auditoria = require('../../lib/gobernanza/auditoria');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro } = require('../../lib/degradacion');
 const { evaluarCierre } = require('../../lib/casos-servidor');
+const { nombradorDeCargos } = require('../../lib/ds44');
 const { PERMISO_CLASIFICAR, esHallazgo } = require('../../lib/casos');
 const { conAuditoriaSalud, anotarAccesoSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 
@@ -402,6 +403,8 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 ipAddress: event.requestContext?.http?.sourceIp || 'unknown',
                 userAgent: event.headers?.['user-agent'] || event.headers?.['User-Agent'] || 'unknown'
             };
+            // Si el catálogo no se puede leer, no se firma: el cargo quedaría mal escrito para siempre.
+            const empresa = await tenantService.getById(tenantId);
             let resultado;
             try {
                 resultado = await registroService.generarInformeInvestigacion({
@@ -410,7 +413,8 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                     incident,
                     firmante,
                     metodo: 'PIN',
-                    contexto
+                    contexto,
+                    nombreCargo: nombradorDeCargos(empresa?.reglas)
                 });
             } catch (firmaErr) {
                 return respuestaErrorDeFirma(firmaErr);

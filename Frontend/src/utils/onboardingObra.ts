@@ -165,11 +165,9 @@ export function computeOnboardingSummary(input: OnboardingInput): OnboardingSumm
     // Normaliza a CÓDIGO de catálogo ("Carpintero" → CARPINTERO) para resolver el
     // kit real, igual que el backend. Dedup.
     const cargosEnObra = (worker: any): string[] =>
-        [...new Set(cargosGuardados(worker).map((c) => normalizeCargoCodigo(c)).filter(Boolean))];
-    // El nombre sale del código guardado: normalizado, un cargo creado por la
-    // empresa se leería "Otro".
+        [...new Set(cargosGuardados(worker).map((c) => normalizeCargoCodigo(c, cargoCatalog)))];
     const nombreCargo = (codigo: string): string =>
-        cargoCatalog.find((c) => c.codigo === codigo)?.label || getCargoLabel(normalizeCargoCodigo(codigo));
+        cargoCatalog.find((c) => c.codigo === codigo)?.label || getCargoLabel(normalizeCargoCodigo(codigo, cargoCatalog));
     const aplicabilidad = input.aplicabilidadKit || {};
 
     const byWorker = activeWorkers.map((worker) => {

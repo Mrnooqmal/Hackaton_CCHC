@@ -26,7 +26,10 @@ const { seOpone } = require('../../lib/gobernanza/derechos');
 const { eventBus } = require('../../lib/events/EventBus');
 const cargas = require('../../lib/cargas');
 const { normalizarFechaNacimiento } = require('../../lib/fechaNacimientoCarga');
-const { normalizeCargoCodigo, resolveCargoKitFromCatalog, resolveKitUnion, esEvidenciaReutilizable } = require('../../lib/ds44');
+const {
+    normalizeCargoCodigo, resolverCargo, nombreDeCargo, avisoCargoDesconocido, cargosDeDocumento,
+    resolveKitUnion, esEvidenciaReutilizable,
+} = require('../../lib/ds44');
 const { InboxRepository } = require('../inbox-module/inbox.repository');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
@@ -373,7 +376,7 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
  */
 
 // Aviso best-effort al solicitante: faltan plantillas para el cargo. No bloquea.
-const avisarFaltaPlantilla = async ({ solicitante, persona, obraId, faltantes }) => {
+const avisarFaltaPlantilla = async ({ solicitante, persona, cargo, obraId, faltantes }) => {
     if (!solicitante?.personaId || faltantes.length === 0) return;
     try {
         await inboxRepository.sendMessage({
@@ -383,8 +386,8 @@ const avisarFaltaPlantilla = async ({ solicitante, persona, obraId, faltantes })
             recipientIds: [solicitante.personaId],
             type: 'alerta',
             priority: 'alta',
-            subject: `Faltan plantillas de onboarding (${persona.cargo})`,
-            content: `Ingresó ${persona.nombre} ${persona.apellido || ''} con cargo ${persona.cargo}. Faltan plantillas para: ${faltantes.join(', ')}. Cárgalas en el catálogo de cargos (alcance empresa) o en la obra (IRL/MIPER).`,
+            subject: `Faltan plantillas de onboarding (${cargo})`,
+            content: `Ingresó ${persona.nombre} ${persona.apellido || ''} con cargo ${cargo}. Faltan plantillas para: ${faltantes.join(', ')}. Cárgalas en el catálogo de cargos (alcance empresa) o en la obra (IRL/MIPER).`,
             linkedEntity: { tipo: 'onboarding', id: obraId || null }
         });
     } catch (err) {
@@ -451,11 +454,11 @@ const setOnboardingDocEstado = async (documentId, estado) => {
 // pertenecían SOLO a cargos que la persona ya no tiene en la obra. El IRL/PTS del
 // cargo anterior se saca; los del cargo nuevo los crea runOnboardingForObra. Los
 // transversales (sin cargosOrigen) y los firmados (historial) se preservan.
-const reconcileCargoDocs = async (tenantId, obraId, personaId, nuevosCargosNorm) => {
+const reconcileCargoDocs = async (tenantId, obraId, personaId, { catalogo, cargosPrevios, nuevosCargosNorm }) => {
     const docs = await getOnboardingDocsForPersonaObra(tenantId, obraId, personaId).catch(() => []);
     for (const d of docs) {
         if (d.estado === 'archivado') continue;
-        const dc = (d.cargosOrigen || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
+        const dc = d.cargosOrigen?.length ? cargosDeDocumento(d, catalogo, cargosPrevios) : [];
         if (!dc.length) continue; // transversal / sin cargo → no se toca
         if (dc.some((c) => nuevosCargosNorm.includes(c))) continue; // aún aplica a un cargo actual
         const firmado = (d.asignaciones || []).some((a) => a.estado === 'firmado' || a.fechaFirma);
@@ -484,17 +487,25 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
     // legacy global por compatibilidad con personas aún no migradas.
     const cargosObra = typeof persona.cargosEnObra === 'function' ? persona.cargosEnObra(obraId) : [];
     const rawCargos = (cargosObra && cargosObra.length) ? cargosObra : (persona.cargo ? [persona.cargo] : []);
-    // Normaliza a CÓDIGO del catálogo: "Carpintero" → CARPINTERO (resuelve su kit
-    // real de 13 ítems). Sin esto, el texto libre caía SIEMPRE al kit genérico.
-    const cargos = [...new Set(rawCargos.map((c) => normalizeCargoCodigo(c)).filter(Boolean))];
 
     // Sin cargo de terreno (gestión/oficina) → no hay kit de obra. Sus documentos de
     // empresa se asignan aparte (a nivel tenant).
-    const esTerreno = !ROLES_GESTION.has(rolNorm) && cargos.length > 0;
+    const esTerreno = !ROLES_GESTION.has(rolNorm) && rawCargos.some(Boolean);
     if (!esTerreno) return;
 
-    const tenant = cargado.tenant || await tenantService.getById(tenantId).catch(() => null);
-    const kit = resolveKitUnion(tenant?.reglas?.cargos, cargos);
+    // Sin el catálogo de la empresa no se sabe qué exige el cargo: se informa el
+    // fallo en vez de generarle a la persona los documentos de otro.
+    let tenant = cargado.tenant;
+    if (!tenant) {
+        try { tenant = await tenantService.getById(tenantId); } catch (e) {
+            console.error(`Onboarding de ${persona.personaId}: no se pudo leer el catálogo de cargos:`, e.message);
+            return { fallidos: 1 };
+        }
+    }
+    const catalogo = tenant?.reglas?.cargos;
+    // A código del catálogo de la empresa: "Carpintero" → CARPINTERO.
+    const cargos = [...new Set(rawCargos.filter(Boolean).map((c) => normalizeCargoCodigo(c, catalogo)))];
+    const kit = resolveKitUnion(catalogo, cargos);
     if (!Array.isArray(kit) || kit.length === 0) return;
 
     const obra = cargado.obra || (obraId ? await obraService.getById(obraId).catch(() => null) : null);
@@ -536,11 +547,12 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
             // anterior NO se reactiva: se crea el del cargo actual y el viejo queda
             // archivado por reconcileCargoDocs. Documentos firmados se preservan.
             const docsDeItem = existentePorKey.get(item.key) || existentePorKey.get(item.tipo) || [];
-            const origenesNorm = origenes.map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
             const esTransversal = item.alcancePlantilla === 'tenant';
             const match = docsDeItem.find((d) => {
-                const dc = (d.cargosOrigen || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
-                return esTransversal || !dc.length || origenesNorm.some((c) => dc.includes(c));
+                if (!d.cargosOrigen?.length || (esTransversal && d.estado !== 'archivado')) return true;
+                // De uno archivado no se sabe si era de este cargo o del anterior.
+                const dc = cargosDeDocumento(d, catalogo, d.estado === 'archivado' ? [] : rawCargos);
+                return origenes.some((c) => dc.includes(c));
             });
             if (match) {
                 if (match.estado === 'archivado') {
@@ -623,7 +635,10 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
         }
     }
 
-    await avisarFaltaPlantilla({ solicitante, persona, obraId, faltantes });
+    await avisarFaltaPlantilla({
+        solicitante, persona, obraId, faltantes,
+        cargo: cargos.map((c) => nombreDeCargo(c, catalogo)).join(', '),
+    });
     return { fallidos };
 };
 
@@ -681,11 +696,11 @@ const ensureCompanyDocsForPersona = async ({ tenantId, persona, solicitante }) =
 };
 
 const syncPlantillasObra = async ({ tenantId, obra }) => {
-    const cargosConPlantilla = new Set(Object.entries(obra.plantillasOnboarding || {})
+    const conPlantilla = Object.entries(obra.plantillasOnboarding || {})
         .filter(([, items]) => Object.values(items || {}).some((p) => p?.fileKey))
-        .map(([cargo]) => normalizeCargoCodigo(cargo)));
+        .map(([cargo]) => cargo);
     const resultado = { asignadas: 0, pendientes: 0 };
-    if (cargosConPlantilla.size === 0) return resultado;
+    if (conPlantilla.length === 0) return resultado;
 
     const { obraId } = obra;
     const [personas, tenant, documentos] = await Promise.all([
@@ -693,10 +708,12 @@ const syncPlantillasObra = async ({ tenantId, obra }) => {
         tenantService.getById(tenantId),
         documentosDeEmpresa(tenantId),
     ]);
+    const catalogo = tenant?.reglas?.cargos;
+    const cargosConPlantilla = new Set(conPlantilla.map((c) => normalizeCargoCodigo(c, catalogo)));
     for (const persona of personas) {
         const enObra = persona.cargosEnObra?.(obraId) || [];
         const cargos = enObra.length ? enObra : [persona.cargo];
-        if (!cargos.some((c) => c && cargosConPlantilla.has(normalizeCargoCodigo(c)))) continue;
+        if (!cargos.some((c) => c && cargosConPlantilla.has(normalizeCargoCodigo(c, catalogo)))) continue;
         try {
             const r = await runOnboardingForObra({
                 tenantId, obraId, persona, solicitante: null, cargado: { tenant, obra, documentos },
@@ -746,17 +763,14 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
             if (!oldKeys.has(it.key)) itemsAgregados = true;
             const fk = fileKeyDe(it.plantilla);
             const prevFk = oldMap.get(`${c.codigo}|${it.key}`);
-            // Se normaliza el código del cargo igual que en los documentos de los
-            // trabajadores (cargosDoc), para que el match no falle por formato/casing.
-            const cargoNorm = normalizeCargoCodigo(c.codigo) || c.codigo;
             if (fk) {
                 if (prevFk !== fk) {
-                    cambios.push({ key: it.key, tipo: it.tipo, alcance: it.alcancePlantilla, cargo: cargoNorm, plantilla: it.plantilla });
+                    cambios.push({ key: it.key, tipo: it.tipo, alcance: it.alcancePlantilla, cargo: c.codigo, plantilla: it.plantilla });
                 }
             } else if (prevFk) {
                 // Tenía plantilla y ahora no → se quitó: hay que despegar el archivo de
                 // los documentos de los trabajadores (vuelven a "pendiente de asignar").
-                removals.push({ key: it.key, tipo: it.tipo, cargo: cargoNorm });
+                removals.push({ key: it.key, tipo: it.tipo, cargo: c.codigo });
             }
         }
     }
@@ -782,17 +796,28 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
     // broadcast de RI/Política debe alcanzar ambos.
     const docs = (docsRes.Items || []).filter((d) => ['diario', 'empresa'].includes(d.clasificacion) && d.estado !== 'archivado');
 
+    // Un documento anotado con el cargo equivocado se reconoce por su dueño (ver cargosDeDocumento).
+    const personasPorId = new Map();
+    if (docs.length > 0) {
+        const personas = await personaService.listByTenant(tenantId, { incluirBloqueadas: true }).catch((e) => {
+            console.error('Broadcast plantilla: no se pudo leer a las personas:', e.message);
+            return [];
+        });
+        for (const p of personas) personasPorId.set(p.personaId, p);
+    }
+    const cargosEnObraDe = (doc) => {
+        const p = personasPorId.get(doc.asignaciones?.[0]?.personaId);
+        if (!p) return [];
+        const enObra = p.cargosEnObra?.(doc.obraId) || [];
+        return enObra.length ? enObra : [p.cargo].filter(Boolean);
+    };
+
     let actualizados = 0;
     let removidos = 0;
     const now = new Date().toISOString();
     for (const doc of docs) {
         const docKey = doc.kitItemKey || doc.tipo;
-        // Se normalizan SIEMPRE los códigos de cargo del documento (cargosOrigen o el
-        // fallback doc.cargo) para comparar con los del catálogo ya normalizados.
-        const cargosDoc = ((Array.isArray(doc.cargosOrigen) && doc.cargosOrigen.length)
-            ? doc.cargosOrigen
-            : (doc.cargo ? String(doc.cargo).split(',') : [])
-        ).map((s) => normalizeCargoCodigo(String(s).trim())).filter(Boolean);
+        const cargosDoc = cargosDeDocumento(doc, newCargos, cargosEnObraDe(doc));
 
         // BAJA: se quitó la plantilla del catálogo → despegar el archivo del documento
         // del trabajador (vuelve a pendiente_asignar) y superar firmas de esa versión.
@@ -1226,6 +1251,8 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
         }
     }
     if (supervisorRutKey && !obraIds.length) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
+    const avisoCargo = avisoCargoDesconocido(fila.cargo, ctx.tenant?.reglas?.cargos);
+    if (avisoCargo) advertencias.push(avisoCargo);
 
     if (omision) {
         return { errores: [], advertencias: [], estado: 'omitida', omision, yaExisteEnEmpresa, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
@@ -1260,10 +1287,10 @@ const dependenciasCarga = () => ({
         }));
         return r.Item ? personaService.fichaDesdeClave(r.Item) : null;
     },
-    crearFicha: (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
+    crearFicha: async (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
         rut: f.rut, nombre: f.nombre, apellidoPaterno: f.apellidoPaterno, apellidoMaterno: f.apellidoMaterno,
         fechaNacimiento: f.fechaNacimiento, email: f.email,
-        rol: f.rol, cargo: f.cargo ? normalizeCargoCodigo(f.cargo) : '',
+        rol: f.rol, cargo: f.cargo ? (resolverCargo(f.cargo, (await tenantService.getById(tenantId))?.reglas?.cargos) || '') : '',
         obraIds, nivelEscolar: f.nivelEscolar,
         contactoEmergencia: { nombre: f.contactoEmergenciaNombre, telefono: f.contactoEmergenciaTelefono, relacion: f.contactoEmergenciaRelacion },
         cursos: String(f.cursos || '').split(';').map((c) => c.trim()).filter(Boolean).map((nombre) => ({ nombre })),
@@ -1610,6 +1637,8 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 roles: ctx.rolesValidos,
                 rolesSupervisor: rolesDeSupervisor(ctx),
                 cargos: Array.isArray(ctx.tenant?.reglas?.cargos) ? ctx.tenant.reglas.cargos.map((c) => c.label || c.codigo).filter(Boolean) : [],
+                // Con su código, para que la revisión avise en el navegador de un cargo que no existe.
+                catalogoCargos: (ctx.tenant?.reglas?.cargos || []).map(({ codigo, label }) => ({ codigo, label })),
                 obras: (ctx.obrasTenant || []).map((o) => ({ label: obraDisplayLabel(o), codigo: o.codigo || null, obraId: o.obraId })),
                 // Supervisores ofrecibles: existentes + los que vienen en el archivo con rol supervisor.
                 supervisores: [
@@ -2105,8 +2134,10 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
 
             const solicitanteId = sesion.personaId;
             // Cargos previos vs nuevos (normalizados) para detectar cambio de cargo.
-            const cargosPrevNorm = (asignacionPrevia?.cargos || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean).sort();
-            const cargosNewNorm = cargos.map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
+            const catalogo = tenantDef?.reglas?.cargos;
+            const cargosPrevios = asignacionPrevia?.cargos || [];
+            const cargosPrevNorm = cargosPrevios.map((c) => normalizeCargoCodigo(String(c), catalogo)).sort();
+            const cargosNewNorm = cargos.map((c) => normalizeCargoCodigo(String(c), catalogo));
             const cargoCambio = Boolean(asignacionPrevia) && cargosPrevNorm.join(',') !== [...cargosNewNorm].sort().join(',');
 
             const prevencionistaEnviado = body.prevencionistaPersonaId !== undefined;
@@ -2123,7 +2154,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                     // Si cambió el cargo, primero se sacan los documentos del cargo anterior
                     // que ya no aplican; luego se generan los del cargo nuevo (idempotente).
                     if (cargoCambio) {
-                        await reconcileCargoDocs(tenantId, body.obraId, personaId, cargosNewNorm);
+                        await reconcileCargoDocs(tenantId, body.obraId, personaId, { catalogo, cargosPrevios, nuevosCargosNorm: cargosNewNorm });
                     }
                     await runOnboardingForObra({ tenantId, obraId: body.obraId, persona, solicitante });
                 }

@@ -11,6 +11,8 @@
 const { QueryCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
 const { construirExportacion } = require('../../lib/gobernanza/exportacion');
+const { TenantService } = require('../../lib/services/TenantService');
+const { nombradorDeCargos } = require('../../lib/ds44');
 const { descifrarEncuestaDeTenant } = require('../../lib/arregloSensible');
 const { _interno: { cargarEmpresa } } = require('./retencion');
 
@@ -51,12 +53,13 @@ async function solicitudesDe(tenantId, personaId) {
  */
 async function exportarTitular(tenantId, persona, { ahora = new Date() } = {}) {
     const yo = persona.personaId;
-    const [registros, bandeja, consentimientos, historialConsentimientos, solicitudes] = await Promise.all([
+    const [registros, bandeja, consentimientos, historialConsentimientos, solicitudes, empresa] = await Promise.all([
         cargarEmpresa(tenantId),
         todo({ TableName: T('INBOX_TABLE'), KeyConditionExpression: 'recipientId = :r', ExpressionAttributeValues: { ':r': yo } }),
         consentimientosDe(tenantId, yo),
         historialConsentimientosDe(tenantId, yo),
         solicitudesDe(tenantId, yo),
+        new TenantService().getById(tenantId),
     ]);
 
     // Respuestas propias de cada encuesta, descifradas; solo las del titular.
@@ -75,7 +78,7 @@ async function exportarTitular(tenantId, persona, { ahora = new Date() } = {}) {
 
     return construirExportacion({
         persona, registros, bandeja, consentimientos, historialConsentimientos, solicitudes,
-        respuestasEncuestas, incidentesAfectado, ahora,
+        respuestasEncuestas, incidentesAfectado, ahora, nombreCargo: nombradorDeCargos(empresa?.reglas),
     });
 }
 

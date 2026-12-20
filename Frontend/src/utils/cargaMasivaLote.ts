@@ -1,4 +1,5 @@
 import type { BulkPreviewRow, BulkCatalogos } from '../api/personas.api';
+import { avisoCargoDesconocido } from './ds44';
 import { normalizarFechaNacimiento } from './fechaNacimiento';
 
 export type EditableRow = BulkPreviewRow & { incluir: boolean; _origRut: string; _origTenantDup: boolean };
@@ -174,6 +175,8 @@ export function revalidar(rows: EditableRow[], cat: BulkCatalogos): EditableRow[
                 if (!tieneObra) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
             }
         }
+        const avisoCargo = cat.catalogoCargos?.length ? avisoCargoDesconocido(r.cargo, cat.catalogoCargos) : null;
+        if (avisoCargo) advertencias.push(avisoCargo);
         const estado: EditableRow['estado'] = r.errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
         return { ...r, advertencias, estado };
     });

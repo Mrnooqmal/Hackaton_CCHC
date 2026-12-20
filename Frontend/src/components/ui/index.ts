@@ -43,6 +43,9 @@ export type { OnboardingShellProps } from './OnboardingShell';
 export { default as Drawer } from './Drawer';
 export type { DrawerProps } from './Drawer';
 
+export { default as ActionMenu } from './ActionMenu';
+export type { ActionMenuItem } from './ActionMenu';
+
 export { default as DataTable } from './DataTable';
 export type { DataTableProps, DataTableColumn } from './DataTable';
 
@@ -54,5 +57,5 @@ export {
     SgsstSkeleton, EstructuraPreventivaSkeleton, CompletitudFufSkeleton, PrescripcionesSkeleton,
 } from './Skeletons';
 
-export { default as FormPage, FieldSection } from './FormPage';
+export { default as FormPage, FieldSection, PageActions } from './FormPage';
 export type { FormPageProps, FieldSectionProps } from './FormPage';

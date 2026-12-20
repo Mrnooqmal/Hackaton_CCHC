@@ -1150,3 +1150,61 @@ button.lm-tile:hover, button.lm-tile:focus-visible, button.lm-tile.dragging { ou
 .lm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .lm-hint { font-size: 12px; color: var(--text-muted, var(--text-secondary)); }
 @media (max-width: 480px) { .lm-grid { grid-template-columns: 1fr; } }
+
+/* Menú "⋯" de acciones (ui/ActionMenu). */
+
+.ui-menu-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.ui-menu-boton:hover, .ui-menu-boton[aria-expanded='true'] { background: var(--surface-hover); color: var(--text-primary); }
+
+.ui-menu-boton:focus-visible, .ui-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.ui-menu-fondo { position: fixed; inset: 0; z-index: 999; }
+
+.ui-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  padding: var(--space-1);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.ui-menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ui-menu button:hover:not(:disabled) { background: var(--surface-hover); }
+
+.ui-menu button:disabled { opacity: 0.5; cursor: default; }
+
+.ui-menu button.is-peligro { color: var(--danger-alerta); }

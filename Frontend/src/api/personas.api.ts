@@ -35,6 +35,8 @@ export interface BulkCatalogos {
     roles: string[];
     rolesSupervisor?: string[];
     cargos: string[];
+    /** Los mismos cargos con su código, para avisar de uno que no existe. */
+    catalogoCargos?: Array<{ codigo: string; label: string }>;
     obras: Array<{ label: string; codigo: string | null; obraId: string }>;
     supervisores: Array<{ rut: string; nombre: string; enSistema: boolean }>;
 }

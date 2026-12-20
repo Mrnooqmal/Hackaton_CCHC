@@ -266,7 +266,7 @@ function GestionConfirmModal({
 export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const { user, hasPermission } = useAuth();
     const navigate = useNavigate();
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
     const { setSelectedObraId } = useObraContext();
 
     const canAsignar = hasPermission(PERMISSIONS.OBRA_ASIGNAR_TRABAJADORES);
@@ -1089,7 +1089,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const renderCard = (w: any, opts: { isSup?: boolean; isDraggable?: boolean } = {}) => {
         const { isSup = false, isDraggable = false } = opts;
         const currCargos = cargosActuales(w);
-        const cargoLabels = currCargos.map((c) => cargoOptions.find((o) => o.value === c)?.label || c);
+        const cargoLabels = currCargos.map((c) => nombreCargo(c));
         const isDragging = dragIds.includes(w.personaId);
         const isMenuOpen = cardAction?.worker.personaId === w.personaId;
         const selPuede = seleccionando && seleccionable(w);
@@ -1249,7 +1249,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
         const isDirty = !!assignCargos[w.personaId];
         const roleId = currentRoleId(w);
         const sup = supervisorDe(w) || '';
-        const cargoLabels = currCargos.map((c) => cargoOptions.find((o) => o.value === c)?.label || c);
+        const cargoLabels = currCargos.map((c) => nombreCargo(c));
         const isDragging = dragIds.includes(w.personaId);
         const selPuede = seleccionando && seleccionable(w);
         const marcada = selPuede && seleccion.has(w.personaId);
@@ -2262,7 +2262,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                         cargoDe={(w) => {
                             const cs = cargosActuales(w);
                             return cs.length
-                                ? cs.map((c) => cargoOptions.find((o) => o.value === c)?.label || c).join(' · ')
+                                ? cs.map((c) => nombreCargo(c)).join(' · ')
                                 : (w.rolNombre || '');
                         }}
                     />

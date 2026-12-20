@@ -35,7 +35,7 @@ for (const c of [...CAPTURAS].sort((a, b) => Number(Boolean(a.ultima)) - Number(
         const token = c.quien ? await sesionDe(request, c.quien) : null;
         const ambito = c.ambito === undefined ? 'obra' : c.ambito;
         await page.addInitScript((d) => {
-            if (!d.token) return;
+            if (!d.token || window !== window.top) return;
             localStorage.setItem('auth_token', d.token);
             localStorage.setItem('session_id', d.token);
             localStorage.setItem('tenant_id', d.tenantId);

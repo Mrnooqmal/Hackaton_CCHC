@@ -137,6 +137,21 @@ segunda pasada no encuentra nada que vincular. La fila de la carga queda marcada
 como vinculada, así que el resultado de la carga en la aplicación deja de
 mostrarla sin supervisor.
 
+## reporte-cargos.js
+
+Lista las personas y los documentos que pudieron quedar mal por los errores de
+cargos corregidos en diciembre de 2026 (carga masiva, kit por cargo e IRL del
+cargo anterior). Solo lee: el cliente rechaza todo lo que no sea Query o Scan, y
+no pide RUT ni datos de salud.
+
+```bash
+AWS_PROFILE=<perfil> node scripts/reporte-cargos.js --stage prod --salida ~/reporte-cargos-prod.xlsx
+```
+
+Con `--empresa <tenantId>` revisa una sola. El Excel lleva nombres de personas:
+no va al repositorio, y el script no acepta una salida dentro de él. La hoja
+«Cómo leerlo» explica cada columna.
+
 ## sembrar-ambiente.js
 
 Deja un ambiente recien desplegado listo para usar: **empresa, administrador y
