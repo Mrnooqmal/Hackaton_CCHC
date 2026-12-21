@@ -28,6 +28,7 @@ const { FirmaService } = require('../../lib/services/FirmaService');
 const { ValeFirmaService } = require('../../lib/services/ValeFirmaService');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { PERMISSIONS } = require('../../lib/permissions');
+const { rolDeEmpresa, idDeRol } = require('../../lib/rolesEmpresa');
 const {
     llaveDe: llaveDeArreglos,
     llaveSaludDe,
@@ -183,7 +184,8 @@ const scanAllWorkers = async (tenantId) => {
         cargo: p.cargo,
         tenantId: p.tenantId,
         habilitado: p.habilitado,
-        // Para resolver cuadrillas. No pasa al destinatario: `construirDestinatario` elige los campos.
+        // Para resolver roles y cuadrillas. No pasan al destinatario: `construirDestinatario` elige los campos.
+        rol: p.rol,
         asignaciones: p.asignaciones || [],
     }));
 };
@@ -209,7 +211,13 @@ const personasDeAudiencia = (workers, audience) => {
         targetWorkers = targetWorkers.filter((w) => w.cargo && cargos.has(w.cargo.toLowerCase()));
     }
 
-    // Toda la obra, o los cargos dentro de ella.
+    // La ficha puede guardar el nombre del rol o su código: se comparan ya resueltos.
+    if (audience.tipo === 'rol') {
+        const roles = new Set(audience.roles.map((r) => r.id));
+        targetWorkers = targetWorkers.filter((w) => roles.has(idDeRol(w.rol, audience.empresa)));
+    }
+
+    // Toda la obra, o los cargos o roles dentro de ella.
     if (audience.obraId) {
         targetWorkers = targetWorkers.filter((w) => w.asignaciones.some((a) => a.obraId === audience.obraId));
     }
@@ -237,6 +245,13 @@ const personasDeAudiencia = (workers, audience) => {
 const cargosPedidos = (body) => {
     const lista = Array.isArray(body.cargosDestino) ? body.cargosDestino : [body.cargoDestino];
     return [...new Set(lista.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim()))];
+};
+
+/** Los roles de sistema pedidos en `rolesDestino`, con el nombre que les da la empresa. */
+const rolesPedidos = (body, empresa) => {
+    const lista = (Array.isArray(body.rolesDestino) ? body.rolesDestino : []).filter((r) => typeof r === 'string' && r.trim());
+    const codigos = [...new Set(lista.map((r) => idDeRol(r.trim(), empresa)))];
+    return codigos.map((id) => ({ id, nombre: rolDeEmpresa(id, empresa)?.nombre || id }));
 };
 
 const cuadrillasPedidas = (body) => (Array.isArray(body.cuadrillas) ? body.cuadrillas : [])
@@ -314,12 +329,12 @@ module.exports.create = async (event) => {
         }
 
         const audienceType = body.audienceType || 'todos';
-        if (!['todos', 'obra', 'cargo', 'cuadrilla', 'personalizado'].includes(audienceType)) {
+        if (!['todos', 'obra', 'rol', 'cargo', 'cuadrilla', 'personalizado'].includes(audienceType)) {
             return error('Tipo de audiencia inválido');
         }
 
-        // Con `cargo` es opcional: sin obra (vista de empresa) son los cargos de toda la empresa.
-        const obraDestino = ['obra', 'cargo'].includes(audienceType) && typeof body.obraDestino === 'string' ? body.obraDestino : null;
+        // Con `rol` y `cargo` es opcional: sin obra (vista de empresa) son los de toda la empresa.
+        const obraDestino = ['obra', 'rol', 'cargo'].includes(audienceType) && typeof body.obraDestino === 'string' ? body.obraDestino : null;
         if (audienceType === 'obra' && !obraDestino) {
             return error('Debe indicar la obra destino');
         }
@@ -345,8 +360,14 @@ module.exports.create = async (event) => {
         const [llaveArreglos, llaveSalud] = await Promise.all([
             llaveDeArreglos(tenantId), llaveSaludDe(tenantId),
         ]);
+        const empresa = audienceType === 'rol' ? await new TenantService().getById(tenantId) : null;
+        const roles = empresa ? rolesPedidos(body, empresa) : [];
+        if (audienceType === 'rol' && roles.length === 0) {
+            return error('Debe indicar al menos un rol');
+        }
+
         const workers = await scanAllWorkers(tenantId);
-        const apuntadas = personasDeAudiencia(workers, { tipo: audienceType, obraId: obraDestino, cargos, cuadrillas, ruts: body.ruts });
+        const apuntadas = personasDeAudiencia(workers, { tipo: audienceType, obraId: obraDestino, roles, empresa, cargos, cuadrillas, ruts: body.ruts });
         // Personas que quien crea la encuesta sacó de los grupos elegidos.
         const excluidas = new Set(Array.isArray(body.excluidos) ? body.excluidos : []);
         const incluidas = apuntadas.filter((w) => !excluidas.has(w.personaId));
@@ -373,6 +394,7 @@ module.exports.create = async (event) => {
                 // A quién apunta, no de qué obra es la encuesta: `survey.obraId`
                 // ata el vale de firma sin conexión y aquí no debe cambiar.
                 obraId: obraDestino,
+                roles,
                 cargo: cargos.length === 1 ? cargos[0] : null,
                 cargos,
                 // Solo cuántas: quiénes las forman ya está en `recipients`, y

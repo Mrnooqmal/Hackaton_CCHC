@@ -5,6 +5,9 @@
 import type { Survey, SurveyAnswer, SurveyQuestion } from '../api/client';
 import { plural } from './plural';
 
+const enumerar = (nombres: string[]): string =>
+    nombres.length > 3 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(', ');
+
 /**
  * `nombreCargo` (de `useCargoCatalog`) y `obras`: la audiencia guarda el código
  * del cargo y el id de la obra, no sus nombres.
@@ -23,8 +26,11 @@ export const etiquetaAudiencia = (
     }
     if (audiencia?.tipo === 'cargo') {
         const cargos = audiencia.cargos?.length ? audiencia.cargos : [audiencia.cargo];
-        const nombres = cargos.map((c) => nombreCargo(c));
-        return `${cargos.length === 1 ? 'Cargo' : 'Cargos'}: ${cargos.length > 3 ? `${nombres.slice(0, 2).join(', ')} y ${cargos.length - 2} más` : nombres.join(', ')}${menos}`;
+        return `${cargos.length === 1 ? 'Cargo' : 'Cargos'}: ${enumerar(cargos.map((c) => nombreCargo(c)))}${menos}`;
+    }
+    if (audiencia?.tipo === 'rol') {
+        const roles = (audiencia.roles || []).map((r) => r.nombre);
+        return `${roles.length === 1 ? 'Rol' : 'Roles'}: ${enumerar(roles)}${menos}`;
     }
     if (audiencia?.tipo === 'cuadrilla') return plural(audiencia.totalCuadrillas ?? 0, 'cuadrilla', 'cuadrillas') + menos;
     if (survey.audience?.tipo === 'personalizado') return `Lista personalizada (${survey.audience.totalRuts ?? 0})`;

@@ -401,8 +401,8 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
    número lleno; lo demás se separa con una línea.
    Paso 1, las preguntas (`sf-`): al modo de Google Forms, se edita sobre lo que
    verá quien responda. Solo la pregunta abierta muestra sus controles.
-   Paso 2, los destinatarios (`sd-`): una lista de grupos para marcar; quitar a
-   alguien aparece recién al abrir un grupo marcado. */
+   Paso 2, los destinatarios (`sd-`): la misma lista para cargos, cuadrillas y
+   personas. Un grupo se marca entero o se despliega para elegir dentro. */
 
 .sf-form {
   --tinte: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
@@ -589,7 +589,7 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sf-interruptor input:checked::after { transform: translateX(16px); }
 
-.sf-icono:focus-visible, .sf-enlace:focus-visible, .sf-agregar:focus-visible, .sf-interruptor input:focus-visible, .sd-personas-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sf-icono:focus-visible, .sf-enlace:focus-visible, .sf-agregar:focus-visible, .sf-interruptor input:focus-visible, .sd-desplegar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Ocupa el lugar de la pregunta que sigue: el signo va en la columna de los números. */
 .sf-agregar { display: flex; align-items: center; gap: var(--space-4); min-height: 64px; margin: var(--space-2) calc(-1 * var(--vuelo)) 0; padding: 0 var(--vuelo); border: none; border-radius: var(--radius-lg); background: none; font: inherit; font-size: var(--text-base); font-weight: 500; color: var(--accent-text); cursor: pointer; transition: background var(--transition-fast); }
@@ -659,7 +659,7 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sd-anonima small { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-secondary); }
 
-.sd-modos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: none; }
+.sd-modos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: none; }
 
 .sd-modos legend { margin-bottom: var(--space-4); padding: 0; font-size: 18px; font-weight: 600; color: var(--text-primary); }
 
@@ -693,9 +693,11 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sd-buscar:focus-within { border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
 
-.sd-grupos, .sd-personas ul { margin: 0; padding: 0; list-style: none; }
+.sd-caja > .sd-grupos, .sd-caja > .sd-grupo { margin-top: var(--space-3); }
 
-.sd-grupo { position: relative; margin: 0 calc(-1 * var(--vuelo)); padding: 0 var(--vuelo); border-radius: var(--radius-lg); transition: background 180ms ease-out; }
+.sd-grupos, .sd-personas { margin: 0; padding: 0; list-style: none; }
+
+.sd-grupo { position: relative; scroll-margin: calc(var(--header-height, 94px) + var(--space-4)) 0 100px; margin: 0 calc(-1 * var(--vuelo)); padding: 0 var(--vuelo); border-radius: var(--radius-lg); transition: background 180ms ease-out; }
 
 .sd-grupo:not(.is-abierto) + .sd-grupo:not(.is-abierto)::before { content: ''; position: absolute; top: 0; left: var(--vuelo); right: var(--vuelo); height: 1px; background: var(--surface-border); }
 
@@ -704,9 +706,16 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 /* El grupo abierto se tiñe igual que la pregunta que se edita. */
 .sd-grupo.is-abierto { padding-top: var(--space-2); padding-bottom: var(--space-3); background: var(--tinte); }
 
-.sd-grupo-fila { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+.sd-grupo.is-abierto + .sd-grupo.is-abierto { margin-top: var(--space-2); }
+
+.sd-grupo-fila { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 52px; font-size: var(--text-sm); color: var(--text-secondary); }
 
 .sd-grupo-fila label { display: flex; align-items: center; flex: 1; gap: var(--space-3); min-width: 0; min-height: 52px; padding: var(--space-1) 0; color: var(--text-secondary); cursor: pointer; }
+
+/* Con un margen alrededor para acertarle, por encima de la fila que despliega. */
+.sd-grupo-fila .sd-casilla { position: relative; z-index: 1; flex: none; margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }
+
+.sd-casilla + .sd-grupo-texto { flex: 1; }
 
 .sd-grupo-texto, .sd-persona { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 
@@ -714,50 +723,34 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .is-elegido .sd-grupo-nombre { font-weight: 600; color: var(--text-primary); }
 
-.sd-grupo-total, .sd-personas-btn { flex-shrink: 0; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sd-grupo-total { flex-shrink: 0; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
-.sd-personas-btn { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 36px; margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; font-family: inherit; color: var(--accent-text); cursor: pointer; }
+.sd-desplegar { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; min-height: 36px; margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; font: inherit; font-size: 13px; color: var(--accent-text); font-variant-numeric: tabular-nums; cursor: pointer; }
 
-.sd-personas-btn:hover { background: color-mix(in srgb, var(--text-primary) 6%, transparent); }
+/* Toda la fila despliega, de borde a borde. */
+.sd-desplegar::after { content: ''; position: absolute; inset: 0 calc(-1 * var(--vuelo)); }
 
-.sd-personas-btn svg { transition: transform var(--transition-fast); }
+.is-abierto .sd-desplegar::after { top: calc(-1 * var(--space-2)); }
 
-.sd-personas-btn[aria-expanded='true'] svg { transform: rotate(180deg); }
+.sd-desplegar svg { flex-shrink: 0; transition: transform var(--transition-fast); }
+
+.sd-desplegar[aria-expanded='true'] svg { transform: rotate(180deg); }
 
 /* Alineada con el nombre del grupo: casillero (18px) y su espacio. */
-.sd-personas { padding-left: calc(18px + var(--space-3)); }
+.sd-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 var(--space-5); max-height: 320px; overflow-y: auto; margin-left: calc(18px + var(--space-3) - 3px); padding: 3px; }
 
-.sd-personas > p { margin: 0 0 var(--space-1); font-size: 13px; color: var(--text-secondary); }
+.sd-personas--larga { max-height: max(320px, 60vh); }
 
-.sd-personas .sd-buscar { margin: 0 0 var(--space-2); }
+.sd-personas label { display: flex; align-items: center; gap: var(--space-3); min-height: 46px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
 
-.sd-personas ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 var(--space-5); max-height: 320px; overflow-y: auto; padding: 3px; margin: 0 -3px; }
+.sd-personas label:has(:checked) .sd-persona > span { color: var(--text-primary); }
 
-.sd-personas label { display: flex; align-items: center; gap: var(--space-3); min-height: 46px; font-size: var(--text-sm); color: var(--text-primary); cursor: pointer; }
-
-.sd-personas label:has(input:not(:checked)) .sd-persona > span { color: var(--text-muted); text-decoration: line-through; }
+.sd mark { border-radius: 2px; background: color-mix(in srgb, var(--accent) 24%, transparent); color: inherit; }
 
 .sd-vacio { margin: 0; padding: var(--space-4) 0; font-size: var(--text-sm); color: var(--text-secondary); }
 
-/* El selector de personas trae su propia caja; aquí no hay ninguna. */
-.sd .wp { margin-top: var(--space-5); }
-
-.sd .wp-box { border: none; border-radius: 0; }
-
-.sd .wp-box:has(.wp-search input:focus) { box-shadow: none; }
-
-.sd .wp-search > svg { left: 2px; }
-
-.sd .wp-search input { padding-left: 30px; }
-
-.sd .wp-search:focus-within { border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
-
-.sd .wp-flat-identity > span:first-child { font-size: var(--text-sm); }
-
-.sd .wp-flat-row { gap: var(--space-3); padding-left: 2px; padding-right: 2px; }
-
 @media (prefers-reduced-motion: reduce) {
-  .sf-interruptor input::after, .sd-personas-btn svg, .sf-q, .sf-q-num, .sd-grupo, .sd-modo { transition: none; }
+  .sf-interruptor input::after, .sd-desplegar svg, .sf-q, .sf-q-num, .sd-grupo, .sd-modo { transition: none; }
 }
 
 @media (max-width: 640px) {
@@ -773,8 +766,10 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
   .sf-opciones--vista li { min-height: 30px; }
   .sf-q-abrir, .sf-q-titulo { flex-direction: column; gap: 0; }
   .sd-modos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sd-modo:first-of-type { grid-column: 1 / -1; }
   .sd-buscar input { font-size: 16px; }
-  .sd-personas ul { grid-template-columns: minmax(0, 1fr); }
+  .sd-personas { grid-template-columns: minmax(0, 1fr); }
+  .sd-desplegar { min-height: 44px; }
   .sf-form .ui-form-page-actions-inner { flex-wrap: wrap; }
   .sf-form .sf-pie { flex: 1 0 100%; }
   .sf-form .sf-pie:empty { display: none; }

@@ -9,7 +9,7 @@ import EditorPreguntas from '../components/surveys/EditorPreguntas';
 import Renglon from '../components/surveys/Renglon';
 import SelectorDestinatarios from '../components/surveys/SelectorDestinatarios';
 import { armarPreguntas, idTitulo, nuevaPregunta, problemaDePreguntas } from '../utils/borradorEncuesta';
-import { gruposPorCargo, gruposPorCuadrilla, personasElegidas, type SeleccionGrupos } from '../utils/audienciaEncuesta';
+import { gruposPorCargo, gruposPorCuadrilla, gruposPorRol, personasElegidas, type SeleccionGrupos, type TipoGrupo } from '../utils/audienciaEncuesta';
 import { plural } from '../utils/plural';
 
 type Pestana = 'preguntas' | 'destinatarios';
@@ -17,6 +17,8 @@ type Pestana = 'preguntas' | 'destinatarios';
 interface Prefill { rut?: string; titulo?: string; kitItemKey?: string }
 
 const SIN_GRUPOS: SeleccionGrupos = { elegidos: [], excluidos: [] };
+const FALTA_GRUPO: Record<TipoGrupo, string> = { rol: 'Elige al menos un rol.', cargo: 'Elige al menos un cargo.', cuadrilla: 'Elige al menos una cuadrilla.' };
+const esGrupo = (tipo: SurveyAudienceType | null): tipo is TipoGrupo => tipo === 'rol' || tipo === 'cargo' || tipo === 'cuadrilla';
 
 /**
  * Crear una encuesta en dos pasos, como se hace en Google Forms: primero las
@@ -42,7 +44,7 @@ export default function SurveyNueva() {
     const [workers, setWorkers] = useState<Worker[]>([]);
     const [carga, setCarga] = useState<'cargando' | 'lista' | 'fallo'>('cargando');
     const [tipo, setTipo] = useState<SurveyAudienceType | null>(null);
-    const [seleccion, setSeleccion] = useState({ cargo: SIN_GRUPOS, cuadrilla: SIN_GRUPOS });
+    const [seleccion, setSeleccion] = useState<Record<TipoGrupo, SeleccionGrupos>>({ rol: SIN_GRUPOS, cargo: SIN_GRUPOS, cuadrilla: SIN_GRUPOS });
     const [personas, setPersonas] = useState<string[]>([]);
 
     const [anonima, setAnonima] = useState(false);
@@ -72,16 +74,16 @@ export default function SurveyNueva() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(cargarPersonas, []);
 
-    const cargos = useMemo(() => gruposPorCargo(workers, nombreCargo), [workers, nombreCargo]);
-    // Con una obra elegida, sus cuadrillas; mirando la empresa, las de todas.
-    const cuadrillas = useMemo(
-        () => gruposPorCuadrilla(workers, selectedObraId ? obras.filter((o) => o.obraId === selectedObraId) : obras),
-        [workers, obras, selectedObraId],
-    );
+    const grupos = useMemo(() => ({
+        rol: gruposPorRol(workers),
+        cargo: gruposPorCargo(workers, nombreCargo),
+        // Con una obra elegida, sus cuadrillas; mirando la empresa, las de todas.
+        cuadrilla: gruposPorCuadrilla(workers, selectedObraId ? obras.filter((o) => o.obraId === selectedObraId) : obras),
+    }), [workers, nombreCargo, obras, selectedObraId]);
 
     const total = tipo === 'todos' || tipo === 'obra' ? workers.length
         : tipo === 'personalizado' ? personas.length
-            : tipo ? personasElegidas(tipo === 'cargo' ? cargos : cuadrillas, seleccion[tipo].elegidos, seleccion[tipo].excluidos).length
+            : esGrupo(tipo) ? personasElegidas(grupos[tipo], seleccion[tipo].elegidos, seleccion[tipo].excluidos).length
                 : 0;
 
     const irA = (destino: Pestana) => {
@@ -108,7 +110,7 @@ export default function SurveyNueva() {
         if (carga !== 'lista') { setError('Espera a que cargue la lista de personas.'); return; }
         if (!tipo) { setError('Elige a quién le llega la encuesta.'); return; }
         if (total === 0) {
-            setError(selectedObraId && workers.length === 0 ? 'Esta obra todavía no tiene personas asignadas.' : tipo === 'cargo' ? 'Elige al menos un cargo.' : tipo === 'cuadrilla' ? 'Elige al menos una cuadrilla.' : 'Elige al menos a una persona.');
+            setError(selectedObraId && workers.length === 0 ? 'Esta obra todavía no tiene personas asignadas.' : esGrupo(tipo) ? FALTA_GRUPO[tipo] : 'Elige al menos a una persona.');
             return;
         }
 
@@ -121,12 +123,13 @@ export default function SurveyNueva() {
             anonima,
             kitItemKey: kitItemKey || undefined,
         };
-        if (tipo === 'obra' || tipo === 'cargo') payload.obraDestino = selectedObraId ?? undefined;
+        if (tipo === 'obra' || tipo === 'rol' || tipo === 'cargo') payload.obraDestino = selectedObraId ?? undefined;
+        if (tipo === 'rol') payload.rolesDestino = seleccion.rol.elegidos;
         if (tipo === 'cargo') payload.cargosDestino = seleccion.cargo.elegidos;
         if (tipo === 'cuadrilla') {
-            payload.cuadrillas = cuadrillas.filter((g) => seleccion.cuadrilla.elegidos.includes(g.id)).flatMap((g) => g.cuadrilla ?? []);
+            payload.cuadrillas = grupos.cuadrilla.filter((g) => seleccion.cuadrilla.elegidos.includes(g.id)).flatMap((g) => g.cuadrilla ?? []);
         }
-        if (tipo === 'cargo' || tipo === 'cuadrilla') payload.excluidos = seleccion[tipo].excluidos;
+        if (esGrupo(tipo)) payload.excluidos = seleccion[tipo].excluidos;
         if (tipo === 'personalizado') payload.ruts = workers.filter((w) => personas.includes(w.personaId)).map((w) => w.rut);
 
         setCreando(true);
@@ -243,12 +246,11 @@ export default function SurveyNueva() {
                                 obra={selectedObraId ? selectedObra?.nombre || 'esta obra' : null}
                                 tipo={tipo}
                                 onTipo={(t) => { setTipo(t); setError(''); }}
-                                cargos={cargos}
-                                cuadrillas={cuadrillas}
+                                grupos={grupos}
                                 seleccion={seleccion}
                                 onSeleccion={(t, s) => { setSeleccion((prev) => ({ ...prev, [t]: s })); setError(''); }}
                                 personas={personas}
-                                onPersona={(id) => { setPersonas((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])); setError(''); }}
+                                onPersonas={(ids) => { setPersonas(ids); setError(''); }}
                                 nombreCargo={nombreCargo}
                             />
                         ) : carga === 'cargando' ? (

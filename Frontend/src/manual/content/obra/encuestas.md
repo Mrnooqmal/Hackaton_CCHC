@@ -22,14 +22,21 @@ Quien tiene el permiso **Crear encuesta** prepara encuestas para el equipo y rev
      responden muy pocas personas, los resultados igual pueden dar a entender quién dijo qué.
 4. Elige a quién le llega en **Destinatarios**:
    - **Toda la obra**: todas las personas asignadas a la obra en la que estás trabajando.
+   - **Por rol**: marca uno o varios roles de sistema, como Supervisor o Prevencionista. Son los
+     que definen qué puede hacer cada persona en la plataforma, no su oficio.
    - **Por cargo**: marca uno o varios cargos. Incluye a las personas de la obra que los tienen.
    - **Por cuadrilla**: marca una o varias cuadrillas de la obra. Cada una incluye a su
      supervisor.
-   - **Personas específicas**: eliges a cada una por nombre o cargo, entre las de la obra.
+   - **Personas específicas**: eliges a cada una entre las de la obra. Con **Todas las personas**
+     las marcas de una vez y después desmarcas a quien no deba recibirla.
 
-   Para que no le llegue a alguien de un cargo o cuadrilla, márcalo, toca el número de personas
-   a la derecha y **desmarca a quien no deba recibirla**. Abajo ves siempre a cuántas personas
-   le llega.
+   El **buscador** encuentra por nombre, RUT o cargo. Si buscas a una persona en **Por rol**,
+   **Por cargo** o **Por cuadrilla**, aparece dentro de su grupo, ya desplegado.
+
+   Al marcar un rol, cargo o cuadrilla, sube al comienzo de la lista, junto a los que ya elegiste, y
+   muestra a sus personas para que **desmarques a quien no deba recibirla**. Para verlas sin
+   marcarlo, toca la **fila** en cualquier parte que no sea la casilla; ahí también puedes marcar
+   solo a algunas. Abajo ves siempre a cuántas les llega.
 5. Toca **Crear encuesta**. Cada destinatario recibe el aviso en sus notificaciones.
 
 ![Nueva encuesta, con una pregunta abierta para editarla](/img/encuestas/nueva-encuesta.png)

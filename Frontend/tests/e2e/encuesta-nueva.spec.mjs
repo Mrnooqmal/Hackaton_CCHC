@@ -11,7 +11,8 @@ const CARGOS = [
     ['ENFIERRADOR', 'Enfierrador'], ['ELECTRICISTA', 'Electricista'], ['JORNAL', 'Jornal'], ['PINTOR', 'Pintor'], ['CAPATAZ', 'Capataz'],
 ];
 const persona = (n, nombre, apellido, cargo, supervisor, obraId = 'o-1') => ({
-    personaId: `p-${n}`, tenantId: 't-1', rut: `1${n}.111.111-1`, nombre, apellido, cargo, rol: 'trabajador', estado: 'activo',
+    personaId: `p-${n}`, tenantId: 't-1', rut: `1${n}.111.111-1`, nombre, apellido, cargo, estado: 'activo',
+    ...(cargo === 'CAPATAZ' ? { rol: 'supervisor', rolNombre: 'Supervisor', rolTipo: 'supervisor' } : { rol: 'trabajador', rolNombre: 'Persona trabajadora', rolTipo: 'trabajador' }),
     habilitado: true, obraIds: [obraId], asignaciones: [{ obraId, cargos: [cargo], supervisorPersonaId: supervisor || null }],
 });
 const PERSONAS = [
@@ -72,6 +73,7 @@ async function escribirPreguntas(page) {
     await page.getByRole('option', { name: 'Escala' }).click();
 }
 
+const buscar = (page, texto) => page.getByRole('searchbox', { name: 'Buscar por nombre, RUT o cargo' }).fill(texto);
 const continuar = (page) => page.getByRole('button', { name: 'Continuar' }).click();
 
 test('por cuadrilla: varias a la vez, quitando a una persona de una de ellas', async ({ page }) => {
@@ -91,7 +93,7 @@ test('por cuadrilla: varias a la vez, quitando a una persona de una de ellas', a
     await page.getByRole('checkbox', { name: /Cuadrilla de Elena Vera/ }).check();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 8 personas');
 
-    await page.getByRole('button', { name: 'Ver personas de Cuadrilla de Antonio Soto' }).click();
+    // Al marcarla se desplegó sola.
     const gente = page.getByRole('group', { name: 'Personas de Cuadrilla de Antonio Soto' });
     await expect(gente.getByRole('listitem').first()).toContainText('Supervisor');
     await gente.getByRole('checkbox', { name: /Antonio Soto/ }).uncheck();
@@ -130,37 +132,183 @@ test('toda la obra: solo las personas de la obra elegida, a todo el ancho de la 
     expect(enviados[0]).toMatchObject({ audienceType: 'obra', obraDestino: 'o-1', anonima: true });
 });
 
+test('por rol de sistema: entre toda la obra y por cargo, quitando a una persona', async ({ page }) => {
+    const enviados = await abrir(page);
+    await escribirPreguntas(page);
+    await continuar(page);
+    await expect(page.locator('.sd-modo')).toHaveText(['Toda la obra', 'Por rol', 'Por cargo', 'Por cuadrilla', 'Personas específicas']);
+    await page.getByRole('radio', { name: 'Por rol' }).check();
+    await page.getByRole('button', { name: 'Crear encuesta' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Elige al menos un rol.');
+    await expect(page.locator('.sd-grupo-nombre')).toHaveText(['Persona trabajadora', 'Supervisor']);
+    await page.getByRole('checkbox', { name: /^Supervisor/ }).check();
+    const gente = page.getByRole('group', { name: 'Personas de Supervisor' });
+    await expect(gente.getByRole('listitem')).toHaveText([/Antonio Soto.*Capataz/, /Elena Vera.*Capataz/]);
+    await gente.getByRole('checkbox', { name: /Elena Vera/ }).uncheck();
+    await page.getByRole('searchbox', { name: 'Buscar por nombre, RUT, cargo o rol' }).fill('soldador');
+    await page.getByRole('group', { name: 'Personas de Persona trabajadora' }).getByRole('checkbox', { name: /Diego Rojas/ }).check();
+    await expect(page.locator('.sf-pie')).toHaveText('Le llega a 2 personas');
+    await page.getByRole('button', { name: 'Crear encuesta' }).click();
+    await expect.poll(() => enviados.length).toBe(1);
+    expect(enviados[0]).toMatchObject({ audienceType: 'rol', rolesDestino: ['supervisor', 'trabajador'], obraDestino: 'o-1' });
+    expect(enviados[0].excluidos).toHaveLength(9 - 1 + 1);
+});
+
 test('por cargo: varios cargos; volver a marcar el grupo devuelve a quien se quitó', async ({ page }) => {
     const enviados = await abrir(page);
     await escribirPreguntas(page);
     await continuar(page);
     await page.getByRole('radio', { name: 'Por cargo' }).check();
-    await page.getByRole('searchbox', { name: 'Buscar cargo' }).fill('carp');
+    await buscar(page, 'carp');
+    await expect(page.locator('.sd-grupo')).toHaveCount(1);
     await page.getByRole('checkbox', { name: /Carpintero/ }).check();
-    await page.getByRole('searchbox', { name: 'Buscar cargo' }).fill('');
+    await buscar(page, '');
     await page.getByRole('checkbox', { name: /Soldador/ }).check();
-    await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
     const gente = page.getByRole('group', { name: 'Personas de Carpintero' });
     await gente.getByRole('checkbox', { name: /Beto Díaz/ }).uncheck();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 2 personas');
     await page.getByRole('checkbox', { name: /^Carpintero/ }).click();
     await expect(gente.getByRole('checkbox', { name: /Beto Díaz/ })).toBeChecked();
-    // Quitar a todos desmarca el grupo.
+    // Quitar a todos de a uno desmarca el grupo, que se pliega y baja como con su casilla.
+    await expect(page.locator('.sd-grupo-nombre').first()).toHaveText('Carpintero');
     for (const nombre of [/Beto/, /Carla/]) await gente.getByRole('checkbox', { name: nombre }).click();
     await expect(page.getByRole('checkbox', { name: /^Carpintero/ })).not.toBeChecked();
+    await expect(page.locator('.sd-grupo-nombre')).toHaveText(['Soldador', 'Capataz', 'Carpintero', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Jornal', 'Pintor', 'Trazador']);
+    await expect(gente).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: /^Carpintero/ })).toBeFocused();
+    // Y marcarlos a todos de a uno lo sube al completarse.
+    await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
+    await gente.getByRole('checkbox', { name: /Beto/ }).check();
+    await expect(page.locator('.sd-grupo-nombre').nth(2)).toHaveText('Carpintero');
+    await gente.getByRole('checkbox', { name: /Carla/ }).check();
+    await expect(page.locator('.sd-grupo-nombre').nth(1)).toHaveText('Carpintero');
+    await page.getByRole('checkbox', { name: /^Carpintero/ }).uncheck();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 1 persona');
     await page.getByRole('button', { name: 'Crear encuesta' }).click();
     await expect.poll(() => enviados.length).toBe(1);
     expect(enviados[0]).toMatchObject({ audienceType: 'cargo', cargosDestino: ['SOLDADOR'], obraDestino: 'o-1', excluidos: [] });
 });
 
-test('personas específicas: solo las de la obra elegida', async ({ page }) => {
+test('buscar a una persona la muestra dentro de su grupo, y ahí mismo se elige solo a ella', async ({ page }) => {
+    const enviados = await abrir(page);
+    await escribirPreguntas(page);
+    await continuar(page);
+    await page.getByRole('radio', { name: 'Por cargo' }).check();
+    // Sin marcar el cargo también se puede desplegar.
+    await page.getByRole('button', { name: 'Ver personas de Soldador' }).click();
+    await expect(page.getByRole('group', { name: 'Personas de Soldador' })).toContainText('Diego Rojas');
+
+    await buscar(page, 'diaz beto');
+    const carpinteros = page.getByRole('group', { name: 'Personas de Carpintero' });
+    await expect(page.locator('.sd-grupo')).toHaveCount(1);
+    await expect(carpinteros.getByRole('listitem')).toHaveText([/Beto Díaz/]);
+    await page.getByRole('button', { name: 'Ocultar personas de Carpintero' }).click();
+    await expect(carpinteros).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
+    await carpinteros.getByRole('checkbox', { name: /Beto Díaz/ }).check();
+    await expect(page.locator('.sf-pie')).toHaveText('Le llega a 1 persona');
+    await expect(page.locator('.sd-grupo')).toContainText('Sin Carla Muñoz');
+    // Enter en el buscador no crea la encuesta.
+    await page.getByRole('searchbox').press('Enter');
+    expect(enviados).toHaveLength(0);
+
+    // Por RUT sin puntos, en las cuadrillas: la búsqueda se conserva al cambiar.
+    await buscar(page, '141111111');
+    await page.getByRole('radio', { name: 'Por cuadrilla' }).check();
+    await expect(page.getByRole('group', { name: 'Personas de Cuadrilla de Antonio Soto' }).getByRole('listitem')).toHaveText([/Diego Rojas/]);
+    // Quien no tiene cuadrilla se encuentra en las personas específicas.
+    await buscar(page, 'pintor');
+    await expect(page.locator('.sd-vacio')).toContainText('Juan Paz no tiene cuadrilla.');
+    await page.getByRole('button', { name: 'Buscar en Personas específicas' }).click();
+    await expect(page.getByRole('group', { name: 'Personas', exact: true }).getByRole('listitem')).toHaveText([/Juan Paz/]);
+    await expect(page.getByRole('searchbox')).toBeFocused();
+
+    await page.getByRole('radio', { name: 'Por cargo' }).check();
+    await page.getByRole('button', { name: 'Crear encuesta' }).click();
+    await expect.poll(() => enviados.length).toBe(1);
+    expect(enviados[0]).toMatchObject({ audienceType: 'cargo', cargosDestino: ['CARPINTERO'], excluidos: ['p-3'] });
+});
+
+test('al marcar un grupo se despliega y sube con los ya elegidos, en el orden en que se eligieron', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 640 });
     await abrir(page);
     await escribirPreguntas(page);
     await continuar(page);
+    await page.getByRole('radio', { name: 'Por cargo' }).check();
+    const nombres = page.locator('.sd-grupo-nombre');
+    const cargo = (nombre) => page.getByRole('checkbox', { name: new RegExp(`^${nombre}`) });
+    const personas = (nombre) => page.getByRole('group', { name: `Personas de ${nombre}` });
+    const ALFABETICO = ['Capataz', 'Carpintero', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Jornal', 'Pintor', 'Soldador', 'Trazador'];
+    await expect(nombres).toHaveText(ALFABETICO);
+
+    // Tocar la fila, en el nombre o en el espacio libre, solo despliega y pliega.
+    const fila = page.locator('.sd-grupo-fila').first();
+    await fila.click({ position: { x: 60, y: 26 } });
+    await expect(personas('Capataz')).toBeVisible();
+    await expect(cargo('Capataz')).not.toBeChecked();
+    await fila.click({ position: { x: 400, y: 26 } });
+    await expect(personas('Capataz')).toHaveCount(0);
+    // La casilla marca; plegar después la fila no la desmarca.
+    await fila.click({ position: { x: 9, y: 26 } });
+    await expect(cargo('Capataz')).toBeChecked();
+    await expect(personas('Capataz')).toBeVisible();
+    await fila.click({ position: { x: 60, y: 26 } });
+    await expect(personas('Capataz')).toHaveCount(0);
+    await expect(cargo('Capataz')).toBeChecked();
+    await cargo('Capataz').uncheck();
+
+    // El último de la lista, con el teclado: queda primero, abierto, a la vista y con el foco.
+    await cargo('Trazador').press('Space');
+    await cargo('Pintor').press('Space');
+    await expect(nombres).toHaveText(['Trazador', 'Pintor', ...ALFABETICO.filter((n) => n !== 'Trazador' && n !== 'Pintor')]);
+    await expect(personas('Trazador')).toContainText('Hugo Cid');
+    await expect(personas('Pintor')).toBeInViewport({ ratio: 1 });
+    await expect(cargo('Pintor')).toBeFocused();
+
+    // Elegir a una sola persona no mueve su grupo bajo el cursor; sube con la acción siguiente.
+    await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
+    await personas('Carpintero').getByRole('checkbox', { name: /Beto/ }).check();
+    await expect(nombres.nth(3)).toHaveText('Carpintero');
+    await cargo('Jornal').check();
+    await expect(nombres).toHaveText(['Trazador', 'Pintor', 'Carpintero', 'Jornal', 'Capataz', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Soldador']);
+
+    // Desmarcado se pliega y vuelve a su lugar.
+    await cargo('Trazador').uncheck();
+    await expect(nombres.last()).toHaveText('Trazador');
+    await expect(personas('Trazador')).toHaveCount(0);
+
+    // Lo marcado en una búsqueda queda arriba y abierto al borrarla.
+    await buscar(page, 'soldador');
+    await cargo('Soldador').check();
+    await expect(personas('Soldador')).toContainText('Diego Rojas');
+    await buscar(page, '');
+    await expect(nombres.nth(3)).toHaveText('Soldador');
+    await expect(personas('Soldador')).toBeVisible();
+});
+
+test('personas específicas: todas las de la obra elegida, menos a quien se desmarca', async ({ page }) => {
+    const enviados = await abrir(page);
+    await escribirPreguntas(page);
+    await continuar(page);
     await page.getByRole('radio', { name: 'Personas específicas' }).check();
-    await expect(page.locator('.sd .wp')).toContainText('Beto Díaz');
-    await expect(page.locator('.sd .wp')).not.toContainText('Mario Gil');
+    const lista = page.getByRole('group', { name: 'Personas', exact: true });
+    await expect(lista).toContainText('Beto Díaz');
+    await expect(lista).not.toContainText('Mario Gil');
+
+    await page.getByRole('checkbox', { name: /Todas las personas de Edificio Norte/ }).check();
+    await expect(page.locator('.sf-pie')).toHaveText('Le llega a 11 personas');
+    await lista.getByRole('checkbox', { name: /Elena Vera/ }).uncheck();
+    await expect(page.locator('.sd-grupo-fila')).toContainText('Sin Elena Vera');
+    // Con una búsqueda, la casilla marca o quita solo a quienes se ven.
+    await buscar(page, 'carpintero');
+    await page.getByRole('checkbox', { name: 'Las 2 personas que coinciden' }).uncheck();
+    await buscar(page, '');
+    await expect(page.locator('.sf-pie')).toHaveText('Le llega a 8 personas');
+    await page.getByRole('button', { name: 'Crear encuesta' }).click();
+    await expect.poll(() => enviados.length).toBe(1);
+    expect(enviados[0].audienceType).toBe('personalizado');
+    expect(enviados[0].ruts).toHaveLength(8);
+    expect(enviados[0].ruts).not.toContain('15.111.111-1');
 });
 
 test('preguntas: avisa qué falta y lleva ahí; se duplican, ordenan y eliminan', async ({ page }) => {

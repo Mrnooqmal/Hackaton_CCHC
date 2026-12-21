@@ -1,7 +1,7 @@
 import { apiRequest } from './client';
 import { renovarValesEnSilencio } from '../utils/valesTurno';
 
-export type SurveyAudienceType = 'todos' | 'obra' | 'cargo' | 'cuadrilla' | 'personalizado';
+export type SurveyAudienceType = 'todos' | 'obra' | 'rol' | 'cargo' | 'cuadrilla' | 'personalizado';
 export type SurveyQuestionType = 'multiple' | 'escala' | 'abierta';
 
 /** Una cuadrilla es un supervisor en una obra: el mismo supervisor en otra obra es otra. */
@@ -63,8 +63,10 @@ export interface Survey {
     createdBy?: string;
     audience: {
         tipo: SurveyAudienceType;
-        /** La obra, cuando es para toda una obra o para cargos de ella. */
+        /** La obra, cuando es para toda una obra o para roles o cargos de ella. */
         obraId?: string | null;
+        /** Los roles de sistema elegidos, con el nombre que tenían al crearla. */
+        roles?: { id: string; nombre: string }[];
         /** El cargo, cuando es uno solo. */
         cargo?: string | null;
         /** Todos los cargos elegidos; falta en las encuestas anteriores. */
@@ -114,8 +116,10 @@ export interface CreateSurveyPayload {
     /** Sin este campo, el backend la crea anónima. */
     anonima?: boolean;
     audienceType?: SurveyAudienceType;
-    /** Con `audienceType` 'obra', a cuál; con 'cargo', la obra en que se buscan (sin ella, toda la empresa). */
+    /** Con `audienceType` 'obra', a cuál; con 'rol' o 'cargo', la obra en que se buscan (sin ella, toda la empresa). */
     obraDestino?: string;
+    /** Códigos de los roles de sistema, con `audienceType` 'rol'. */
+    rolesDestino?: string[];
     cargosDestino?: string[];
     cuadrillas?: SurveyCrew[];
     /** personaIds que no la reciben aunque estén en un grupo elegido. */

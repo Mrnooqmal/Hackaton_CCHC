@@ -145,6 +145,26 @@ test('por cuadrilla llega al supervisor y a su gente en esa obra, sin repetir y 
     assert.equal((await pedir({ audienceType: 'cargo', cargosDestino: [] })).statusCode, 400);
 });
 
+test('por rol llega a quienes lo tienen, con el nombre que le da la empresa y dentro de la obra', async () => {
+    const personas = new PersonaService();
+    // Una ficha antigua, con el nombre del rol en vez de su código.
+    const antigua = (await personas.crear(tenantId, { rut: '15.555.555-6', nombre: 'Rosa', rol: 'Persona trabajadora', cargo: 'JORNAL' })).persona;
+    const sup = (await personas.crear(tenantId, { rut: '16.666.666-K', nombre: 'Sara', rol: 'supervisor', cargo: 'CAPATAZ' })).persona;
+
+    const dos = await crearEncuesta({ audienceType: 'rol', rolesDestino: ['trabajador', 'supervisor'], excluidos: [otro.personaId] });
+    assert.deepEqual(ids(dos), [trabajador.personaId, antigua.personaId, sup.personaId].sort());
+    assert.deepEqual(dos.audience.roles, [{ id: 'trabajador', nombre: 'Persona trabajadora' }, { id: 'supervisor', nombre: 'Supervisor' }]);
+    assert.equal(dos.audience.totalExcluidos, 1);
+    assert.equal(dos.recipients[0].rol, undefined);
+
+    await personas.setAsignacionObra(tenantId, trabajador.personaId, 'o-1', ['CARPINTERO']);
+    const enObra = await crearEncuesta({ audienceType: 'rol', rolesDestino: ['trabajador'], obraDestino: 'o-1' });
+    assert.deepEqual(ids(enObra), [trabajador.personaId]);
+
+    const pedir = (body) => encuestas.create(ev(admin, { permisos: PERMISOS_ADMIN, body: { titulo: 'x', preguntas: PREGUNTAS, audienceType: 'rol', ...body } }));
+    for (const body of [{}, { rolesDestino: [] }, { rolesDestino: [7, ''] }, { rolesDestino: ['jefe_obra'] }]) assert.equal((await pedir(body)).statusCode, 400);
+});
+
 test('por obra llega solo a quienes están asignados a ella', async () => {
     const personas = new PersonaService();
     await personas.setAsignacionObra(tenantId, trabajador.personaId, 'o-1', ['CARPINTERO']);

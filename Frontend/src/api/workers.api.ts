@@ -11,6 +11,10 @@ export interface Worker {
     apellido?: string;
     email?: string;
     fotoPerfil?: string;
+    /** Rol de sistema: código, nombre que le da la empresa y tipo. Falta sin el permiso de ver personas. */
+    rol?: string;
+    rolNombre?: string;
+    rolTipo?: string | null;
     cargo: string;
     fechaEnrolamiento: string;
     signatureToken: string;
