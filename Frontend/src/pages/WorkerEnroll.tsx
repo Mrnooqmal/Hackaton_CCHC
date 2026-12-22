@@ -6,7 +6,6 @@ import { FiUser, FiMail, FiBriefcase, FiCheck, FiArrowRight, FiArrowLeft, FiLock
 import { workersApi, type CreateWorkerData } from '../api/client';
 import { useObraContext } from '../context/ObraContext';
 import { Select } from '../components/ui';
-import { getCargoLabel } from '../utils/ds44';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 
 type Step = 'data' | 'create-pin' | 'confirm-pin' | 'sign' | 'complete';
@@ -159,7 +158,7 @@ export default function WorkerEnroll() {
 
     // Catálogo de cargos del tenant (constructor): value = código, label =
     // nombre. El código resuelve el kit de onboarding del trabajador.
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
 
     const getStepNumber = () => {
         switch (step) {
@@ -571,7 +570,7 @@ export default function WorkerEnroll() {
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-muted">Cargo:</span>
-                                <span className="font-bold">{getCargoLabel(formData.cargo)}</span>
+                                <span className="font-bold">{nombreCargo(formData.cargo)}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-muted">Fecha:</span>

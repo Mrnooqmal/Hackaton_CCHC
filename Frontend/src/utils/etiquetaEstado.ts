@@ -10,9 +10,15 @@ export const ETIQUETA_ESTADO = ESTADO_LABEL;
 /** ESPEJO de ETIQUETA_PENDIENTE_FIRMA en Backend/lib/completitud-export.js. */
 export const ETIQUETA_PENDIENTE_FIRMA = 'Pendiente de firma';
 
-/** Etiqueta de un requisito: un Parcial que solo espera firmas se llama así. */
-export const etiquetaRequisito = (r: Pick<RequisitoFuf, 'estado' | 'pendienteFirma'>): string =>
-    (r.pendienteFirma ? ETIQUETA_PENDIENTE_FIRMA : ESTADO_LABEL[r.estado]);
+/** ESPEJO de ETIQUETA_SIN_REGISTROS en Backend/lib/completitud-export.js. */
+export const ETIQUETA_SIN_REGISTROS = 'Sin registros';
+
+/** Etiqueta de un requisito: un Parcial que solo espera firmas, o un NoAplica
+ *  que solo espera su primer hecho, se llaman por lo que les pasa. */
+export const etiquetaRequisito = (r: Pick<RequisitoFuf, 'estado' | 'pendienteFirma' | 'sinRegistros'>): string =>
+    (r.pendienteFirma ? ETIQUETA_PENDIENTE_FIRMA
+        : r.sinRegistros ? ETIQUETA_SIN_REGISTROS
+            : ESTADO_LABEL[r.estado]);
 
 /**
  * Filtros por estado de las listas de requisitos (obra y repositorio).

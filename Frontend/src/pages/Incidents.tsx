@@ -11,6 +11,7 @@ import {
 import { incidentsApi } from '../api/client';
 import type { Incident, IncidentStats, AnalyticsData, HallazgoGobernanza } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { Modal, Select, PageHeader, SegmentedControl, SearchInput, StatCard, EmptyState, IncidentesSkeleton, IncidentesStatsSkeleton } from '../components/ui';
@@ -59,6 +60,7 @@ interface DiaCalendario {
 export default function Incidents() {
     const navigate = useNavigate();
     const { user, hasPermission } = useAuth();
+    const { nombreCargo } = useCargoCatalog();
     const { selectedObraId } = useObraContext();
     const [incidents, setIncidents] = useState<Incident[]>([]);
     const [stats, setStats] = useState<IncidentStats | null>(null);
@@ -1104,7 +1106,7 @@ export default function Incidents() {
                                                 </div>
                                                 {selectedIncident.trabajador?.cargo && (
                                                     <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', padding: '3px 8px', background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-sm)' }}>
-                                                        {selectedIncident.trabajador?.cargo}
+                                                        {nombreCargo(selectedIncident.trabajador?.cargo)}
                                                     </span>
                                                 )}
                                             </div>

@@ -7,6 +7,7 @@ import { documentsApi, type Document, type DocumentAssignment, type EntidadRevis
 import { uploadsApi } from '../../api/uploads.api';
 import { workersApi, type Worker } from '../../api/workers.api';
 import { useAuth } from '../../context/AuthContext';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import { publicarNuevaVersion, ENTIDADES_REVISION } from '../../utils/versionarDocumento';
 import { caducidadPorDefecto } from '../../utils/vigenciaDocumento';
 import { hoyISO } from '../../utils/seguimientoActividad';
@@ -45,6 +46,7 @@ const fechaHora = (iso?: string | null) =>
  */
 export default function NuevaVersion({ tenantId, obraId = null, documento, onCerrar, onListo }: NuevaVersionProps) {
     const { user } = useAuth();
+    const { nombreCargo } = useCargoCatalog();
     const inputArchivo = useRef<HTMLInputElement | null>(null);
     // El listado puede venir sin `versiones` ni la versión al día: se relee el
     // documento para que `versionEsperada` calce y el backend no responda 409.
@@ -111,9 +113,9 @@ export default function NuevaVersion({ tenantId, obraId = null, documento, onCer
         return personas
             .filter((p) => !idsAnteriores.has(p.personaId))
             .filter((p) => !soloObra || !obraId || (p.obraIds || []).includes(obraId))
-            .filter((p) => !q || `${nombreDe(p)} ${p.cargo || ''}`.toLowerCase().includes(q))
+            .filter((p) => !q || `${nombreDe(p)} ${nombreCargo(p.cargo)}`.toLowerCase().includes(q))
             .sort((a, b) => nombreDe(a).localeCompare(nombreDe(b)));
-    }, [personas, idsAnteriores, soloObra, obraId, buscar]);
+    }, [personas, idsAnteriores, soloObra, obraId, buscar, nombreCargo]);
     const agregados = [...firmantes].filter((id) => !idsAnteriores.has(id)).length;
     const quitados = anteriores.filter((a) => !firmantes.has(a.id)).length;
 
@@ -317,7 +319,7 @@ export default function NuevaVersion({ tenantId, obraId = null, documento, onCer
                                 <input type="checkbox" checked={firmantes.has(p.personaId)} onChange={() => alternarFirmante(p.personaId)} />
                                 <span className="ce-firmante__texto">
                                     <span>{nombreDe(p)}</span>
-                                    {p.cargo && <span className="ce-firmante__cargo">{p.cargo}</span>}
+                                    {p.cargo && <span className="ce-firmante__cargo">{nombreCargo(p.cargo)}</span>}
                                 </span>
                             </label>
                         ))}

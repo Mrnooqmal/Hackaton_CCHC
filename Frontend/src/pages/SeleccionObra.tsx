@@ -6,6 +6,7 @@ import { useObraContext } from '../context/ObraContext';
 import { useBrand } from '../context/BrandContext';
 import { useObraImagenes } from '../hooks/useObraImagenes';
 import { FUNCIONES } from '../config/funciones';
+import { rutaPedida } from '../utils/rutaPedida';
 
 // Con pocas obras se ven todas de un vistazo; desde aquí conviene poder filtrar.
 const OBRAS_PARA_BUSCADOR = 6;
@@ -39,9 +40,10 @@ export default function SeleccionObra() {
     // Destino tras elegir obra: la ruta que se quiso abrir, salvo que pertenezca
     // a la obra anterior (el detalle de otra obra no aplica al nuevo ámbito).
     const destino = useMemo(() => {
-        const pedido = (location.state as any)?.from?.pathname as string | undefined;
-        if (!pedido || pedido === '/seleccionar-obra' || pedido.startsWith('/obras/')) return '/';
-        return pedido;
+        const desde = (location.state as any)?.from;
+        const ruta = desde?.pathname as string | undefined;
+        if (!ruta || ruta === '/seleccionar-obra' || ruta.startsWith('/obras/')) return '/';
+        return rutaPedida(desde) || '/';
     }, [location.state]);
 
     // Si el ámbito se resolvió sin preguntar, entra directo. El flag evita que

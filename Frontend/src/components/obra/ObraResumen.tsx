@@ -9,6 +9,7 @@ export interface ObraResumenProps {
     codigo: string;
     esIdInterno: boolean;
     mandante?: string | null;
+    fechaInicio?: string | null;
     registradaEn?: string | null;
     direccion?: string | null;
     comuna?: string | null;
@@ -30,6 +31,9 @@ export interface ObraResumenProps {
 
 const fechaCorta = (iso?: string | null) =>
     iso ? new Date(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+const fechaDeCalendario = (dia: string) =>
+    new Date(`${dia}T12:00:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Tramos de dotación que el DS 44 mira en el ÁMBITO OBRA.
@@ -60,7 +64,7 @@ const CONDICIONES: Array<{ campo: CampoCondicion; titulo: string; icono: React.R
 
 export default function ObraResumen(props: ObraResumenProps) {
     const {
-        codigo, esIdInterno, mandante, registradaEn, direccion, comuna, region,
+        codigo, esIdInterno, mandante, fechaInicio, registradaEn, direccion, comuna, region,
         personasAsignadas, dotacionDeclarada, dotacionObservacion, onDeclarar,
         incidentesAbiertos, onVerEquipo, onVerIncidentes, onVerDocumentos,
     } = props;
@@ -113,6 +117,10 @@ export default function ObraResumen(props: ObraResumenProps) {
                         <div className="ob-letrero__dato">
                             <span className="ob-letrero__rotulo">Mandante</span>
                             <span className="ob-letrero__valor">{mandante || '—'}</span>
+                        </div>
+                        <div className="ob-letrero__dato">
+                            <span className="ob-letrero__rotulo">Inicio de la obra</span>
+                            <span className="ob-letrero__valor">{fechaInicio ? fechaDeCalendario(fechaInicio) : 'Sin registrar'}</span>
                         </div>
                         <div className="ob-letrero__dato">
                             <span className="ob-letrero__rotulo">Registrada</span>

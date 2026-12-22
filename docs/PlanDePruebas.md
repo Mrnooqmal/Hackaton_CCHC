@@ -248,6 +248,12 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
   - [ ] Cada cambio queda en "Historial de cambios" con autor y fecha.
   - [ ] Una obra Finalizada o Pausada se distingue en el selector de obras.
 
+- [ ] **7.3b** `[A]` Como desarrollador quiero eliminar una obra, para validar la doble confirmación.
+  - [ ] Sin `obras.eliminar`, el basurero no aparece en las tarjetas ni en la tabla. Por defecto solo lo tiene el administrador.
+  - [ ] "Continuar" se habilita solo con la frase exacta, con el nombre de la obra.
+  - [ ] Un PIN incorrecto no elimina nada y permite reintentar.
+  - [ ] Al eliminarla desaparece de `/obras` y del selector, y su equipo queda sin esa asignación.
+
 - [ ] **7.4** `[A][J]` Como desarrollador quiero cambiar la foto de la obra, para validar la imagen de cabecera.
   - [ ] Sin foto aparece "Sin foto de la obra"; al elegir una imagen se guarda y se ve al recargar.
 
@@ -621,6 +627,11 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
 
 - [ ] **13.3** `[J][P]` Como desarrollador quiero ver los resultados de una encuesta, para validar el detalle.
   - [ ] "Ver detalles" muestra las pestañas Preguntas y Destinatarios, con el avance de respuestas.
+
+- [ ] **13.3b** `[A]` Como desarrollador quiero eliminar una encuesta, para validar el permiso y la confirmación.
+  - [ ] Sin `encuestas.eliminar`, "Eliminar" no aparece en el detalle. Por defecto solo lo tiene el administrador.
+  - [ ] "Cancelar" no elimina nada; al confirmar, desaparece de la lista y de los pendientes de cada destinatario.
+  - [ ] La Ficha Básica de Salud no ofrece "Eliminar".
 
 ---
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 const API = 'http://localhost:3001';
@@ -5,7 +6,8 @@ const ADMIN = {
     personaId: 'p-admin', tenantId: 't-1', nombre: 'Ana', apellidoPaterno: 'Rojas', rol: 'admin',
     permisos: ['persona.activar_acceso', 'personas.ver', 'personas.crear'], habilitado: true, passwordTemporal: false,
 };
-const EN_7_DIAS = new Date(Date.now() + 7 * 24 * 3600e3).toISOString();
+const DIAS = JSON.parse(readFileSync(new URL('../../../Backend/lib/acceso-inicial.json', import.meta.url), 'utf8')).diasVigencia;
+const AL_VENCER = new Date(Date.now() + DIAS * 24 * 3600e3).toISOString();
 const HACE_UN_DIA = new Date(Date.now() - 24 * 3600e3).toISOString();
 
 const persona = (id, nombre, extra) => ({
@@ -33,13 +35,13 @@ async function preparar(page, { respuestas }) {
         if (url.pathname === '/personas' && metodo === 'GET') {
             return json({ success: true, data: { personas: [
                 persona('p-1', 'Juan', { credencialInicial: true, passwordTemporal: true, passwordTemporalVence: HACE_UN_DIA }),
-                persona('p-2', 'Rosa', { credencialInicial: true, passwordTemporal: true, passwordTemporalVence: EN_7_DIAS }),
+                persona('p-2', 'Rosa', { credencialInicial: true, passwordTemporal: true, passwordTemporalVence: AL_VENCER }),
             ] } });
         }
         if (url.pathname === '/personas/reactivar-inicial' && metodo === 'POST') {
             pedidos.push(JSON.parse(ruta.request().postData() || '{}'));
             const r = respuestas[Math.min(pedidos.length - 1, respuestas.length - 1)];
-            return r.status ? json({ success: false, error: r.error }, r.status) : json({ success: true, data: { vence: EN_7_DIAS, ...r } });
+            return r.status ? json({ success: false, error: r.error }, r.status) : json({ success: true, data: { vence: AL_VENCER, ...r } });
         }
         return json({ success: true, data: [] });
     });
@@ -69,7 +71,7 @@ test('sin obra elegida no se ofrece reactivar; con obra, pide confirmar antes de
     await expect(page.getByText(/cualquiera que conozca su RUT también/)).toBeVisible();
     expect(pedidos).toHaveLength(0);
 
-    await page.getByRole('button', { name: 'Reactivar por 7 días' }).click();
+    await page.getByRole('button', { name: `Reactivar por ${DIAS} días` }).click();
     await expect(page.getByRole('status')).toContainText('2 personas pueden entrar con los cuatro primeros dígitos de su RUT');
     expect(pedidos).toEqual([{ obraId: 'o-1' }]);
 });
@@ -81,7 +83,7 @@ test('si el servidor dice que faltan personas, vuelve a pedir hasta terminar y m
     ] });
     await page.goto('/personas/activacion');
     await page.getByRole('button', { name: 'Reactivar acceso inicial' }).click();
-    await page.getByRole('button', { name: 'Reactivar por 7 días' }).click();
+    await page.getByRole('button', { name: `Reactivar por ${DIAS} días` }).click();
     const resumen = page.getByRole('status');
     await expect(resumen).toContainText('35 personas pueden entrar');
     await expect(resumen).toContainText('1 con una temporal de 2 horas vigente');
@@ -93,7 +95,7 @@ test('un error del servidor se muestra y no se presenta como hecho', async ({ pa
     await preparar(page, { respuestas: [{ status: 403, error: 'No tienes permiso para reactivar el acceso de otras personas' }] });
     await page.goto('/personas/activacion');
     await page.getByRole('button', { name: 'Reactivar acceso inicial' }).click();
-    await page.getByRole('button', { name: 'Reactivar por 7 días' }).click();
+    await page.getByRole('button', { name: `Reactivar por ${DIAS} días` }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'No tienes permiso' })).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0);
 });

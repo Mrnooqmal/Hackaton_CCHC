@@ -9,13 +9,14 @@ const ExcelJS = require('exceljs');
 const { v4: uuidv4 } = require('uuid');
 const { PutCommand, QueryCommand, UpdateCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
-const { PersonaService } = require('../../lib/services/PersonaService');
+const { PersonaService, salidaDeObra } = require('../../lib/services/PersonaService');
 const { ObraService } = require('../../lib/services/ObraService');
 const { EppService } = require('../../lib/services/EppService');
 const { TenantService } = require('../../lib/services/TenantService');
 const { success, error, created, cors, headers } = require('../../lib/utils/response');
 const { normalizeRol, validateRut } = require('../../lib/utils/validation');
 const { PERMISSIONS, resolvePersonaPermisos, personaPuede } = require('../../lib/permissions');
+const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { tenantParaPermisosEstricto } = require('../../lib/auth/permisos-empresa');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const auditoria = require('../../lib/gobernanza/auditoria');
@@ -24,7 +25,11 @@ const { consentimientoVigente } = require('../../lib/gobernanza/consentimiento')
 const { seOpone } = require('../../lib/gobernanza/derechos');
 const { eventBus } = require('../../lib/events/EventBus');
 const cargas = require('../../lib/cargas');
-const { normalizeCargoCodigo, resolveCargoKitFromCatalog, resolveKitUnion, esEvidenciaReutilizable } = require('../../lib/ds44');
+const { normalizarFechaNacimiento } = require('../../lib/fechaNacimientoCarga');
+const {
+    normalizeCargoCodigo, resolverCargo, nombreDeCargo, avisoCargoDesconocido, cargosDeDocumento,
+    resolveKitUnion, esEvidenciaReutilizable,
+} = require('../../lib/ds44');
 const { InboxRepository } = require('../inbox-module/inbox.repository');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
@@ -86,10 +91,7 @@ const FILTROS_POR_PERMISO = {
 // Resuelve el rol de la empresa (def. del tenant) que corresponde a persona.rol,
 // matcheando por id o por nombre. Devuelve { nombre, tipo } o null.
 const resolverRol = (rol, tenant) => {
-    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
-    const match = roles.find(
-        (r) => r.id === rol || normalizeRol(r.nombre) === normalizeRol(rol) || r.id === normalizeRol(rol)
-    );
+    const match = rolDeEmpresa(rol, tenant);
     return match ? { nombre: match.nombre, tipo: match.tipo || null } : null;
 };
 
@@ -140,10 +142,10 @@ const TEMPLATE_INSTRUCTIONS = [
     '1. Las columnas rut, nombre y rol son obligatorias.',
     '2. El rol debe coincidir con uno de los roles definidos para la empresa (ej. Prevencionista, Jefe de Obra, Supervisor, Persona trabajadora o Administrador).',
     '3. cargo: cargo del trabajador (ej. Carpintero, Jornal de aseo y acarreo, Maestro albañil, Prevencionista).',
-    '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra (se vincula despues); si la carga se hace desde una obra, se asigna a esa obra.',
+    '4. obra: elige la obra del desplegable (muestra "Nombre (CODIGO)"). Tambien puedes escribir el codigo (ej. OBRA-001). Para asignar a varias obras, separalas por coma. Si se deja vacio, la persona se crea en la empresa sin obra y sin cuadrilla, aunque tenga supervisorRut (se vincula despues).',
     '5. supervisorRut: el RUT del supervisor de la cuadrilla, no su nombre. El supervisor puede venir en este mismo Excel, en cualquier fila, con rol "Supervisor". Si se deja vacio, la persona queda sin cuadrilla y se le asigna un supervisor despues.',
-    '6. fechaNacimiento: formato AAAA-MM-DD (ej. 1990-05-12). Opcional. La columna viene en formato texto para que Excel no la convierta en fecha: escribela tal cual, con guiones.',
-    '7. El email es opcional. La primera vez, cada persona entra con su RUT y los 4 primeros digitos de su RUT como contrasena, y se le pide cambiarla y crear su PIN. Esa contrasena inicial vence a los 7 dias si no entra: despues se reactiva desde su ficha, o para toda la obra desde Activar accesos. Si tiene email y se marca la opcion al cargar, tambien se le envia un enlace para que elija su contrasena.',
+    '6. fechaNacimiento: opcional. Escribela como AAAA-MM-DD (ej. 1990-05-12) o como DD-MM-AAAA (ej. 12-05-1990), con guiones o con barras (12/05/1990). Una fecha que no exista o en otro formato se rechaza al revisar el archivo. La columna viene en formato texto para que Excel no la convierta en fecha.',
+    `7. El email es opcional. La primera vez, cada persona entra con su RUT y los 4 primeros digitos de su RUT como contrasena, y se le pide cambiarla y crear su PIN. Esa contrasena inicial vence a los ${credenciales.DIAS_INICIAL} dias si no entra: despues se reactiva desde su ficha, o para toda la obra desde Activar accesos. Si tiene email y se marca la opcion al cargar, tambien se le envia un enlace para que elija su contrasena.`,
     '8. cursos: separar varios por punto y coma (;). Ej: Manejo de extintores; Trabajo en altura.',
     '9. nivelEscolar y contacto de emergencia son opcionales pero recomendados para la ficha.',
     '10. Reemplaza los datos de ejemplo por los de tus trabajadores antes de importar.',
@@ -374,7 +376,7 @@ const createOnboardingDocument = async ({ tenantId, obraId, persona, solicitante
  */
 
 // Aviso best-effort al solicitante: faltan plantillas para el cargo. No bloquea.
-const avisarFaltaPlantilla = async ({ solicitante, persona, obraId, faltantes }) => {
+const avisarFaltaPlantilla = async ({ solicitante, persona, cargo, obraId, faltantes }) => {
     if (!solicitante?.personaId || faltantes.length === 0) return;
     try {
         await inboxRepository.sendMessage({
@@ -384,8 +386,8 @@ const avisarFaltaPlantilla = async ({ solicitante, persona, obraId, faltantes })
             recipientIds: [solicitante.personaId],
             type: 'alerta',
             priority: 'alta',
-            subject: `Faltan plantillas de onboarding (${persona.cargo})`,
-            content: `Ingresó ${persona.nombre} ${persona.apellido || ''} con cargo ${persona.cargo}. Faltan plantillas para: ${faltantes.join(', ')}. Cárgalas en el catálogo de cargos (alcance empresa) o en la obra (IRL/MIPER).`,
+            subject: `Faltan plantillas de onboarding (${cargo})`,
+            content: `Ingresó ${persona.nombre} ${persona.apellido || ''} con cargo ${cargo}. Faltan plantillas para: ${faltantes.join(', ')}. Cárgalas en el catálogo de cargos (alcance empresa) o en la obra (IRL/MIPER).`,
             linkedEntity: { tipo: 'onboarding', id: obraId || null }
         });
     } catch (err) {
@@ -452,11 +454,11 @@ const setOnboardingDocEstado = async (documentId, estado) => {
 // pertenecían SOLO a cargos que la persona ya no tiene en la obra. El IRL/PTS del
 // cargo anterior se saca; los del cargo nuevo los crea runOnboardingForObra. Los
 // transversales (sin cargosOrigen) y los firmados (historial) se preservan.
-const reconcileCargoDocs = async (tenantId, obraId, personaId, nuevosCargosNorm) => {
+const reconcileCargoDocs = async (tenantId, obraId, personaId, { catalogo, cargosPrevios, nuevosCargosNorm }) => {
     const docs = await getOnboardingDocsForPersonaObra(tenantId, obraId, personaId).catch(() => []);
     for (const d of docs) {
         if (d.estado === 'archivado') continue;
-        const dc = (d.cargosOrigen || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
+        const dc = d.cargosOrigen?.length ? cargosDeDocumento(d, catalogo, cargosPrevios) : [];
         if (!dc.length) continue; // transversal / sin cargo → no se toca
         if (dc.some((c) => nuevosCargosNorm.includes(c))) continue; // aún aplica a un cargo actual
         const firmado = (d.asignaciones || []).some((a) => a.estado === 'firmado' || a.fechaFirma);
@@ -485,17 +487,25 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
     // legacy global por compatibilidad con personas aún no migradas.
     const cargosObra = typeof persona.cargosEnObra === 'function' ? persona.cargosEnObra(obraId) : [];
     const rawCargos = (cargosObra && cargosObra.length) ? cargosObra : (persona.cargo ? [persona.cargo] : []);
-    // Normaliza a CÓDIGO del catálogo: "Carpintero" → CARPINTERO (resuelve su kit
-    // real de 13 ítems). Sin esto, el texto libre caía SIEMPRE al kit genérico.
-    const cargos = [...new Set(rawCargos.map((c) => normalizeCargoCodigo(c)).filter(Boolean))];
 
     // Sin cargo de terreno (gestión/oficina) → no hay kit de obra. Sus documentos de
     // empresa se asignan aparte (a nivel tenant).
-    const esTerreno = !ROLES_GESTION.has(rolNorm) && cargos.length > 0;
+    const esTerreno = !ROLES_GESTION.has(rolNorm) && rawCargos.some(Boolean);
     if (!esTerreno) return;
 
-    const tenant = cargado.tenant || await tenantService.getById(tenantId).catch(() => null);
-    const kit = resolveKitUnion(tenant?.reglas?.cargos, cargos);
+    // Sin el catálogo de la empresa no se sabe qué exige el cargo: se informa el
+    // fallo en vez de generarle a la persona los documentos de otro.
+    let tenant = cargado.tenant;
+    if (!tenant) {
+        try { tenant = await tenantService.getById(tenantId); } catch (e) {
+            console.error(`Onboarding de ${persona.personaId}: no se pudo leer el catálogo de cargos:`, e.message);
+            return { fallidos: 1 };
+        }
+    }
+    const catalogo = tenant?.reglas?.cargos;
+    // A código del catálogo de la empresa: "Carpintero" → CARPINTERO.
+    const cargos = [...new Set(rawCargos.filter(Boolean).map((c) => normalizeCargoCodigo(c, catalogo)))];
+    const kit = resolveKitUnion(catalogo, cargos);
     if (!Array.isArray(kit) || kit.length === 0) return;
 
     const obra = cargado.obra || (obraId ? await obraService.getById(obraId).catch(() => null) : null);
@@ -537,11 +547,12 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
             // anterior NO se reactiva: se crea el del cargo actual y el viejo queda
             // archivado por reconcileCargoDocs. Documentos firmados se preservan.
             const docsDeItem = existentePorKey.get(item.key) || existentePorKey.get(item.tipo) || [];
-            const origenesNorm = origenes.map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
             const esTransversal = item.alcancePlantilla === 'tenant';
             const match = docsDeItem.find((d) => {
-                const dc = (d.cargosOrigen || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
-                return esTransversal || !dc.length || origenesNorm.some((c) => dc.includes(c));
+                if (!d.cargosOrigen?.length || (esTransversal && d.estado !== 'archivado')) return true;
+                // De uno archivado no se sabe si era de este cargo o del anterior.
+                const dc = cargosDeDocumento(d, catalogo, d.estado === 'archivado' ? [] : rawCargos);
+                return origenes.some((c) => dc.includes(c));
             });
             if (match) {
                 if (match.estado === 'archivado') {
@@ -624,7 +635,10 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
         }
     }
 
-    await avisarFaltaPlantilla({ solicitante, persona, obraId, faltantes });
+    await avisarFaltaPlantilla({
+        solicitante, persona, obraId, faltantes,
+        cargo: cargos.map((c) => nombreDeCargo(c, catalogo)).join(', '),
+    });
     return { fallidos };
 };
 
@@ -682,11 +696,11 @@ const ensureCompanyDocsForPersona = async ({ tenantId, persona, solicitante }) =
 };
 
 const syncPlantillasObra = async ({ tenantId, obra }) => {
-    const cargosConPlantilla = new Set(Object.entries(obra.plantillasOnboarding || {})
+    const conPlantilla = Object.entries(obra.plantillasOnboarding || {})
         .filter(([, items]) => Object.values(items || {}).some((p) => p?.fileKey))
-        .map(([cargo]) => normalizeCargoCodigo(cargo)));
+        .map(([cargo]) => cargo);
     const resultado = { asignadas: 0, pendientes: 0 };
-    if (cargosConPlantilla.size === 0) return resultado;
+    if (conPlantilla.length === 0) return resultado;
 
     const { obraId } = obra;
     const [personas, tenant, documentos] = await Promise.all([
@@ -694,10 +708,12 @@ const syncPlantillasObra = async ({ tenantId, obra }) => {
         tenantService.getById(tenantId),
         documentosDeEmpresa(tenantId),
     ]);
+    const catalogo = tenant?.reglas?.cargos;
+    const cargosConPlantilla = new Set(conPlantilla.map((c) => normalizeCargoCodigo(c, catalogo)));
     for (const persona of personas) {
         const enObra = persona.cargosEnObra?.(obraId) || [];
         const cargos = enObra.length ? enObra : [persona.cargo];
-        if (!cargos.some((c) => c && cargosConPlantilla.has(normalizeCargoCodigo(c)))) continue;
+        if (!cargos.some((c) => c && cargosConPlantilla.has(normalizeCargoCodigo(c, catalogo)))) continue;
         try {
             const r = await runOnboardingForObra({
                 tenantId, obraId, persona, solicitante: null, cargado: { tenant, obra, documentos },
@@ -747,17 +763,14 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
             if (!oldKeys.has(it.key)) itemsAgregados = true;
             const fk = fileKeyDe(it.plantilla);
             const prevFk = oldMap.get(`${c.codigo}|${it.key}`);
-            // Se normaliza el código del cargo igual que en los documentos de los
-            // trabajadores (cargosDoc), para que el match no falle por formato/casing.
-            const cargoNorm = normalizeCargoCodigo(c.codigo) || c.codigo;
             if (fk) {
                 if (prevFk !== fk) {
-                    cambios.push({ key: it.key, tipo: it.tipo, alcance: it.alcancePlantilla, cargo: cargoNorm, plantilla: it.plantilla });
+                    cambios.push({ key: it.key, tipo: it.tipo, alcance: it.alcancePlantilla, cargo: c.codigo, plantilla: it.plantilla });
                 }
             } else if (prevFk) {
                 // Tenía plantilla y ahora no → se quitó: hay que despegar el archivo de
                 // los documentos de los trabajadores (vuelven a "pendiente de asignar").
-                removals.push({ key: it.key, tipo: it.tipo, cargo: cargoNorm });
+                removals.push({ key: it.key, tipo: it.tipo, cargo: c.codigo });
             }
         }
     }
@@ -783,17 +796,28 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
     // broadcast de RI/Política debe alcanzar ambos.
     const docs = (docsRes.Items || []).filter((d) => ['diario', 'empresa'].includes(d.clasificacion) && d.estado !== 'archivado');
 
+    // Un documento anotado con el cargo equivocado se reconoce por su dueño (ver cargosDeDocumento).
+    const personasPorId = new Map();
+    if (docs.length > 0) {
+        const personas = await personaService.listByTenant(tenantId, { incluirBloqueadas: true }).catch((e) => {
+            console.error('Broadcast plantilla: no se pudo leer a las personas:', e.message);
+            return [];
+        });
+        for (const p of personas) personasPorId.set(p.personaId, p);
+    }
+    const cargosEnObraDe = (doc) => {
+        const p = personasPorId.get(doc.asignaciones?.[0]?.personaId);
+        if (!p) return [];
+        const enObra = p.cargosEnObra?.(doc.obraId) || [];
+        return enObra.length ? enObra : [p.cargo].filter(Boolean);
+    };
+
     let actualizados = 0;
     let removidos = 0;
     const now = new Date().toISOString();
     for (const doc of docs) {
         const docKey = doc.kitItemKey || doc.tipo;
-        // Se normalizan SIEMPRE los códigos de cargo del documento (cargosOrigen o el
-        // fallback doc.cargo) para comparar con los del catálogo ya normalizados.
-        const cargosDoc = ((Array.isArray(doc.cargosOrigen) && doc.cargosOrigen.length)
-            ? doc.cargosOrigen
-            : (doc.cargo ? String(doc.cargo).split(',') : [])
-        ).map((s) => normalizeCargoCodigo(String(s).trim())).filter(Boolean);
+        const cargosDoc = cargosDeDocumento(doc, newCargos, cargosEnObraDe(doc));
 
         // BAJA: se quitó la plantilla del catálogo → despegar el archivo del documento
         // del trabajador (vuelve a pendiente_asignar) y superar firmas de esa versión.
@@ -1183,23 +1207,32 @@ const filaEsSupervisor = (fila, ctx) => {
     return (r?.tipo || normalizeRol(fila.rol)) === 'supervisor';
 };
 
+const rolesDeSupervisor = (ctx) => ctx.rolesValidos.filter((nombre) => filaEsSupervisor({ rol: nombre }, ctx));
+
+const AVISO_SUPERVISOR_SIN_OBRA = 'Sin obra no se puede armar la cuadrilla: quedará sin supervisor';
+const OMISION_YA_EXISTE = 'Ya existe en la empresa: se omite';
+const omisionRepetida = (filaExcel) => `RUT repetido en la planilla (fila ${filaExcel}): se omite`;
+
 // Valida y resuelve una fila. Devuelve errores (bloquean), advertencias (no
 // bloquean) y lo resuelto (obraIds, supervisorRutKey). `seenRut` acumula RUTs
 // del lote; `supRutsLote` = RUTs con rol supervisor presentes en el archivo.
 const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
     const errores = [], advertencias = [];
     const rk = bulkRutKey(fila.rut);
-    let esDuplicado = false;
 
     if (!fila.rut) errores.push('Falta el RUT');
     else if (!validateRut(fila.rut).valid) errores.push('RUT inválido');
     if (!fila.nombre) errores.push('Falta el nombre');
+    const nacimiento = normalizarFechaNacimiento(fila.fechaNacimiento);
+    if (nacimiento.error) errores.push(nacimiento.error);
     if (!fila.rol) errores.push('Falta el rol');
-    else if (ctx.rolesValidos.length && !ctx.rolesValidos.some((r) => normalizeRol(r) === normalizeRol(fila.rol))) {
+    else if (ctx.rolesValidos.length && !rolDeEmpresa(fila.rol, ctx.tenant)) {
         errores.push(`El rol "${fila.rol}" no existe en la empresa`);
     }
-    if (rk && seenRut.has(rk)) { errores.push('RUT duplicado en el archivo'); esDuplicado = true; }
-    if (rk && ctx.existentesPorRut.has(rk)) { errores.push('Ya existe una persona con este RUT'); esDuplicado = true; }
+    const yaExisteEnEmpresa = Boolean(rk && ctx.existentesPorRut.has(rk));
+    let omision = null;
+    if (yaExisteEnEmpresa) omision = OMISION_YA_EXISTE;
+    else if (rk && seenRut.has(rk)) omision = omisionRepetida(seenRut.get(rk));
 
     const { obraIds, noResueltas } = resolverObrasBulk(fila.obra, ctx);
     if (noResueltas.length) advertencias.push(`Obra no encontrada: ${noResueltas.join(', ')}`);
@@ -1217,10 +1250,25 @@ const validarFilaBulk = (fila, ctx, supRutsLote, seenRut) => {
             advertencias.push(`El supervisor con RUT ${fila.supervisor} no está en este archivo ni en la empresa`);
         }
     }
+    if (supervisorRutKey && !obraIds.length) advertencias.push(AVISO_SUPERVISOR_SIN_OBRA);
+    const avisoCargo = avisoCargoDesconocido(fila.cargo, ctx.tenant?.reglas?.cargos);
+    if (avisoCargo) advertencias.push(avisoCargo);
 
+    if (omision) {
+        return { errores: [], advertencias: [], estado: 'omitida', omision, yaExisteEnEmpresa, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
+    }
     const estado = errores.length ? 'error' : (advertencias.length ? 'advertencia' : 'ok');
-    return { errores, advertencias, estado, esDuplicado, obraIds, supervisorRutKey };
+    return { errores, advertencias, estado, omision, yaExisteEnEmpresa, obraIds, supervisorRutKey, fechaNacimiento: nacimiento.fecha };
 };
+
+const recordarRut = (seenRut, fila) => {
+    const rk = bulkRutKey(fila.rut);
+    if (rk && !seenRut.has(rk)) seenRut.set(rk, fila.filaExcel);
+};
+
+const supervisoresDelLote = (filas, ctx) => new Set(filas
+    .filter((f) => filaEsSupervisor(f, ctx) && !ctx.existentesPorRut.has(bulkRutKey(f.rut)))
+    .map((f) => bulkRutKey(f.rut)));
 
 // Broadcast retroactivo de plantillas (lo invoca el guardado de cargos del tenant).
 
@@ -1239,10 +1287,10 @@ const dependenciasCarga = () => ({
         }));
         return r.Item ? personaService.fichaDesdeClave(r.Item) : null;
     },
-    crearFicha: (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
+    crearFicha: async (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
         rut: f.rut, nombre: f.nombre, apellidoPaterno: f.apellidoPaterno, apellidoMaterno: f.apellidoMaterno,
         fechaNacimiento: f.fechaNacimiento, email: f.email,
-        rol: f.rol, cargo: f.cargo ? normalizeCargoCodigo(f.cargo) : '',
+        rol: f.rol, cargo: f.cargo ? (resolverCargo(f.cargo, (await tenantService.getById(tenantId))?.reglas?.cargos) || '') : '',
         obraIds, nivelEscolar: f.nivelEscolar,
         contactoEmergencia: { nombre: f.contactoEmergenciaNombre, telefono: f.contactoEmergenciaTelefono, relacion: f.contactoEmergenciaRelacion },
         cursos: String(f.cursos || '').split(';').map((c) => c.trim()).filter(Boolean).map((nombre) => ({ nombre })),
@@ -1273,6 +1321,29 @@ module.exports.dependenciasCarga = dependenciasCarga;
 module.exports.createTemplateBuffer = createTemplateBuffer;
 module.exports.syncPlantillasToWorkers = syncPlantillasToWorkers;
 module.exports.syncPlantillasObra = syncPlantillasObra;
+
+/**
+ * Retira a todo el equipo de una obra que se va a eliminar: cada asignación pasa
+ * al historial con su egreso y su onboarding de esa obra se archiva, igual que
+ * al quitar a una sola persona. Repetible: si se corta a medias, la siguiente
+ * pasada toma solo a quienes faltan.
+ * @returns {Promise<number>} cuántas personas se retiraron
+ */
+module.exports.retirarEquipoDeObra = async ({ tenantId, obraId, finalizadaPor }) => {
+    const equipo = await personaService.listByTenant(tenantId, { obraId, incluirBloqueadas: true });
+    if (equipo.length === 0) return 0;
+    const docs = await documentosDeEmpresa(tenantId);
+    const DE_A = 10;
+    for (let i = 0; i < equipo.length; i += DE_A) {
+        await Promise.all(equipo.slice(i, i + DE_A).map(async ({ personaId }) => {
+            for (const d of onboardingDePersonaObra(docs, obraId, personaId)) {
+                if (d.estado !== 'archivado') await setOnboardingDocEstado(d.documentId, 'archivado');
+            }
+            await personaService.quitarDeObra(tenantId, personaId, obraId, { finalizadaPor, motivo: 'obra_eliminada' });
+        }));
+    }
+    return equipo.length;
+};
 module.exports.ensureCompanyDocsForPersona = ensureCompanyDocsForPersona;
 
 /**
@@ -1552,19 +1623,22 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             if (parsed.headerError) return error(parsed.headerError);
 
             const ctx = await buildBulkContext(tenantId);
-            const supRutsLote = new Set();
-            parsed.filas.forEach((f) => { if (filaEsSupervisor(f, ctx)) supRutsLote.add(bulkRutKey(f.rut)); });
+            const supRutsLote = supervisoresDelLote(parsed.filas, ctx);
 
-            const seenRut = new Set();
+            const seenRut = new Map();
             const filas = parsed.filas.map((f) => {
                 const v = validarFilaBulk(f, ctx, supRutsLote, seenRut);
-                if (bulkRutKey(f.rut)) seenRut.add(bulkRutKey(f.rut));
-                return { ...f, ...v };
+                recordarRut(seenRut, f);
+                const rolActual = rolDeEmpresa(f.rol, ctx.tenant)?.nombre;
+                return { ...f, ...(rolActual ? { rol: rolActual } : {}), ...v };
             });
 
             const catalogos = {
                 roles: ctx.rolesValidos,
+                rolesSupervisor: rolesDeSupervisor(ctx),
                 cargos: Array.isArray(ctx.tenant?.reglas?.cargos) ? ctx.tenant.reglas.cargos.map((c) => c.label || c.codigo).filter(Boolean) : [],
+                // Con su código, para que la revisión avise en el navegador de un cargo que no existe.
+                catalogoCargos: (ctx.tenant?.reglas?.cargos || []).map(({ codigo, label }) => ({ codigo, label })),
                 obras: (ctx.obrasTenant || []).map((o) => ({ label: obraDisplayLabel(o), codigo: o.codigo || null, obraId: o.obraId })),
                 // Supervisores ofrecibles: existentes + los que vienen en el archivo con rol supervisor.
                 supervisores: [
@@ -1580,6 +1654,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                 ok: filas.filter((x) => x.estado === 'ok').length,
                 advertencias: filas.filter((x) => x.estado === 'advertencia').length,
                 errores: filas.filter((x) => x.estado === 'error').length,
+                omitidas: filas.filter((x) => x.estado === 'omitida').length,
             };
             return success({ filas, catalogos, resumen });
         }
@@ -1600,17 +1675,17 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             // Se valida de nuevo acá: lo que llega del navegador no se cree. Y se
             // guarda solo lo que la plantilla define, nada más del cuerpo.
             const ctx = await buildBulkContext(tenantId);
-            const supRutsLote = new Set();
-            filasInput.forEach((f) => { if (filaEsSupervisor(f, ctx)) supRutsLote.add(bulkRutKey(f.rut)); });
-            const seenRut = new Set();
+            const supRutsLote = supervisoresDelLote(filasInput, ctx);
+            const seenRut = new Map();
             const filas = filasInput.map((f, i) => {
                 const fila = { filaExcel: Number(f.filaExcel) || i + 2 };
                 for (const c of CAMPOS_FILA_CARGA) fila[c] = f[c] == null ? '' : String(f[c]).slice(0, 500);
                 const v = validarFilaBulk(fila, ctx, supRutsLote, seenRut);
-                if (bulkRutKey(fila.rut)) seenRut.add(bulkRutKey(fila.rut));
+                recordarRut(seenRut, fila);
+                fila.fechaNacimiento = v.fechaNacimiento;
                 return {
-                    fila, valida: !v.errores.length,
-                    motivo: v.errores.join('; ') || undefined, tipoFallo: v.esDuplicado ? 'duplicado' : 'error',
+                    fila, valida: !v.errores.length && !v.omision, omision: v.omision || undefined,
+                    motivo: v.errores.join('; ') || undefined, tipoFallo: 'error',
                     rutKey: bulkRutKey(fila.rut), obraIds: v.obraIds, supervisorRutKey: v.supervisorRutKey,
                 };
             });
@@ -1749,7 +1824,29 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
         // GET /personas — Listar personas del tenant
         if (method === 'GET' && !personaId) {
             if (!sesion) return sesionRes.respuesta;
-            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo } = event.queryStringParameters || {};
+            const { rol, estado, obraId, incluirBloqueadas, conPermiso, sinSalud, minimo, exDeObra } = event.queryStringParameters || {};
+
+            // `?exDeObra=<obraId>`: quienes trabajaron en la obra y ya no están
+            // (quitadas de la obra o desvinculadas de la empresa). Su ficha se
+            // conserva y sigue abriéndose para ver sus historiales. Es el mismo
+            // dato que el listado completo, así que pide el mismo permiso.
+            if (exDeObra) {
+                if (!puede(PERMISSIONS.PERSONAS_VER)) return error('No tienes permiso para ver el personal', 403);
+                const todas = await personaService.listByTenant(tenantId, { incluirDesvinculadas: true, incluirBloqueadas: true });
+                const estaBloqueada = (p) => Array.isArray(p.solicitudesBloqueo) && p.solicitudesBloqueo.length > 0;
+                const ex = todas
+                    .filter((p) => !estaBloqueada(p))
+                    .map((p) => ({ p, salida: salidaDeObra(p, exDeObra) }))
+                    .filter((x) => x.salida)
+                    .sort((a, b) => String(b.salida.fecha || '').localeCompare(String(a.salida.fecha || '')));
+                await anotarLectura('datos.lectura_directorio', {
+                    detalle: { personas: ex.length, alcance: 'ex_obra', filtros: { exDeObra } },
+                });
+                return success({
+                    total: ex.length,
+                    personas: ex.map(({ p, salida }) => ({ ...p.toSafeFormat({ incluirSalud: false }), salida })),
+                });
+            }
             if (conPermiso !== undefined && !(Object.prototype.hasOwnProperty.call(FILTROS_POR_PERMISO, conPermiso) && FILTROS_POR_PERMISO[conPermiso].some(puede))) {
                 return error('Filtro por permiso no disponible', 400);
             }
@@ -1915,7 +2012,18 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
             }
 
             const previousObraIds = new Set(previousPersona.obraIds || []);
-            const persona = await personaService.actualizar(tenantId, personaId, body);
+            // Quién hizo el cambio queda en el historial de cargo/rol. El nombre
+            // se copia: el registro tiene que seguir legible si esa persona se va.
+            const cambiaCargoORol = body.cargo !== undefined || body.rol !== undefined;
+            const yoActor = cambiaCargoORol
+                ? await personaService.getById(sesion.personaId).catch(() => null)
+                : null;
+            const persona = await personaService.actualizar(tenantId, personaId, body, {
+                actor: cambiaCargoORol ? {
+                    personaId: sesion.personaId,
+                    nombre: yoActor ? [yoActor.nombre, yoActor.apellido].filter(Boolean).join(' ').trim() || null : null,
+                } : null,
+            });
 
             // Auditoría: qué campos cambió quién sobre qué persona; nunca los
             // valores. Un cambio de rol se registra aparte (alimenta la detección
@@ -2026,8 +2134,10 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
 
             const solicitanteId = sesion.personaId;
             // Cargos previos vs nuevos (normalizados) para detectar cambio de cargo.
-            const cargosPrevNorm = (asignacionPrevia?.cargos || []).map((c) => normalizeCargoCodigo(String(c))).filter(Boolean).sort();
-            const cargosNewNorm = cargos.map((c) => normalizeCargoCodigo(String(c))).filter(Boolean);
+            const catalogo = tenantDef?.reglas?.cargos;
+            const cargosPrevios = asignacionPrevia?.cargos || [];
+            const cargosPrevNorm = cargosPrevios.map((c) => normalizeCargoCodigo(String(c), catalogo)).sort();
+            const cargosNewNorm = cargos.map((c) => normalizeCargoCodigo(String(c), catalogo));
             const cargoCambio = Boolean(asignacionPrevia) && cargosPrevNorm.join(',') !== [...cargosNewNorm].sort().join(',');
 
             const prevencionistaEnviado = body.prevencionistaPersonaId !== undefined;
@@ -2044,7 +2154,7 @@ module.exports.personasHandler = conAuditoriaSalud(async (event) => {
                     // Si cambió el cargo, primero se sacan los documentos del cargo anterior
                     // que ya no aplican; luego se generan los del cargo nuevo (idempotente).
                     if (cargoCambio) {
-                        await reconcileCargoDocs(tenantId, body.obraId, personaId, cargosNewNorm);
+                        await reconcileCargoDocs(tenantId, body.obraId, personaId, { catalogo, cargosPrevios, nuevosCargosNorm: cargosNewNorm });
                     }
                     await runOnboardingForObra({ tenantId, obraId: body.obraId, persona, solicitante });
                 }

@@ -7,12 +7,17 @@
  */
 
 const { normalizeRol } = require('./utils/validation');
+const { rolDeEmpresa } = require('./rolesEmpresa');
 
 const PERMISSIONS = {
     // Obras
     OBRAS_VER: 'obras.ver',
     OBRAS_CREAR: 'obras.crear',
     OBRAS_DETALLE: 'obras.detalle',
+    // Eliminar una obra de la plataforma. Aparte de crear y editar porque no se
+    // deshace desde la interfaz: por defecto solo el administrador (ningún
+    // preset lo trae) y, además del permiso, pide una frase y el PIN de firma.
+    OBRAS_ELIMINAR: 'obras.eliminar',
     // Detalle de obra
     OBRA_ASIGNAR_TRABAJADORES: 'obra.asignar_trabajadores',
     OBRA_SUBIR_DOCUMENTOS: 'obra.subir_documentos',
@@ -45,6 +50,9 @@ const PERMISSIONS = {
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
+    // Aparte de crear porque no se deshace desde la interfaz y afecta a quienes
+    // ya respondieron: por defecto solo el administrador; se puede delegar.
+    ENCUESTAS_ELIMINAR: 'encuestas.eliminar',
     // Actividades
     ACTIVIDADES_VER: 'actividades.ver',
     ACTIVIDADES_CREAR: 'actividades.crear',
@@ -150,10 +158,7 @@ const resolvePersonaPermisos = (persona, tenant) => {
     if (normRol === 'admin') return [...ALL_PERMISSION_KEYS];
 
     const preset = DEFAULT_ROLE_PRESETS[normRol] || [];
-    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
-    const role = roles.find(
-        (r) => r.id === persona.rol || normalizeRol(r.nombre) === normalizeRol(persona.rol)
-    );
+    const role = rolDeEmpresa(persona.rol, tenant);
     if (role && Array.isArray(role.permisos)) {
         // Para colaborador/trabajador se garantiza el MÍNIMO de acceso (ver/firmar lo
         // asignado) uniéndolo con el preset, aunque el rol guardado venga con permisos

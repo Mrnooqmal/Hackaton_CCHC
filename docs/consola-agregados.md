@@ -75,6 +75,56 @@ empresas.
 | `registros` | Por tabla y por mes, y el total |
 | `siniestralidad` | Accidentes, días perdidos y las tres tasas del período |
 | `actividad` | Primer y último registro, último acceso, distribución horaria de las firmas |
+| `accesos` | Cuántas personas siguen sin activar, a cuántas se les puede escribir, cuántas direcciones están suprimidas y cuándo vence la primera contraseña inicial |
+| `cargas` | Cargas masivas: filas, creadas, fallidas, atascadas, y si la última pidió el correo de bienvenida |
+| `correos` | Enlaces de activación que de verdad salieron, por mes |
+
+El global suma además `accesos` de todas las empresas y trae `licencias`, que no
+cuelgan de ninguna: se emiten **antes** de que la empresa exista.
+
+### Los tres bloques que se sumaron el 18 de diciembre de 2026
+
+Salieron de una semana de diagnóstico en producción en la que tres preguntas no
+se pudieron contestar sin abrir tablas a mano.
+
+**«¿Se enviaron los correos?»** no tenía respuesta en ninguna parte. La fila de
+una carga guarda el resultado del envío, pero vence a los 30 días; y una carga
+hecha **sin** marcar la casilla de bienvenida no deja rastro ninguno de que no se
+mandó nada. El único registro permanente de un envío es la auditoría, que anota
+`credencial.enlace_activacion` dentro de la misma transacción que el token. De ahí
+sale `correos`.
+
+**«¿Por qué nadie entra?»** se respondía con `personas.nuncaAccedieron`, que es un
+número triste pero mudo: no distingue a quien se le puede mandar un enlace de
+quien no tiene correo y hay que activar en terreno, ni dice cuánto queda de la
+contraseña inicial. `accesos` separa las tres cosas, y cuenta aparte las
+**direcciones suprimidas**: a una que rebotó de forma permanente `lib/correo.js`
+no le vuelve a escribir nunca, así que el botón «enviar enlace» le va a fallar
+siempre y hasta ahora no había dónde ver por qué.
+
+**«¿Cómo le fue cargando la nómina?»** obligaba a leer la tabla de cargas y
+CloudWatch. `cargas` lo resume, con un dato que explica el caso real de una
+empresa que cargó 142 personas y ninguna recibió nada: `pidioCorreo`, porque la
+casilla del asistente nacía desmarcada.
+
+#### Lo que estos tres bloques NO leen
+
+Son tablas con datos crudos, y lo que puede salir de ellas lo acota la consulta:
+
+- Las cargas se leen por el índice `tenantId-creadaEn-index`, que es **disperso**:
+  solo la cabecera lleva `tenantId`, así que la consulta no puede devolver filas
+  del Excel, y cada fila lleva un RUT.
+- La auditoría se acota **en la clave de orden** (`EV#<fecha>#<id>`) con un
+  `BETWEEN`, no con un filtro: una empresa con un año de actividad no se lee
+  entera para contar los envíos de los últimos tres meses. De cada evento se
+  proyectan dos campos: la operación y la fecha.
+- De las licencias se leen el estado y la fecha de vencimiento. Ni el correo ni
+  el token.
+- La supresión se pregunta **una por una**, porque la tabla está indexada por HMAC
+  del correo y no hay forma de listar «las suprimidas de esta empresa». Se
+  pregunta solo por quien está pendiente y tiene correo, que es a quien se le
+  mandaría un enlace: unas decenas, no las 301 personas. La dirección se usa para
+  calcular el HMAC y no queda en la proyección.
 
 ### Dos cifras que no se promedian
 
@@ -135,8 +185,13 @@ vieja, que es cierta.
 
 - **Lectura** sobre las tablas de la aplicación y sus índices.
 - **Escritura solo** sobre `AGREGADOS_TABLE`.
-- Sin permiso de borrado en ninguna tabla, sin acceso a S3 y sin acceso a los
-  parámetros de cifrado: no descifra nada porque no necesita nada descifrado.
+- Sin permiso de borrado en ninguna tabla y sin acceso a S3.
+- **Un solo parámetro de cifrado**, desde el 18 de diciembre de 2026: la llave de
+  HMAC del correo (`campo-hmac-key`). Antes no tenía ninguno. Hizo falta para
+  preguntar si una dirección está suprimida, porque esa tabla guarda el correo
+  por HMAC y no en claro. La alternativa era dejar ese conteo siempre en cero, y
+  un cero se lee como «no hay ninguna suprimida», que es una afirmación sobre un
+  dato que nadie miró.
 
 El rol compartido de las demás funciones serviría, pero daría de más. Un proceso
 que recorre todas las empresas es justo el que conviene tener acotado.

@@ -200,6 +200,8 @@ const ROLE_CANONICAL = {
     'prevencionista': 'prevencionista',
     'trabajador': 'trabajador',
     'colaborador': 'trabajador',
+    'persona trabajadora': 'trabajador',
+    'persona_trabajadora': 'trabajador',
     'relator': 'relator',
 };
 

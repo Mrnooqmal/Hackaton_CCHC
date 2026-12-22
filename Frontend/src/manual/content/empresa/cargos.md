@@ -15,14 +15,19 @@ kits**, además de poder entrar a la vista de empresa.
 
 ## Documentos de empresa
 
-Arriba están los **Documentos de empresa**: los que **aplican a todos los cargos** y se envían a
+**Documentos de empresa** tiene su propio recuadro, sobre la lista de cargos: son los que **aplican a todos los cargos** y se envían a
 cada trabajador nuevo, sin importar la obra (por ejemplo, el reglamento interno y la política de
 seguridad). Se suben o renuevan aquí **una sola vez**.
 
 ## El kit de un cargo
 
 A la izquierda está la lista de cargos. Al elegir uno ves su kit: cada **ítem** es algo que el
-DS 44 exige a ese cargo. Puedes **Agregar ítem**, editarlo o eliminarlo.
+DS 44 exige a ese cargo. Bajo el nombre del cargo, y junto a cada uno en la lista, ves cuántos de
+sus documentos ya están cargados ("3 de 8"). En el teléfono, el cargo se elige en el selector de
+arriba.
+
+**Agregar ítem** suma uno al kit. Para editar un ítem, toca su nombre; en su menú **⋯** también
+puedes reemplazar o quitar su documento, o eliminarlo.
 
 ![Edición de un ítem del kit de onboarding](/img/onboarding/item.png)
 
@@ -52,21 +57,33 @@ Cada ítem tiene:
   Marca como **Crítico** el que debe entregarse antes de entrar a la obra.
 
 Guarda el ítem con **Guardar ítem**. Con **Subir documento** cargas el archivo de un ítem de
-alcance empresa.
+alcance empresa; una vez cargado, toca su nombre para abrirlo.
 
 ## Crear, duplicar y eliminar cargos
 
 - **Nuevo cargo** — escribe el **Nombre del cargo** (por ejemplo *Enfierrador*). Después cargas
   su información de riesgos (IRL) y sus documentos.
-- **Duplicar** — copia el kit de un cargo para crear uno parecido.
-- **Eliminar** — quita el cargo y su kit del catálogo.
+- **Duplicar cargo**, en el menú **⋯** del cargo — copia el kit de un cargo para crear uno parecido.
+- **Eliminar cargo**, en el mismo menú — quita el cargo y su kit del catálogo. Sirve también para los
+  que vienen de fábrica y tu empresa no usa.
 
-Cuando haces cambios aparece **Cambios sin guardar**: guarda para que queden en la empresa.
+Un cargo **solo se puede eliminar si nadie lo tiene**, ni en su ficha ni en una obra. Si alguien lo
+tiene, la pantalla te muestra quiénes son: cámbiales el cargo y vuelve a intentarlo. Siempre debe
+quedar al menos un cargo.
+
+Para cambiarle el nombre a un cargo, edítalo directamente en el título.
+
+**Guardar cambios** está siempre a la vista, abajo. Nada queda en la empresa hasta que lo tocas:
+mientras tanto, la barra dice **Cambios sin guardar**.
+
+Si los cargos no se pueden cargar, la pantalla lo dice y no deja guardar, para no reemplazar los
+de la empresa. Toca **Reintentar**; si es por falta de señal, se cargan solos cuando vuelve.
 
 ## Restablecer el catálogo
 
 **Restablecer catálogo** reemplaza todos los cargos por el catálogo predefinido. Se pierden los
-cargos personalizados y los documentos subidos quedan sin referencia. Úsalo con cuidado.
+cargos personalizados, los que renombraste vuelven a su nombre original y los documentos subidos
+quedan sin referencia. No se puede mientras haya personas con un cargo personalizado.
 
 ## Cargos
 
@@ -104,8 +121,9 @@ Los **catálogos** son las listas desplegables que se usan al planificar una cha
 Vienen con un conjunto de fábrica y cada empresa los puede adaptar. Aplican a **todas las obras**
 de la empresa.
 
-Están en la **vista de empresa**: en el menú lateral, **Catálogos**. Requiere el permiso
-**Gestionar cargos y kits**, además de poder entrar a la vista de empresa.
+Están en **Mi Empresa**, en la pestaña **Catálogos**. Requiere el permiso
+**Gestionar cargos y kits**: con ese permiso se puede entrar a Mi Empresa aunque no se
+tenga el de ver la empresa, y se ven solo las pestañas que el rol permite.
 
 ![Catálogos de actividades con sus cuatro listas](/img/catalogos/inicio.png)
 

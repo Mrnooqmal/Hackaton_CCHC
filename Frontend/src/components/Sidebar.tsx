@@ -14,18 +14,18 @@ import {
     FiAlertTriangle,
     FiCheckSquare,
     FiLogOut,
-    FiList,
     FiClipboard,
     FiShield,
     FiMapPin,
     FiRepeat,
     FiMoreHorizontal
 } from 'react-icons/fi';
+import { LuBuilding2 } from 'react-icons/lu';
 import { surveysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { useSoporte } from '../context/SoporteContext';
-import { PERMISSIONS } from '../permissions';
+import { PERMISSIONS, PERMISOS_MI_EMPRESA } from '../permissions';
 import { ancla } from '../ayuda/registro';
 import { resumenDelEquipo } from '../utils/colaFirmas';
 import { contarFirmasPendientes, EVENTO_FIRMAS_CAMBIARON } from '../utils/firmasPendientes';
@@ -40,6 +40,7 @@ interface NavItem {
     icon: IconType;
     label: string;
     permission?: string;
+    anyPermission?: readonly string[];
     badge?: number;
 }
 
@@ -82,9 +83,8 @@ const NAV_EMPRESA: NavSection[] = [
     {
         section: 'Sistema',
         items: [
-            { path: '/mi-empresa', icon: FiBriefcase, label: 'Mi Empresa', permission: PERMISSIONS.EMPRESA_VER },
+            { path: '/mi-empresa', icon: FiBriefcase, label: 'Mi Empresa', anyPermission: PERMISOS_MI_EMPRESA },
             { path: '/cargos-onboarding', icon: FiCheckSquare, label: 'Onboarding', permission: PERMISSIONS.CARGOS_GESTIONAR },
-            { path: '/catalogos-actividad', icon: FiList, label: 'Catálogos', permission: PERMISSIONS.CARGOS_GESTIONAR },
         ]
     }
 ];
@@ -106,7 +106,7 @@ const navObra = (obraId: string | null): NavSection[] => [
         section: 'Gestión',
         items: [
             obraId
-                ? { path: `/obras/${obraId}`, icon: FiMapPin, label: 'Detalle de obra', permission: PERMISSIONS.OBRAS_DETALLE }
+                ? { path: `/obras/${obraId}`, icon: LuBuilding2, label: 'Detalle de obra', permission: PERMISSIONS.OBRAS_DETALLE }
                 : { path: '/obras', icon: FiMapPin, label: 'Obras', permission: PERMISSIONS.OBRAS_VER },
             { path: '/personas', icon: FiUsers, label: 'Personas', permission: PERMISSIONS.PERSONAS_VER },
             { path: '/documents-repository', icon: FiFileText, label: 'Repositorio', permission: PERMISSIONS.REPOSITORIO_VER },
@@ -314,7 +314,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
                     {navSections.map((section: NavSection) => {
                         // Permissions are already filtered by role, but keep this for double-checking
                         const visibleItems = section.items.filter((item: NavItem) =>
-                            !item.permission || hasPermission(item.permission)
+                            (!item.permission || hasPermission(item.permission))
+                            && (!item.anyPermission || item.anyPermission.some((p) => hasPermission(p)))
                         );
 
                         if (visibleItems.length === 0) return null;

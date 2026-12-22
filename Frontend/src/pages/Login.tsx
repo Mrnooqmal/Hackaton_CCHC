@@ -4,6 +4,7 @@ import { useAuth, type TenantOpcion } from '../context/AuthContext';
 import TarjetaAcceso from '../components/TarjetaAcceso';
 import { monograma, colorMonograma } from '../utils/identidadEmpresa';
 import { FiArrowRight, FiArrowLeft, FiUser, FiLock, FiEye, FiEyeOff, FiChevronRight } from 'react-icons/fi';
+import { rutaPedida } from '../utils/rutaPedida';
 
 // Nombre legible del rol que la persona tiene en cada empresa.
 const ROL_LABEL: Record<string, string> = {
@@ -47,7 +48,7 @@ export default function Login() {
     // completar el login (sin volver a pedir la contraseña).
     const [seleccion, setSeleccion] = useState<{ selectionToken: string; opciones: TenantOpcion[] } | null>(null);
 
-    const pedido = (location.state as any)?.from?.pathname || '/';
+    const pedido = rutaPedida((location.state as any)?.from) || '/';
     const de = ((location.state as any)?.de as string | null | undefined) || null;
 
     const continuarPostLogin = (result: { requiresChangePassword?: boolean; requiresEnrollment?: boolean }) => {

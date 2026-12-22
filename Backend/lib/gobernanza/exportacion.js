@@ -56,11 +56,18 @@ const mio = (lista, yo) => (Array.isArray(lista) ? lista.find((x) => idDe(x) ===
  * @param {object[]} p.solicitudes  solicitudes de derechos del titular
  * @param {Map<string, object[]>} [p.respuestasEncuestas]  surveyId → respuestas propias ya descifradas
  * @param {Set<string>} [p.incidentesAfectado]  incidentId donde el titular es la persona afectada
+ * @param {(codigo: string) => string} [p.nombreCargo]  nombre del cargo en la empresa; se guarda su código
  */
 function construirExportacion({
     persona, registros = {}, bandeja = [], consentimientos = [], historialConsentimientos = [], solicitudes = [],
     respuestasEncuestas = new Map(), incidentesAfectado = new Set(), ahora = new Date(),
+    nombreCargo = (c) => c,
 }) {
+    const conCargo = (x) => ({
+        ...x,
+        ...(x.cargo ? { cargo: nombreCargo(x.cargo) } : {}),
+        ...(Array.isArray(x.cargos) ? { cargos: x.cargos.map(nombreCargo) } : {}),
+    });
     const yo = persona.personaId;
     const r = (tabla) => registros[tabla] || [];
 
@@ -69,8 +76,8 @@ function construirExportacion({
         .map((d) => ({
             documentId: d.documentId,
             ...solo(d, CAMPOS_REGISTRO),
-            miAsignacion: mio(d.asignaciones, yo) ? solo(mio(d.asignaciones, yo), CAMPOS_PROPIOS) : null,
-            miFirma: mio(d.firmas, yo) ? solo(mio(d.firmas, yo), CAMPOS_PROPIOS) : null,
+            miAsignacion: mio(d.asignaciones, yo) ? conCargo(solo(mio(d.asignaciones, yo), CAMPOS_PROPIOS)) : null,
+            miFirma: mio(d.firmas, yo) ? conCargo(solo(mio(d.firmas, yo), CAMPOS_PROPIOS)) : null,
         }));
 
     const firmas = r('SIGNATURES_TABLE')
@@ -82,7 +89,7 @@ function construirExportacion({
         .map((a) => ({
             activityId: a.activityId,
             ...solo(a, CAMPOS_REGISTRO),
-            miAsistencia: mio(a.asistentes, yo) ? solo(mio(a.asistentes, yo), CAMPOS_PROPIOS) : null,
+            miAsistencia: mio(a.asistentes, yo) ? conCargo(solo(mio(a.asistentes, yo), CAMPOS_PROPIOS)) : null,
         }));
 
     const encuestas = r('SURVEYS_TABLE')
@@ -90,7 +97,7 @@ function construirExportacion({
         .map((e) => ({
             surveyId: e.surveyId,
             ...solo(e, CAMPOS_REGISTRO),
-            miRespuesta: { ...solo(mio(e.recipients, yo), CAMPOS_PROPIOS), respuestas: respuestasEncuestas.get(e.surveyId) || null },
+            miRespuesta: { ...conCargo(solo(mio(e.recipients, yo), CAMPOS_PROPIOS)), respuestas: respuestasEncuestas.get(e.surveyId) || null },
         }));
 
     const personasDeIncidente = fuente('INCIDENTS_TABLE').personasDe;
@@ -131,11 +138,11 @@ function construirExportacion({
             ficha: {
                 finalidad: 'Identificarte, asignarte a obras y acreditar tu incorporación (DS 44).',
                 datos: {
-                    ...solo(persona, CAMPOS_FICHA),
+                    ...conCargo(solo(persona, CAMPOS_FICHA)),
                     contactoEmergencia: persona.contactoEmergencia && Object.values(persona.contactoEmergencia).some(Boolean) ? persona.contactoEmergencia : null,
                     fotoPerfil: persona.fotoPerfil ? 'Tienes una foto de perfil guardada.' : null,
-                    asignaciones: (persona.asignaciones || []).map((a) => solo(a, CAMPOS_ASIGNACION)),
-                    historialAsignaciones: (persona.historialAsignaciones || []).map((a) => solo(a, CAMPOS_ASIGNACION)),
+                    asignaciones: (persona.asignaciones || []).map((a) => conCargo(solo(a, CAMPOS_ASIGNACION))),
+                    historialAsignaciones: (persona.historialAsignaciones || []).map((a) => conCargo(solo(a, CAMPOS_ASIGNACION))),
                     evidencias: (persona.evidencias || []).map((e) => solo(e, CAMPOS_EVIDENCIA)),
                     pinConfigurado: Boolean(persona._pinHash || persona.pinConfigurado),
                 },

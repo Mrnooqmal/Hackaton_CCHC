@@ -25,6 +25,7 @@ custom:
     dev: 14
 
   destinatarioAlertas: soporte@buildandserve.cl
+  destinatarioSugerencias: soporte@buildandserve.cl
 
   # Cada backend acepta el frontend de su ambiente (D-20). El de dev sale de la
   # salida del stack del frontend, así que ese stack se despliega primero. Dev ya
@@ -171,10 +172,6 @@ provider:
     # La llave asimétrica de los sobres de firma sin conexión (D-37).
     SOBRE_FIRMA_KMS_KEY_ID: !Ref ClaveSobreFirma
     IS_OFFLINE: ${env:IS_OFFLINE, 'false'}
-    # --- Gating de alta de empresas (Fase 1: PIN estático) ---
-    # Código de habilitación requerido para crear una empresa via /tenants/setup.
-    # El valor vive en el .env de Backend (TENANT_SIGNUP_CODE). Si queda vacío, no se gatea.
-    TENANT_SIGNUP_CODE: ${env:TENANT_SIGNUP_CODE, ''}
 
   logRetentionInDays: ${self:custom.logRetention.${self:provider.stage}, self:custom.logRetention.dev}
 
@@ -421,11 +418,14 @@ package:
   individually: false
   excludeDevDependencies: true
   patterns:
-    - '!node_modules/.prisma/**'
-    - '!node_modules/@prisma/**'
     - '!node_modules/.bin/**'
     - '!tests/**'
     - '!**/__tests__/**'
+    - '!scripts/**'
+    - '!plugins/**'
+    - '!*.md'
+    - '!package-lock.json'
+    - '!.env*'
 
 functions:
   # ========================================
@@ -1281,6 +1281,11 @@ functions:
           method: POST
           authorizer:
             name: sesionUsuario
+      - httpApi:
+          path: /surveys/{id}/eliminar
+          method: POST
+          authorizer:
+            name: sesionUsuario
 
   incidentsModule:
     handler: handlers/incidents-module/handler.incidentsHandler
@@ -1468,6 +1473,8 @@ functions:
   # Suggestions (Sugerencias)
   createSuggestion:
     handler: handlers/suggestions/handler.create
+    environment:
+      SUGGESTIONS_RECIPIENT: ${self:custom.destinatarioSugerencias}
     events:
       - httpApi:
           path: /suggestions
@@ -2518,8 +2525,9 @@ resources:
             PolicyDocument:
               Version: '2012-10-17'
               Statement:
-                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion ni
-                # S3: si esta funcion se compromete, lo que entrega son numeros.
+                # Lee los conteos, y nada mas. Ni las tablas de la aplicacion:
+                # si esta funcion se compromete, lo que entrega son numeros y las
+                # capturas de los tickets (ver el permiso de S3 mas abajo).
                 - Effect: Allow
                   Action: [dynamodb:Scan]
                   Resource: !GetAtt AgregadosTable.Arn
@@ -2537,6 +2545,15 @@ resources:
                 - Effect: Allow
                   Action: [kms:Decrypt, kms:GenerateDataKey]
                   Resource: !GetAtt ClaveDatos.Arn
+                # La captura que adjunto quien reporta, y SOLO esa carpeta: el
+                # resto del bucket de trabajo (logos, plantillas, estampados,
+                # fotos de perfil) queda fuera. Es la unica excepcion al "ni S3"
+                # de arriba, y existe porque la alternativa era mandar la imagen
+                # adjunta por correo desde lib/correo.js. Sin PutObject ni
+                # DeleteObject: la consola mira, no escribe.
+                - Effect: Allow
+                  Action: [s3:GetObject]
+                  Resource: !Sub 'arn:aws:s3:::${self:custom.trabajoBucketName}/tenants/*/soporte/*'
 
     RolAgregados:
       Type: AWS::IAM::Role
@@ -2562,6 +2579,13 @@ resources:
                 - Effect: Allow
                   Action: [dynamodb:PutItem]
                   Resource: !GetAtt AgregadosTable.Arn
+                # La llave de HMAC, para preguntar si una direccion esta suprimida
+                # (la tabla de supresion guarda el correo por HMAC, no en claro).
+                # Sin esto el conteo de direcciones que rebotaron seria siempre 0,
+                # y un 0 se lee como «no hay ninguna», que es peor que no saber.
+                - Effect: Allow
+                  Action: [ssm:GetParameter]
+                  Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
                 - Effect: Allow
                   Action: [kms:Decrypt, kms:DescribeKey, kms:GenerateDataKey]
                   Resource: !GetAtt ClaveDatos.Arn

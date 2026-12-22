@@ -98,13 +98,13 @@ test('con correo vacío o solo espacios, igual: sin atributo', async () => {
     assert.ok(!('email' in itemDe(b.personaId)));
 });
 
-test('sin correo, la persona queda con la contraseña inicial de los cuatro dígitos, que vence en 7 días', async () => {
+test(`sin correo, la persona queda con la contraseña inicial de los cuatro dígitos, que vence en ${require('../lib/credenciales').DIAS_INICIAL} días`, async () => {
     const { persona } = await new PersonaService().crear(tenantId, { rut: RUT_SIN_CORREO, nombre: 'Juan', rol: 'trabajador' });
     const item = itemDe(persona.personaId);
     assert.equal(item.activacionPendiente, true);
     assert.equal(item.credencialInicial, true);
     assert.equal(item.passwordTemporal, true);
-    assert.ok(Math.abs(Date.parse(item.passwordTemporalVence) - (Date.now() + 7 * 24 * 3600e3)) < 60e3);
+    assert.ok(Math.abs(Date.parse(item.passwordTemporalVence) - (Date.now() + require('../lib/credenciales').DIAS_INICIAL * 24 * 3600e3)) < 60e3);
     assert.ok((await require('../lib/credenciales').verificar('1234', item.passwordHash, persona.personaId)).valido);
 });
 
@@ -170,7 +170,7 @@ test('carga masiva con filas sin correo: se crean todas', async () => {
         assert.equal(estado.creadas, 3, JSON.stringify(estado.filasFallidas));
         assert.equal(estado.fallidas, 0);
         assert.equal(estado.estado, 'completada');
-        const sinCorreo = doble.items('PERSONAS_TABLE').filter((i) => i.rol === 'Persona trabajadora' && !('email' in i));
+        const sinCorreo = doble.items('PERSONAS_TABLE').filter((i) => i.rol === 'trabajador' && !('email' in i));
         assert.equal(sinCorreo.length, 2);
     } finally {
         cola.restaurar();

@@ -104,7 +104,10 @@ Lo que se audita hoy, con su punto exacto en el código:
 | `datos.lectura_ficha` | el mismo, por identificador y por RUT | el identificador del titular, y si fue por RUT |
 | `datos.descarga_documento` | `handlers/documents/handler.js` | los firmantes cuyos RUT van en el anexo del PDF |
 | `datos.modificacion` | `handlers/personas-module/handler.js` | qué campos cambiaron, no sus valores |
+| `caso.reclasificacion` | `handlers/incidents-module/handler.js` | tipo anterior y nuevo del caso, no el motivo |
 | `admin.cambio_rol`, `admin.roles_empresa` | `handlers/tenants-module`, `personas-module` | el rol nuevo |
+| `admin.obra_eliminada` | `handlers/obras-module` | cuántas personas se retiraron de la obra |
+| `admin.encuesta_eliminada` | `handlers/surveys` | cuántos destinatarios tenía y cuántos habían respondido |
 | `derechos.*` (11) | `handlers/gobernanza/derechos.js`, `titular.js` | el flujo completo de una solicitud del titular |
 | `contencion.*` (5) | `lib/gobernanza/contencion.js` | operador, motivo y alcance |
 | `auditoria.consulta` | `handlers/gobernanza/auditoria.js` | **quien investiga también deja rastro**, con los filtros que usó |

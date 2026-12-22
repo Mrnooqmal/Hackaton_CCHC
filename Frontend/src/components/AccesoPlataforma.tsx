@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LuKeyRound, LuCircleAlert, LuCheck, LuMail } from 'react-icons/lu';
 import { Modal } from './ui';
 import { personasApi } from '../api/personas.api';
-import { estadoAcceso, fechaCorta, horaCorta, reactivable, textoEstadoAcceso, type DatosAcceso } from '../utils/accesoPersona';
+import { DIAS_ACCESO_INICIAL, estadoAcceso, fechaCorta, horaCorta, reactivable, textoEstadoAcceso, type DatosAcceso } from '../utils/accesoPersona';
 
 interface PersonaAcceso extends DatosAcceso {
     personaId: string;
@@ -147,56 +147,49 @@ export default function AccesoPlataforma({ tenantId, persona, puedeActivar, esLa
     };
 
     return (
-        <section className="acceso-web" aria-labelledby="acceso-web-titulo">
-            <div className="acceso-web__cabecera">
-                <h3 id="acceso-web-titulo">Acceso a la plataforma</h3>
-                <span>Con su RUT y su contraseña</span>
-            </div>
-            <div className="acceso-web__caja">
-                <p className={`acceso-web__estado${estado === 'activo' ? ' acceso-web__estado--ok' : ''}`}>
-                    {estado === 'activo' ? <LuCheck size={15} aria-hidden /> : <LuKeyRound size={15} aria-hidden />}
-                    <span>{textoEstadoAcceso(persona)}</span>
-                </p>
-                {activable && puedeActivar && !esLaMisma && (
-                    <div className="acceso-web__acciones">
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setAbierto(true)}>
-                            {estado === 'temporal-vigente' || estado === 'temporal-vencida' ? 'Activar de nuevo' : 'Activar acceso'}
+        // Una fila de la lista de Administración de la ficha: qué es, en qué
+        // estado está y qué se puede hacer. Las notas caen bajo el texto.
+        <div className="pd-adm-fila" role="group" aria-labelledby="acceso-web-titulo">
+            <span className={`pd-tipo${estado === 'activo' ? ' pd-tipo--ok' : ''}`} aria-hidden>
+                {estado === 'activo' ? <LuCheck size={15} /> : <LuKeyRound size={15} />}
+            </span>
+            <span className="pd-fila-texto">
+                <span className="pd-fila-titulo" id="acceso-web-titulo">Acceso a la plataforma</span>
+                <span className="pd-fila-meta">{textoEstadoAcceso(persona)}</span>
+            </span>
+            {activable && puedeActivar && !esLaMisma && reactivacion?.estado !== 'confirmar' && (
+                <span className="pd-adm-acciones">
+                    {persona.email && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={enviarEnlace} disabled={enlace?.estado === 'enviando'}>
+                            <LuMail size={14} aria-hidden /> {enlace?.estado === 'enviando' ? 'Enviando…' : 'Enviar enlace'}
                         </button>
-                        {reactivable(estado) && (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion({ estado: 'confirmar' })} disabled={reactivacion?.estado === 'enviando'}>
-                                {reactivacion?.estado === 'enviando' ? 'Reactivando…' : 'Reactivar acceso inicial'}
-                            </button>
-                        )}
-                        {persona.email && (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={enviarEnlace} disabled={enlace?.estado === 'enviando'}>
-                                <LuMail size={14} aria-hidden /> {enlace?.estado === 'enviando' ? 'Enviando…' : 'Enviar enlace a su correo'}
-                            </button>
-                        )}
-                    </div>
-                )}
-                {reactivacion?.estado === 'confirmar' && (
-                    <div className="acceso-web__confirmar" role="group" aria-label="Confirmar reactivación">
-                        <p className="acceso-web__nota">
-                            Durante 7 días podrá entrar con los cuatro primeros dígitos de su RUT, y cualquiera que conozca su RUT también.
-                            Queda registrado que tú lo reactivaste, y recibe un aviso con tu nombre.
-                        </p>
-                        <div className="acceso-web__acciones">
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion(null)}>Cancelar</button>
-                            <button type="button" className="btn btn-primary btn-sm" onClick={reactivar}>Reactivar por 7 días</button>
-                        </div>
-                    </div>
-                )}
-                {reactivacion?.estado === 'hecho' && <p className="acceso-web__nota">{reactivacion.texto}</p>}
-                {reactivacion?.estado === 'error' && (
-                    <p className="acceso-web__nota acceso-web__nota--error" role="alert">{reactivacion.texto}</p>
-                )}
-                {enlace?.estado === 'enviado' && (
-                    <p className="acceso-web__nota">Enviamos a su correo un enlace para que elija su contraseña. Vence en 72 horas.</p>
-                )}
-                {enlace?.estado === 'error' && (
-                    <p className="acceso-web__nota acceso-web__nota--error" role="alert">{enlace.texto}</p>
-                )}
-            </div>
+                    )}
+                    {reactivable(estado) && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReactivacion({ estado: 'confirmar' })} disabled={reactivacion?.estado === 'enviando'}>
+                            {reactivacion?.estado === 'enviando' ? 'Reactivando…' : 'Reactivar acceso inicial'}
+                        </button>
+                    )}
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setAbierto(true)}>
+                        {estado === 'temporal-vigente' || estado === 'temporal-vencida' ? 'Activar de nuevo' : 'Activar acceso'}
+                    </button>
+                </span>
+            )}
+            {reactivacion?.estado === 'confirmar' && (
+                <div className="pd-adm-nota pd-adm-confirmar" role="group" aria-label="Confirmar reactivación">
+                    <p>
+                        Durante {DIAS_ACCESO_INICIAL} días podrá entrar con los cuatro primeros dígitos de su RUT, y cualquiera que conozca su RUT también.
+                        Queda registrado que tú lo reactivaste, y recibe un aviso con tu nombre.
+                    </p>
+                    <span className="pd-adm-acciones">
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion(null)}>Cancelar</button>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={reactivar}>Reactivar por {DIAS_ACCESO_INICIAL} días</button>
+                    </span>
+                </div>
+            )}
+            {reactivacion?.estado === 'hecho' && <p className="pd-adm-nota">{reactivacion.texto}</p>}
+            {reactivacion?.estado === 'error' && <p className="pd-adm-nota pd-adm-nota--alerta" role="alert">{reactivacion.texto}</p>}
+            {enlace?.estado === 'enviado' && <p className="pd-adm-nota">Enviamos a su correo un enlace para que elija su contraseña. Vence en 72 horas.</p>}
+            {enlace?.estado === 'error' && <p className="pd-adm-nota pd-adm-nota--alerta" role="alert">{enlace.texto}</p>}
 
             <ModalActivacion
                 tenantId={tenantId}
@@ -205,27 +198,11 @@ export default function AccesoPlataforma({ tenantId, persona, puedeActivar, esLa
             />
 
             <style>{ESTILOS_ACCESO}</style>
-        </section>
+        </div>
     );
 }
 
 export const ESTILOS_ACCESO = `
-    .acceso-web { display: flex; flex-direction: column; min-width: 0; }
-    .acceso-web__cabecera {
-        display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 42px;
-        padding-bottom: 9px; margin-bottom: 14px; border-bottom: 1px solid var(--surface-border);
-    }
-    .acceso-web__cabecera h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text-primary); }
-    .acceso-web__cabecera span { font-size: 11.5px; color: var(--text-secondary); }
-    .acceso-web__caja { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--surface-border); border-radius: 12px; }
-    .acceso-web__estado { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.5; }
-    .acceso-web__estado svg { flex-shrink: 0; margin-top: 3px; }
-    .acceso-web__estado--ok { color: var(--text-primary); font-weight: 500; }
-    .acceso-web__estado--ok svg { color: var(--success-apagado); }
-    .acceso-web__acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-    .acceso-web__confirmar { display: flex; flex-direction: column; gap: var(--space-2); }
-    .acceso-web__nota { margin: 0; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
-    .acceso-web__nota--error { color: var(--danger-600, #b91c1c); }
     .acceso-web__pie { display: flex; justify-content: flex-end; gap: var(--space-2); width: 100%; flex-wrap: wrap; }
     .acceso-web__form, .acceso-web__mostrar { display: flex; flex-direction: column; gap: var(--space-3); }
     .acceso-web__texto { margin: 0; font-size: 0.9rem; color: var(--text-primary); }

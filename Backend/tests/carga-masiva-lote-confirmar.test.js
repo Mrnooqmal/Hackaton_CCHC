@@ -82,8 +82,8 @@ test('lo que corrige el lote en la revisión lo acepta el confirmar y queda en l
     await confirmar(rows.filter((r) => r.incluir && r.estado !== 'error'));
     await cola.drenar();
 
-    const creadas = doble.items('PERSONAS_TABLE').filter((p) => p.rol === 'Persona trabajadora');
-    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'Supervisor');
+    const creadas = doble.items('PERSONAS_TABLE').filter((p) => p.rol === 'trabajador');
+    const sup = doble.items('PERSONAS_TABLE').find((p) => p.rol === 'supervisor');
     assert.equal(creadas.length, 2);
     for (const p of creadas) {
         assert.deepEqual([...p.obraIds].sort(), ['o-casa', 'o-norte']);

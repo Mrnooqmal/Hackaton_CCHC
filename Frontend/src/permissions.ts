@@ -13,6 +13,8 @@ export const PERMISSIONS = {
     OBRAS_VER: 'obras.ver',
     OBRAS_CREAR: 'obras.crear',
     OBRAS_DETALLE: 'obras.detalle',
+    // Por defecto solo el administrador: ningún preset lo trae.
+    OBRAS_ELIMINAR: 'obras.eliminar',
     // Detalle de obra
     OBRA_ASIGNAR_TRABAJADORES: 'obra.asignar_trabajadores',
     OBRA_SUBIR_DOCUMENTOS: 'obra.subir_documentos',
@@ -41,6 +43,8 @@ export const PERMISSIONS = {
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
+    // Por defecto solo el administrador: ningún preset lo trae.
+    ENCUESTAS_ELIMINAR: 'encuestas.eliminar',
     // Actividades
     ACTIVIDADES_VER: 'actividades.ver',
     ACTIVIDADES_CREAR: 'actividades.crear',
@@ -63,6 +67,8 @@ export const PERMISSIONS = {
 
 export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 
+export const PERMISOS_MI_EMPRESA: readonly PermissionKey[] = [PERMISSIONS.EMPRESA_VER, PERMISSIONS.CARGOS_GESTIONAR];
+
 /**
  * Grupos de permisos con etiquetas legibles (selector del onboarding y de
  * Mi Empresa). El nombre del grupo ya da el contexto, así que la etiqueta de
@@ -81,6 +87,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
             { key: PERMISSIONS.OBRAS_VER, label: 'Ver obras' },
             { key: PERMISSIONS.OBRAS_CREAR, label: 'Crear obra' },
             { key: PERMISSIONS.OBRAS_DETALLE, label: 'Ver detalle' },
+            { key: PERMISSIONS.OBRAS_ELIMINAR, label: 'Eliminar obra', nota: 'Pide escribir una frase de confirmación y el PIN de firma. Los documentos y los incidentes se conservan.' },
             { key: PERMISSIONS.OBRA_ASIGNAR_TRABAJADORES, label: 'Asignar trabajadores' },
             { key: PERMISSIONS.OBRA_SUBIR_DOCUMENTOS, label: 'Subir documentos de fase' },
             { key: PERMISSIONS.OBRA_FIRMA_ASISTIDA, label: 'Firma asistida' },
@@ -128,6 +135,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         grupo: 'Encuestas',
         permisos: [
             { key: PERMISSIONS.ENCUESTAS_CREAR, label: 'Crear encuesta' },
+            { key: PERMISSIONS.ENCUESTAS_ELIMINAR, label: 'Eliminar encuesta', nota: 'Se elimina desde su detalle, así que necesita también «Crear encuesta» para abrir cualquiera. Las respuestas firmadas se conservan.' },
         ],
     },
     {

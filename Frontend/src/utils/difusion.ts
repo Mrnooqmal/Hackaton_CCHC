@@ -22,16 +22,6 @@ export function ultimaDifusion(doc?: Pick<Document, 'difusiones'> | null): Docum
     return [...lista].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))[0];
 }
 
-/**
- * ¿Se informó a los representantes de las personas trabajadoras?
- *
- * Se mira `representantes` y no el total: avisar solo a la línea de mando es
- * justamente el incumplimiento que el FUF marca como parcial en los ítems 4 y 11.
- */
-export function difundidoARepresentantes(doc?: Pick<Document, 'difusiones'> | null): boolean {
-    return (ultimaDifusion(doc)?.totales?.representantes || 0) > 0;
-}
-
 /** Total de personas informadas en la última difusión. Solo las automáticas
  *  cuentan personas: una constancia declarada registra un destinatario, no una
  *  nómina, y sumar cero ahí diría que no se informó a nadie. */
@@ -80,41 +70,5 @@ export function descripcionDifusion(dif?: DocumentDifusion | null): { texto: str
     return {
         texto: `Informado a ${totalInformados(dif)} el ${fecha}`,
         titulo: `Informado el ${fecha} · ${t?.mando || 0} de la línea de mando, ${t?.representantes || 0} representantes, ${t?.firmantes || 0} firmantes`,
-    };
-}
-
-export type EstadoPlazoReglamento =
-    | 'sin_vigencia'   // nadie declaró desde cuándo rige: no hay plazo que medir
-    | 'sin_difundir'   // rige (o regirá) pero nunca se informó
-    | 'fuera_de_plazo' // se informó con menos de 30 días de anticipación
-    | 'en_plazo';      // se informó con la anticipación que exige el Art. 57
-
-/**
- * Art. 57 inc. 2: el Reglamento Interno debe enviarse a las personas
- * trabajadoras, al comité o delegado y a las organizaciones sindicales **30 días
- * antes** de empezar a regir.
- *
- * Se compara contra la fecha de difusión real y no contra la de subida: subir el
- * archivo no es informarlo, y era justamente esa confusión la que dejaba el ítem
- * 50 en verde sin serlo.
- */
-export function estadoPlazoReglamento(
-    doc?: Pick<Document, 'difusiones'> | null,
-    fechaEntradaVigencia?: string | null,
-): { estado: EstadoPlazoReglamento; diasAnticipacion: number | null } {
-    if (!fechaEntradaVigencia) return { estado: 'sin_vigencia', diasAnticipacion: null };
-    const vigencia = new Date(fechaEntradaVigencia);
-    if (Number.isNaN(vigencia.getTime())) return { estado: 'sin_vigencia', diasAnticipacion: null };
-
-    const dif = ultimaDifusion(doc);
-    if (!dif) return { estado: 'sin_difundir', diasAnticipacion: null };
-
-    const informado = new Date(dif.fecha);
-    if (Number.isNaN(informado.getTime())) return { estado: 'sin_difundir', diasAnticipacion: null };
-
-    const dias = Math.floor((vigencia.getTime() - informado.getTime()) / 86_400_000);
-    return {
-        estado: dias >= DIAS_ANTICIPACION_REGLAMENTO ? 'en_plazo' : 'fuera_de_plazo',
-        diasAnticipacion: dias,
     };
 }

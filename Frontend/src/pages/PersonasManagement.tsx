@@ -9,7 +9,6 @@ import { AlertBanner, PageHeader, CollectionView, DataTable, Badge } from '../co
 import type { CollectionMode, DataTableColumn } from '../components/ui';
 import { PERMISSIONS } from '../permissions';
 import { FiUserPlus, FiUsers, FiUpload, FiMoreVertical, FiKey } from 'react-icons/fi';
-import { getCargoLabel } from '../utils/ds44';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { Select } from '../components/ui';
 import ConfirmModal from '../components/ConfirmModal';
@@ -45,7 +44,7 @@ function PersonaAvatar({ p, size = 40 }: { p: PersonaResponse; size?: number }) 
 export default function PersonasManagement() {
     const { user, hasPermission } = useAuth();
     const { selectedObraId, selectedObra, puedeGestionarEmpresa } = useObraContext();
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
     const navigate = useNavigate();
 
     const tenantId = user?.tenantId || user?.empresaId || localStorage.getItem('tenant_id') || '';
@@ -162,7 +161,7 @@ export default function PersonasManagement() {
             key: 'cargo',
             header: 'Cargo',
             hideOnMobile: true,
-            render: (p) => <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{getCargoLabel(p.cargo) || '—'}</span>,
+            render: (p) => <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{nombreCargo(p.cargo) || '—'}</span>,
         },
         {
             key: 'rol',
@@ -247,7 +246,7 @@ export default function PersonasManagement() {
                         <span className="pdir-body">
                             <span className="pdir-name">{p.nombre} {p.apellido}</span>
                             <span className="pdir-rut">{p.rut}</span>
-                            <span className="pdir-cargo">{getCargoLabel(p.cargo) || '—'}</span>
+                            <span className="pdir-cargo">{nombreCargo(p.cargo) || '—'}</span>
                         </span>
                         <span className="pdir-rol">{rolLabel}</span>
                     </>

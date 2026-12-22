@@ -31,7 +31,7 @@
  */
 
 const crypto = require('crypto');
-const { GetCommand, QueryCommand, UpdateCommand, TransactWriteCommand, BatchWriteCommand } = require('@aws-sdk/lib-dynamodb');
+const { GetCommand, QueryCommand, ScanCommand, UpdateCommand, TransactWriteCommand, BatchWriteCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('./clients/dynamodb');
 const { encolar } = require('./cola');
 
@@ -40,9 +40,12 @@ const MAX_FILAS = 1000;
 const MAX_INTENTOS = 4;               // entrega número 4 de SQS: se da por fallida
 const ARRIENDO_MS = 3 * 60 * 1000;    // mayor que el timeout del trabajador
 const VIGENCIA_S = 30 * 24 * 3600;
+const ESPERA_REINTENTO_S = 360;
 
 const ESTADOS_CARGA = { EN_PROCESO: 'en_proceso', COMPLETADA: 'completada', CON_ERRORES: 'completada_con_errores', ENCOLADO_INCOMPLETO: 'encolado_incompleto' };
-const TERMINAL = new Set(['creada', 'fallida']);
+const TERMINAL = new Set(['creada', 'fallida', 'omitida']);
+const OMISION_YA_EXISTE = 'Ya existe en la empresa: se omite';
+const VINCULOS = { ASIGNADO: 'asignado', SIN_OBRA: 'sin_obra', NO_ENCONTRADO: 'no_encontrado' };
 
 const skFila = (n) => `FILA#${String(n).padStart(6, '0')}`;
 const expira = () => Math.floor(Date.now() / 1000) + VIGENCIA_S;
@@ -60,7 +63,7 @@ class Reintentar extends Error {}
 
 /**
  * @param {object} p
- * @param {Array<{fila, valida: boolean, motivo?, tipoFallo?, rutKey, obraIds, supervisorRutKey}>} p.filas - ya validadas.
+ * @param {Array<{fila, valida: boolean, omision?, motivo?, tipoFallo?, rutKey, obraIds, supervisorRutKey}>} p.filas - ya validadas.
  */
 async function crearCarga({ tenantId, iniciadaPor, filas, enviarCorreo }) {
     if (!filas.length) throw Object.assign(new Error('No hay filas para cargar'), { status: 400 });
@@ -68,21 +71,29 @@ async function crearCarga({ tenantId, iniciadaPor, filas, enviarCorreo }) {
 
     const cargaId = crypto.randomUUID();
     const ahora = new Date().toISOString();
-    const invalidas = filas.filter((f) => !f.valida);
+    const omitidas = filas.filter((f) => f.omision).length;
+    const invalidas = filas.filter((f) => !f.valida && !f.omision).length;
+    const sinProcesar = filas.length - omitidas - invalidas;
+    let estadoInicial = ESTADOS_CARGA.EN_PROCESO;
+    if (!sinProcesar) estadoInicial = invalidas ? ESTADOS_CARGA.CON_ERRORES : ESTADOS_CARGA.COMPLETADA;
     const meta = {
         cargaId, sk: 'CARGA', tenantId, creadaEn: ahora, iniciadaPor,
-        total: filas.length, procesadas: invalidas.length, creadas: 0, fallidas: invalidas.length,
-        estado: invalidas.length === filas.length ? ESTADOS_CARGA.CON_ERRORES : ESTADOS_CARGA.EN_PROCESO,
+        total: filas.length, procesadas: omitidas + invalidas, creadas: 0, fallidas: invalidas, omitidas,
+        estado: estadoInicial,
         enviarCorreo: Boolean(enviarCorreo), expira: expira(),
     };
     // La clave sale de la posición, no del número de fila que manda el cliente:
     // dos filas con el mismo número no se pisan.
-    const items = filas.map((f, i) => ({
+    const items = filas.map((f, i) => (f.omision ? {
+        cargaId, sk: skFila(i + 1), filaExcel: f.fila.filaExcel, rutKey: f.rutKey,
+        rut: f.fila.rut || null, estado: 'omitida', motivo: f.omision, intentos: 0, expira: expira(),
+    } : {
         cargaId, sk: skFila(i + 1), filaExcel: f.fila.filaExcel, rutKey: f.rutKey,
         rut: f.fila.rut || null,
         estado: f.valida ? 'pendiente' : 'fallida',
         ...(f.valida ? {} : { motivo: f.motivo, tipoFallo: f.tipoFallo || 'error', reintentable: false }),
         datos: f.fila, obraIds: f.obraIds || [], supervisorRutKey: f.supervisorRutKey || null,
+        supervisorPedido: Boolean(String(f.fila.supervisor || '').trim()),
         intentos: 0, expira: expira(),
     }));
 
@@ -165,17 +176,16 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
             aviso = `Creada, pero sin sus documentos de onboarding: ${String(err.message).slice(0, 200)}`;
         }
     } catch (err) {
-        const permanente = /Ya existe una persona/i.test(err.message)
-            ? { motivo: 'Ya existe una persona con este RUT', tipoFallo: 'duplicado', reintentable: false }
-            : /inv[aá]lido|requerid|faltante/i.test(err.message)
-                ? { motivo: err.message, tipoFallo: 'error', reintentable: false }
-                : null;
-        if (permanente) return terminar(meta, fila, 'fallida', permanente);
+        if (err?.permanente) {
+            return err.tipoFallo === 'duplicado'
+                ? terminar(meta, fila, 'omitida', { motivo: OMISION_YA_EXISTE })
+                : terminar(meta, fila, 'fallida', { motivo: err.message, tipoFallo: 'error', reintentable: false });
+        }
         if (intento >= MAX_INTENTOS) {
             return terminar(meta, fila, 'fallida', { motivo: `No se pudo crear tras ${intento} intentos: ${err.message}`, tipoFallo: 'error', reintentable: true });
         }
         // Transitorio: se libera la fila y la cola reintenta.
-        await liberar(cargaId, sk, err);
+        await liberar(cargaId, sk, err, ahora);
         throw err;
     }
 
@@ -185,7 +195,7 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
     } catch (err) {
         // No se pudo contar: se libera la fila para que el reintento no choque
         // con su propio arriendo. La ficha ya existe y el reintento la encuentra.
-        await liberar(cargaId, sk, err);
+        await liberar(cargaId, sk, err, ahora);
         throw err;
     }
     if (contada && meta.enviarCorreo && persona.email) {
@@ -199,12 +209,16 @@ async function procesarFila({ cargaId, sk }, deps, { intento = 1 } = {}) {
 }
 
 /** Devuelve la fila a `pendiente` para que la cola la reintente. */
-async function liberar(cargaId, sk, err) {
+async function liberar(cargaId, sk, err, recibidaEn) {
     await docClient.send(new UpdateCommand({
         TableName: TABLA(), Key: { cargaId, sk },
-        UpdateExpression: 'SET estado = :pendiente, ultimoError = :e REMOVE arriendoHasta',
+        UpdateExpression: 'SET estado = :pendiente, ultimoError = :e, ultimoErrorTipo = :tipo, proximoIntentoEn = :prox REMOVE arriendoHasta',
         ConditionExpression: 'estado = :p',
-        ExpressionAttributeValues: { ':pendiente': 'pendiente', ':p': 'procesando', ':e': String(err?.message).slice(0, 300) },
+        ExpressionAttributeValues: {
+            ':pendiente': 'pendiente', ':p': 'procesando', ':e': String(err?.message).slice(0, 300),
+            ':tipo': String(err?.name || err?.code || 'Error').slice(0, 100),
+            ':prox': new Date(recibidaEn + ESPERA_REINTENTO_S * 1000).toISOString(),
+        },
     })).catch(() => null);
 }
 
@@ -215,25 +229,33 @@ async function liberar(cargaId, sk, err) {
 async function terminar(meta, fila, estado, extra = {}, tenantsTable = null) {
     const { cargaId, sk } = fila;
     const creada = estado === 'creada';
+    const omitida = estado === 'omitida';
+    let actualizarFila = 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta, proximoIntentoEn';
+    let valores = { ':m': extra.motivo, ':tf': extra.tipoFallo, ':r': Boolean(extra.reintentable) };
+    if (creada) {
+        // Creada: los datos del Excel ya viven en la ficha.
+        actualizarFila = `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, motivo, tipoFallo, reintentable`;
+        valores = { ':pid': extra.personaId, ...(extra.aviso ? { ':av': extra.aviso } : {}) };
+    } else if (omitida) {
+        actualizarFila = 'SET estado = :e, motivo = :m, terminadaEn = :t REMOVE datos, arriendoHasta, ultimoError, ultimoErrorTipo, proximoIntentoEn, tipoFallo, reintentable';
+        valores = { ':m': extra.motivo };
+    }
+    let contador = 'ADD procesadas :uno, fallidas :uno';
+    if (creada) contador = 'ADD procesadas :uno, creadas :uno';
+    else if (omitida) contador = 'ADD procesadas :uno, omitidas :uno';
     const operaciones = [
         {
             Update: {
                 TableName: TABLA(), Key: { cargaId, sk },
-                UpdateExpression: creada
-                    // Creada: los datos del Excel ya viven en la ficha.
-                    ? `SET estado = :e, personaId = :pid, terminadaEn = :t${extra.aviso ? ', aviso = :av' : ''} REMOVE datos, rut, arriendoHasta, ultimoError, motivo, tipoFallo, reintentable`
-                    : 'SET estado = :e, motivo = :m, tipoFallo = :tf, reintentable = :r, terminadaEn = :t REMOVE arriendoHasta',
+                UpdateExpression: actualizarFila,
                 ConditionExpression: 'estado = :p',
-                ExpressionAttributeValues: {
-                    ':e': estado, ':t': new Date().toISOString(), ':p': 'procesando',
-                    ...(creada ? { ':pid': extra.personaId, ...(extra.aviso ? { ':av': extra.aviso } : {}) } : { ':m': extra.motivo, ':tf': extra.tipoFallo, ':r': Boolean(extra.reintentable) }),
-                },
+                ExpressionAttributeValues: { ':e': estado, ':t': new Date().toISOString(), ':p': 'procesando', ...valores },
             },
         },
         {
             Update: {
                 TableName: TABLA(), Key: { cargaId, sk: 'CARGA' },
-                UpdateExpression: creada ? 'ADD procesadas :uno, creadas :uno' : 'ADD procesadas :uno, fallidas :uno',
+                UpdateExpression: contador,
                 ExpressionAttributeValues: { ':uno': 1 },
             },
         },
@@ -281,13 +303,25 @@ async function fase2({ cargaId }, deps) {
     if (!meta || meta.procesadas < meta.total) return;
     const filas = await filasDe(cargaId);
     const creadasPorRut = new Map(filas.filter((f) => f.estado === 'creada').map((f) => [f.rutKey, f.personaId]));
-    const pendientes = filas.filter((f) => f.estado === 'creada' && f.supervisorRutKey && f.obraIds?.length);
-    if (pendientes.length) {
+    const conSupervisor = filas.filter((f) => f.estado === 'creada' && (f.supervisorRutKey || f.supervisorPedido));
+    if (conSupervisor.length) {
         const existentes = await deps.supervisoresExistentes(meta.tenantId);
-        for (const f of pendientes) {
-            const supervisorId = existentes.get(f.supervisorRutKey) || creadasPorRut.get(f.supervisorRutKey);
-            if (!supervisorId) continue;
-            for (const obraId of f.obraIds) await deps.asignarSupervisor({ tenantId: meta.tenantId, personaId: f.personaId, obraId, supervisorId });
+        for (const f of conSupervisor) {
+            const supervisorId = f.supervisorRutKey
+                ? existentes.get(f.supervisorRutKey) || creadasPorRut.get(f.supervisorRutKey)
+                : null;
+            let vinculo = VINCULOS.ASIGNADO;
+            if (!supervisorId) vinculo = VINCULOS.NO_ENCONTRADO;
+            else if (!f.obraIds?.length) vinculo = VINCULOS.SIN_OBRA;
+            if (vinculo === VINCULOS.ASIGNADO) {
+                for (const obraId of f.obraIds) await deps.asignarSupervisor({ tenantId: meta.tenantId, personaId: f.personaId, obraId, supervisorId });
+            }
+            if (f.vinculoSupervisor !== vinculo) {
+                await docClient.send(new UpdateCommand({
+                    TableName: TABLA(), Key: { cargaId, sk: f.sk },
+                    UpdateExpression: 'SET vinculoSupervisor = :v', ExpressionAttributeValues: { ':v': vinculo },
+                }));
+            }
         }
     }
     await docClient.send(new UpdateCommand({
@@ -302,6 +336,78 @@ async function fase2({ cargaId }, deps) {
 // ─── Consultar y reintentar ─────────────────────────────────────────────────
 
 /** Estado para la pantalla: contadores y filas fallidas con su motivo. */
+const REPARACION = {
+    A_VINCULAR: 'a_vincular',
+    YA_VINCULADA: 'ya_vinculada',
+    OTRO_SUPERVISOR: 'con_otro_supervisor',
+    SUPERVISOR_NO_ESTA: 'supervisor_no_esta',
+    PERSONA_NO_ESTA: 'persona_no_esta',
+    FUERA_DE_LA_OBRA: 'fuera_de_la_obra',
+    SIN_RUT_RECONOCIDO: 'sin_rut_reconocido',
+};
+
+async function repararCuadrillas(cargaId, deps, { ejecutar = false } = {}) {
+    const meta = await leer(cargaId, 'CARGA');
+    if (!meta) return null;
+    const filas = await filasDe(cargaId);
+    const creadas = filas.filter((f) => f.estado === 'creada' && f.personaId);
+    const creadasPorRut = new Map(creadas.map((f) => [f.rutKey, f.personaId]));
+    const conteo = Object.fromEntries(Object.values(REPARACION).map((k) => [k, 0]));
+    conteo[REPARACION.SIN_RUT_RECONOCIDO] = creadas.filter((f) => !f.supervisorRutKey && f.supervisorPedido).length;
+    const candidatas = creadas.filter((f) => f.supervisorRutKey && f.obraIds?.length);
+    let vinculadas = 0;
+    const existentes = candidatas.length ? await deps.supervisoresExistentes(meta.tenantId) : new Map();
+    for (const f of candidatas) {
+        const supervisorId = existentes.get(f.supervisorRutKey) || creadasPorRut.get(f.supervisorRutKey);
+        if (!supervisorId || supervisorId === f.personaId) { conteo[REPARACION.SUPERVISOR_NO_ESTA]++; continue; }
+        const persona = await deps.fichaPorId(meta.tenantId, f.personaId);
+        if (!persona) { conteo[REPARACION.PERSONA_NO_ESTA]++; continue; }
+        let vinculadaAca = false;
+        for (const obraId of f.obraIds) {
+            const asignacion = (persona.asignaciones || []).find((a) => a.obraId === obraId);
+            if (!asignacion) conteo[REPARACION.FUERA_DE_LA_OBRA]++;
+            else if (asignacion.supervisorPersonaId === supervisorId) conteo[REPARACION.YA_VINCULADA]++;
+            else if (asignacion.supervisorPersonaId) conteo[REPARACION.OTRO_SUPERVISOR]++;
+            else {
+                conteo[REPARACION.A_VINCULAR]++;
+                if (ejecutar) {
+                    await deps.asignarSupervisor({ tenantId: meta.tenantId, personaId: f.personaId, obraId, supervisorId });
+                    vinculadas++;
+                    vinculadaAca = true;
+                }
+            }
+        }
+        if (vinculadaAca && f.vinculoSupervisor !== VINCULOS.ASIGNADO) {
+            await docClient.send(new UpdateCommand({
+                TableName: TABLA(), Key: { cargaId, sk: f.sk },
+                UpdateExpression: 'SET vinculoSupervisor = :v', ExpressionAttributeValues: { ':v': VINCULOS.ASIGNADO },
+            }));
+        }
+    }
+    return {
+        cargaId, tenantId: meta.tenantId, creadaEn: meta.creadaEn, estado: meta.estado,
+        total: meta.total, procesadas: meta.procesadas, conteo, vinculadas,
+    };
+}
+
+async function cargasRecientes({ dias = 30, tenantId = null } = {}) {
+    const desdeFecha = new Date(Date.now() - dias * 24 * 3600 * 1000).toISOString();
+    const cargas = [];
+    let desde;
+    do {
+        const r = await docClient.send(new ScanCommand({
+            TableName: TABLA(),
+            FilterExpression: `sk = :c AND creadaEn >= :d${tenantId ? ' AND tenantId = :t' : ''}`,
+            ExpressionAttributeValues: { ':c': 'CARGA', ':d': desdeFecha, ...(tenantId ? { ':t': tenantId } : {}) },
+            ProjectionExpression: 'cargaId, tenantId, creadaEn',
+            ...(desde ? { ExclusiveStartKey: desde } : {}),
+        }));
+        cargas.push(...(r.Items || []));
+        desde = r.LastEvaluatedKey;
+    } while (desde);
+    return cargas.sort((a, b) => (a.creadaEn < b.creadaEn ? -1 : 1));
+}
+
 async function estadoDe(cargaId, tenantId) {
     const meta = await leer(cargaId, 'CARGA');
     if (!meta || meta.tenantId !== tenantId) return null;
@@ -309,11 +415,22 @@ async function estadoDe(cargaId, tenantId) {
     return {
         cargaId, estado: meta.estado, creadaEn: meta.creadaEn, terminadaEn: meta.terminadaEn || null,
         iniciadaPor: meta.iniciadaPor, total: meta.total, procesadas: meta.procesadas,
-        creadas: meta.creadas, fallidas: meta.fallidas,
+        creadas: meta.creadas, fallidas: meta.fallidas, omitidas: meta.omitidas || 0,
+        filasOmitidas: filas.filter((f) => f.estado === 'omitida').map((f) => ({ fila: f.filaExcel, rut: f.rut || null, motivo: f.motivo })),
         filasFallidas: filas.filter((f) => f.estado === 'fallida')
             .map((f) => ({ fila: f.filaExcel, rut: f.rut, motivo: f.motivo, tipoFallo: f.tipoFallo, reintentable: Boolean(f.reintentable) })),
+        filasEnReintento: filas.filter((f) => (f.estado === 'pendiente' || f.estado === 'procesando') && f.ultimoError)
+            .map((f) => ({
+                fila: f.filaExcel, rut: f.rut || null, intentos: f.intentos || 0, maxIntentos: MAX_INTENTOS,
+                ...explicarError(f.ultimoError, f.ultimoErrorTipo),
+                reintentandoAhora: f.estado === 'procesando',
+                proximoIntentoEn: f.estado === 'pendiente' ? f.proximoIntentoEn || null : null,
+            })),
         correosFallidos: filas.filter((f) => f.correo === 'fallido' || f.correo === 'suprimido').map((f) => ({ fila: f.filaExcel, rut: f.rut, correo: f.correo })),
         avisos: filas.filter((f) => f.aviso).map((f) => ({ fila: f.filaExcel, rut: f.rut, aviso: f.aviso })),
+        supervisoresAsignados: filas.filter((f) => f.vinculoSupervisor === VINCULOS.ASIGNADO).length,
+        sinSupervisor: filas.filter((f) => f.vinculoSupervisor && f.vinculoSupervisor !== VINCULOS.ASIGNADO)
+            .map((f) => ({ fila: f.filaExcel, motivo: f.vinculoSupervisor })),
     };
 }
 
@@ -323,7 +440,7 @@ async function listarDeEmpresa(tenantId, limite = 10) {
         KeyConditionExpression: 'tenantId = :t', ExpressionAttributeValues: { ':t': tenantId },
         ScanIndexForward: false, Limit: limite,
     }));
-    return (r.Items || []).map(({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, iniciadaPor }) => ({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, iniciadaPor }));
+    return (r.Items || []).map(({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, omitidas, iniciadaPor }) => ({ cargaId, estado, creadaEn, total, procesadas, creadas, fallidas, omitidas: omitidas || 0, iniciadaPor }));
 }
 
 /**
@@ -345,7 +462,7 @@ async function reintentar(cargaId, tenantId) {
                     {
                         Update: {
                             TableName: TABLA(), Key: { cargaId, sk: f.sk },
-                            UpdateExpression: 'SET estado = :p, intentos = :cero REMOVE motivo, tipoFallo, reintentable, terminadaEn',
+                            UpdateExpression: 'SET estado = :p, intentos = :cero REMOVE motivo, tipoFallo, reintentable, terminadaEn, ultimoError, ultimoErrorTipo, proximoIntentoEn',
                             ConditionExpression: 'estado = :f AND reintentable = :si',
                             ExpressionAttributeValues: { ':p': 'pendiente', ':f': 'fallida', ':si': true, ':cero': 0 },
                         },
@@ -376,6 +493,21 @@ async function reintentar(cargaId, tenantId) {
 
 // ─── Apoyo ──────────────────────────────────────────────────────────────────
 
+const EXPLICACIONES = [
+    [/Throttl|TooManyRequests|Rate exceeded|ProvisionedThroughputExceeded|RequestLimitExceeded|SlowDown/i, 'El sistema estaba con demasiado trabajo en ese momento.'],
+    [/ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|EPIPE|socket hang up|timed? ?out|Timeout|NetworkingError|fetch failed/i, 'Se cortó la conexión con un servicio interno.'],
+    [/InternalServerError|InternalFailure|ServiceUnavailable|no disponible/i, 'Un servicio interno no respondió.'],
+    [/AccessDenied|ExpiredToken|UnrecognizedClient|InvalidSignature|KMS/i, 'Un servicio interno rechazó la operación.'],
+];
+
+function explicarError(mensaje, tipo) {
+    const texto = `${tipo || ''} ${mensaje || ''}`;
+    const hallada = EXPLICACIONES.find(([patron]) => patron.test(texto));
+    return hallada
+        ? { explicacion: hallada[1], detalle: null }
+        : { explicacion: 'Hubo un problema al crear a esta persona.', detalle: mensaje || null };
+}
+
 async function leer(cargaId, sk) {
     const r = await docClient.send(new GetCommand({ TableName: TABLA(), Key: { cargaId, sk }, ConsistentRead: true }));
     return r.Item || null;
@@ -399,5 +531,6 @@ function trozos(a, n) { const r = []; for (let i = 0; i < a.length; i += n) r.pu
 
 module.exports = {
     crearCarga, procesarFila, fase2, estadoDe, listarDeEmpresa, reintentar, verificarTermino,
-    personaIdDe, Reintentar, ESTADOS_CARGA, MAX_FILAS, MAX_INTENTOS,
+    repararCuadrillas, cargasRecientes,
+    personaIdDe, Reintentar, ESTADOS_CARGA, VINCULOS, REPARACION, MAX_FILAS, MAX_INTENTOS, ESPERA_REINTENTO_S, explicarError,
 };

@@ -3,6 +3,7 @@ import { mensajeDeError } from '../../api/client';
 import { plural } from '../../utils/plural';
 import { LuPaperclip, LuSearch, LuUpload } from 'react-icons/lu';
 import { Drawer } from '../ui';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import { documentsApi } from '../../api/documents.api';
 import { subirComoDocumento } from '../../utils/subirDocumento';
 import { caducidadPorDefecto } from '../../utils/vigenciaDocumento';
@@ -51,6 +52,7 @@ const nombreDe = (p: PersonaFirmante) => `${p.nombre} ${p.apellido || ''}`.trim(
 export default function CargaEvidencia({
     modo, tenantId, obraId = null, titulo, que, tipo, documentId, personas, onCerrar, onListo,
 }: CargaEvidenciaProps) {
+    const { nombreCargo } = useCargoCatalog();
     const inputArchivo = useRef<HTMLInputElement | null>(null);
     const [archivo, setArchivo] = useState<File | null>(null);
     const [fecha, setFecha] = useState(hoy());
@@ -69,8 +71,8 @@ export default function CargaEvidencia({
 
     const visibles = useMemo(() => {
         const q = filtro.trim().toLowerCase();
-        return q ? personas.filter((p) => `${nombreDe(p)} ${p.cargo || ''}`.toLowerCase().includes(q)) : personas;
-    }, [personas, filtro]);
+        return q ? personas.filter((p) => `${nombreDe(p)} ${nombreCargo(p.cargo)}`.toLowerCase().includes(q)) : personas;
+    }, [personas, filtro, nombreCargo]);
 
     const alternar = (id: string) => setFirmantes((prev) => {
         const s = new Set(prev);
@@ -223,7 +225,7 @@ export default function CargaEvidencia({
                                         <input type="checkbox" checked={firmantes.has(p.personaId)} onChange={() => alternar(p.personaId)} />
                                         <span className="ce-firmante__texto">
                                             <span>{nombreDe(p)}</span>
-                                            {p.cargo && <span className="ce-firmante__cargo">{p.cargo}</span>}
+                                            {p.cargo && <span className="ce-firmante__cargo">{nombreCargo(p.cargo)}</span>}
                                         </span>
                                     </label>
                                 ))}

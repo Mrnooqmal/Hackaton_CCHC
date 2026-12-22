@@ -121,8 +121,9 @@ export default function Ds44Fases({
 }: Ds44FasesProps) {
     const [filtro, setFiltro] = useState<Filtro>('todos');
     const [consulta, setConsulta] = useState('');
-    // `undefined` = aún no elige: se abre el primer grupo con algo por resolver.
-    const [grupoAbierto, setGrupoAbierto] = useState<string | null | undefined>(undefined);
+    // Todos los grupos parten contraídos: la cabecera de cada uno ya dice cuántos
+    // vencidos y pendientes tiene, así que se abre el que se quiera revisar.
+    const [grupoAbierto, setGrupoAbierto] = useState<string | null>(null);
     // Se guarda con su fase: si algo dentro del panel cambia de fase ("Revisar
     // documento" lleva a Planificar), el panel de la fase anterior no queda encima.
     const [moduloAbierto, setModuloAbierto] = useState<{ key: string; fase: FaseDeming } | null>(null);
@@ -139,7 +140,7 @@ export default function Ds44Fases({
         onFase(f);
         setModuloAbierto(null);
         setFiltro('todos');
-        setGrupoAbierto(undefined);
+        setGrupoAbierto(null);
     };
 
     const porFase = useMemo(() => {
@@ -213,9 +214,7 @@ export default function Ds44Fases({
             .filter((g) => g.filas.length > 0);
     }, [agrupar, requisitos, visibles]);
 
-    const abierto = grupoAbierto === undefined
-        ? (grupos.find((g) => g.todos.some((r) => esEstadoExigible(r.estado) && r.estado !== 'Cumplido')) || grupos[0])?.nombre ?? null
-        : grupoAbierto;
+    const abierto = grupoAbierto;
 
     const evidenciaDe = useCallback((r: RequisitoFuf): Document[] => {
         const tipos = new Set(r.tipos || []);
@@ -279,7 +278,8 @@ export default function Ds44Fases({
      * Agendar o Ver. La fila decide cuál según cómo se acredita el requisito.
      */
     const accionDe = (r: RequisitoFuf) => {
-        if (!esEstadoExigible(r.estado)) return null;
+        // "Sin registros" no es una exención: desde acá se carga el primer hecho.
+        if (!esEstadoExigible(r.estado) && !r.sinRegistros) return null;
         const evidencia = evidenciaDe(r);
 
         if (r.aplicabilidad === 'verificar' && r.condicion && PREGUNTA_CONDICION[r.condicion]) {
@@ -482,7 +482,7 @@ export default function Ds44Fases({
                             <input
                                 type="search"
                                 value={consulta}
-                                onChange={(e) => { setConsulta(e.target.value); setGrupoAbierto(undefined); }}
+                                onChange={(e) => { setConsulta(e.target.value); setGrupoAbierto(null); }}
                                 placeholder="Buscar: EPP, emergencias, MIPER, FUF 12…"
                                 aria-label="Buscar un requisito en las cuatro fases"
                             />
@@ -495,7 +495,7 @@ export default function Ds44Fases({
                         <div className="ob-filtros" role="group" aria-label="Filtrar por estado" {...ancla('obra-detalle.filtro')}>
                             {FILTROS.map((f) => (
                                 <button key={f.key} type="button" className="ob-filtro" aria-pressed={filtro === f.key}
-                                    onClick={() => { setFiltro(f.key); setGrupoAbierto(undefined); }}>
+                                    onClick={() => { setFiltro(f.key); setGrupoAbierto(null); }}>
                                     {f.label}<span className="ob-filtro__n">{conteo(f.key)}</span>
                                 </button>
                             ))}

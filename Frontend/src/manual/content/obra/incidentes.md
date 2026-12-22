@@ -137,6 +137,20 @@ cierre anterior. Al reabrir un hallazgo se borra su comentario de cierre (el ant
 historial) y habrá que escribir uno nuevo al volver a cerrarlo.
 ::::
 
+### Un incidente ingresado por error
+
+Los casos **no se borran**. Si algo se ingresó como incidente o accidente y no lo era (por
+ejemplo, una prueba), en la página del caso está **Reclasificar como hallazgo**: eliges si es
+una condición o una acción subestándar, escribes el **motivo** (obligatorio) y el caso pasa a
+hallazgo y **queda cerrado en el mismo paso**. No pide foto ni responsable.
+
+Queda registrado el tipo original, quién lo cambió, cuándo y el motivo, y el cambio aparece en
+la auditoría de la empresa. Desde ese momento el caso deja de contar como incidente o accidente
+en las estadísticas. Los avisos que ya se enviaron y los registros ya firmados no cambian.
+
+Exige **Calificar accidente**. Un **accidente grave o fatal**, o un caso con una **DIAT**
+subida, solo lo puede reclasificar el **administrador**.
+
 ### Investigaciones
 
 Los incidentes **graves y fatales** requieren una **investigación** (Art. 71). Se firma desde

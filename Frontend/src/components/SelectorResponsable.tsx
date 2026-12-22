@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { incidentsApi, type Worker } from '../api/client';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { Select } from './ui';
 
 type PersonaListada = Worker & { puesto?: string };
@@ -22,6 +23,7 @@ export default function SelectorResponsable({
     ariaLabel = 'Persona responsable',
     mensajeVacio = 'Nadie activo puede ver el historial de incidentes. Pide a quien administra la empresa que dé ese permiso.',
 }: Props) {
+    const { nombreCargo } = useCargoCatalog();
     const [personas, setPersonas] = useState<PersonaListada[] | null>(null);
 
     const [falloCarga, setFalloCarga] = useState(false);
@@ -46,13 +48,13 @@ export default function SelectorResponsable({
             .map((p) => ({
                 value: p.personaId,
                 label: `${p.nombre || ''} ${p.apellido || ''}`.trim() || 'Sin nombre',
-                description: p.cargo || p.puesto || undefined,
+                description: nombreCargo(p.cargo) || p.puesto || undefined,
             }));
         if (personas !== null && value && nombreActual && !lista.some((o) => o.value === value)) {
             lista.unshift({ value, label: nombreActual, description: 'Asignación actual' });
         }
         return lista;
-    }, [personas, value, nombreActual]);
+    }, [personas, value, nombreActual, nombreCargo]);
 
     const sinOpciones = personas !== null && opciones.length === 0;
 

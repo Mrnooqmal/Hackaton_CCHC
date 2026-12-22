@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -15,10 +16,17 @@ function commitDelBuild(): string {
   }
 }
 
+function diasAccesoInicial(): number {
+  const { diasVigencia } = JSON.parse(readFileSync(new URL('../Backend/lib/acceso-inicial.json', import.meta.url), 'utf8'))
+  if (!Number.isInteger(diasVigencia) || diasVigencia < 1) throw new Error('Backend/lib/acceso-inicial.json: diasVigencia debe ser un entero positivo')
+  return diasVigencia
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: {
     __COMMIT__: JSON.stringify(commitDelBuild()),
+    __DIAS_ACCESO_INICIAL__: JSON.stringify(diasAccesoInicial()),
   },
   plugins: [
     react(),

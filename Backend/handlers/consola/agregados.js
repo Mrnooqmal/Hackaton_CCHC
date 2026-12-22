@@ -1,7 +1,7 @@
 // Proceso nocturno que calcula los agregados de la consola.
 // Qué calcula y por qué: docs/consola-agregados.md.
 
-const { QueryCommand, ScanCommand, PutCommand } = require('@aws-sdk/lib-dynamodb');
+const { QueryCommand, ScanCommand, PutCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
 const { registrarFallo } = require('../../lib/degradacion');
 const agregados = require('../../lib/consola/agregados');
@@ -9,6 +9,8 @@ const { EstructuraPreventivaService } = require('../../lib/services/EstructuraPr
 const { ObraService } = require('../../lib/services/ObraService');
 const { contextoDelTenant } = require('../estructura-module/handler');
 const EP = require('../../lib/estructura-preventiva');
+const credenciales = require('../../lib/credenciales');
+const { hmacCorreo } = require('../../lib/cifradoCampo');
 
 const estructuraService = new EstructuraPreventivaService();
 const obraService = new ObraService();
@@ -90,7 +92,93 @@ const soloConteos = (personas = []) => personas.map((p) => ({
     estado: p.estado || null,
     createdAt: p.createdAt || null,
     ultimoAcceso: p.ultimoAcceso || null,
+    // Para `deAccesos`. La regla de «pendiente» es la del servidor, no una copia:
+    // se resuelve acá con la misma función que usa el login.
+    activacionPendiente: credenciales.pendienteDeActivacion(p),
+    // Si HAY correo, no cuál: a quien no tiene hay que activarla en terreno.
+    tieneCorreo: Boolean(p.email),
+    claveInicialVence: p.passwordTemporalVence || null,
 }));
+
+/**
+ * Marca qué direcciones están suprimidas, sin sacar ninguna del proceso.
+ *
+ * La tabla de supresión está indexada por HMAC del correo, no por empresa ni por
+ * persona: no hay forma de listar «las suprimidas de esta constructora». Hay que
+ * preguntar una por una. Se pregunta SOLO por quien está pendiente de activación
+ * y tiene correo, que es a quien se le mandaría un enlace: en prod son unas
+ * decenas, no las 301 personas.
+ *
+ * Importa porque a una dirección que rebotó de forma permanente `lib/correo.js`
+ * no le vuelve a escribir nunca. Sin este conteo, alguien pulsa «enviar enlace»
+ * y le falla, y no hay dónde ver por qué.
+ *
+ * Un fallo acá no detiene el agregado: la marca queda `null`, que la consola
+ * distingue de cero. Un cero inventado diría «no hay ninguna suprimida».
+ */
+async function marcarSuprimidas(fichas, proyeccion) {
+    const tablaSupresion = process.env.CORREOS_SUPRIMIDOS_TABLE;
+    if (!tablaSupresion) return;
+
+    for (let i = 0; i < proyeccion.length; i += 1) {
+        const p = proyeccion[i];
+        if (!p.activacionPendiente || !p.tieneCorreo) continue;
+        const correo = fichas[i]?.email;
+        if (!correo) continue;
+        try {
+            const r = await docClient.send(new GetCommand({
+                TableName: tablaSupresion,
+                Key: { correoHmac: await hmacCorreo(correo) },
+                ProjectionExpression: 'motivo',
+            }));
+            p.correoSuprimido = Boolean(r.Item);
+        } catch (err) {
+            registrarFallo('agregados.supresion', err, {});
+            p.correoSuprimido = null;
+        }
+    }
+}
+
+/** Cabeceras de las cargas masivas de una empresa, sin una sola fila del Excel. */
+async function cargasDe(tenantId) {
+    // El índice es disperso a propósito: solo el ítem CARGA lleva `tenantId`, así
+    // que esta consulta no puede devolver filas con RUT (ver CargasTable).
+    return consultarTodo({
+        TableName: tabla('CARGAS_TABLE'),
+        IndexName: 'tenantId-creadaEn-index',
+        KeyConditionExpression: 'tenantId = :t',
+        ExpressionAttributeValues: { ':t': tenantId },
+        ProjectionExpression: 'creadaEn, estado, #t, creadas, fallidas, enviarCorreo',
+        ExpressionAttributeNames: { '#t': 'total' },
+        ScanIndexForward: false,
+    });
+}
+
+/** Días de auditoría que se miran para contar envíos. */
+const DIAS_EVENTOS = 90;
+
+/**
+ * Eventos de auditoría recientes de una empresa.
+ *
+ * La partición es la empresa y la clave de orden empieza con la fecha
+ * (`EV#<iso>#<id>`), así que la ventana se acota en la CLAVE y no con un filtro:
+ * una empresa con un año de actividad no se lee entera para contar los envíos
+ * de los últimos tres meses.
+ */
+async function eventosDe(tenantId, calculadoEl) {
+    const desde = new Date(new Date(calculadoEl).getTime() - DIAS_EVENTOS * 24 * 3600 * 1000).toISOString();
+    return consultarTodo({
+        TableName: tabla('AUDITORIA_ACCESOS_TABLE'),
+        KeyConditionExpression: 'tenantId = :t AND sk BETWEEN :desde AND :hasta',
+        ExpressionAttributeValues: {
+            ':t': tenantId,
+            ':desde': `EV#${desde}`,
+            // `EV#\uffff` queda después de cualquier fecha ISO.
+            ':hasta': 'EV#\uffff',
+        },
+        ProjectionExpression: 'operacion, en',
+    });
+}
 
 /**
  * Cumplimiento de la entidad y de cada obra, del motor del servidor: es el único
@@ -124,10 +212,13 @@ async function cumplimientoDe(tenantId, obras) {
         ...obras.map((o) => evaluar(EP.AMBITO.OBRA, o)),
     ]);
 
+    const personas = soloConteos(base.personas);
+    await marcarSuprimidas(base.personas, personas);
+
     return {
         empresa: soloResumen(empresa),
         obras: Object.fromEntries(obras.map((o, i) => [o.obraId, soloResumen(porObra[i])])),
-        personas: soloConteos(base.personas),
+        personas,
     };
 }
 
@@ -135,6 +226,8 @@ async function agregadoDe(empresa, calculadoEl) {
     const obras = await obraService.listByTenant(empresa.tenantId);
     const { personas, ...cumplimiento } = await cumplimientoDe(empresa.tenantId, obras);
     const registros = await registrosDe(empresa.tenantId);
+    const cargas = await cargasDe(empresa.tenantId);
+    const eventos = await eventosDe(empresa.tenantId, calculadoEl);
 
     return agregados.agregadoDeEmpresa({
         empresa,
@@ -147,6 +240,8 @@ async function agregadoDe(empresa, calculadoEl) {
         registros,
         incidentes: registros.INCIDENTS_TABLE || [],
         cumplimiento,
+        cargas,
+        eventos,
         calculadoEl,
     });
 }
@@ -155,7 +250,36 @@ const guardar = (item) => docClient.send(new PutCommand({ TableName: tabla('AGRE
 
 // El bucle llama el cálculo a través de este objeto para que una prueba pueda
 // hacer fallar UNA empresa y comprobar que las demás se calculan igual.
-module.exports._interno = { CONTEO, empresas, registrosDe, cumplimientoDe, agregadoDe, guardar, soloConteos };
+// `licencias`, `cargasDe` y `eventosDe` se declaran más abajo: son declaraciones
+// de función, así que ya existen cuando se arma este objeto.
+module.exports._interno = {
+    CONTEO, empresas, registrosDe, cumplimientoDe, agregadoDe, guardar, soloConteos,
+    cargasDe, eventosDe, licencias, marcarSuprimidas, DIAS_EVENTOS,
+};
+
+/**
+ * Las licencias de enrolamiento. Son pocas y no cuelgan de ninguna empresa —se
+ * emiten ANTES de que exista—, así que van al agregado global y se leen con un
+ * Scan completo de una tabla con una decena de ítems.
+ *
+ * Si falla, el global se guarda igual con `licencias: null`: un cero diría que
+ * no hay licencias emitidas, que es una afirmación, no una ausencia de dato.
+ */
+async function licencias() {
+    const items = [];
+    let desde;
+    do {
+        const r = await docClient.send(new ScanCommand({
+            TableName: tabla('LICENCIAS_TABLE'),
+            // Sin el correo ni el token: acá solo se cuentan estados.
+            ProjectionExpression: 'estado, expiresAt',
+            ExclusiveStartKey: desde,
+        }));
+        items.push(...(r.Items || []));
+        desde = r.LastEvaluatedKey;
+    } while (desde);
+    return items;
+}
 
 module.exports.agregadosDiarios = async () => {
     const calculadoEl = new Date().toISOString();
@@ -181,8 +305,14 @@ module.exports.agregadosDiarios = async () => {
     // El global se calcula solo con las que salieron bien, y dice cuántas son:
     // un total que incluyera a las fallidas como ceros sería un total falso.
     if (listos.length) {
+        let lic = null;
         try {
-            await module.exports._interno.guardar(agregados.agregadoGlobal(listos, calculadoEl));
+            lic = await licencias();
+        } catch (err) {
+            registrarFallo('consola.agregados.licencias', err, {});
+        }
+        try {
+            await module.exports._interno.guardar(agregados.agregadoGlobal(listos, calculadoEl, lic));
         } catch (err) {
             resultado.fallidas += 1;
             registrarFallo('consola.agregados.global', err, {});

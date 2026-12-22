@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { AlertBanner, PageHeader, Select } from '../components/ui';
 import { ModalActivacion, ESTILOS_ACCESO } from '../components/AccesoPlataforma';
-import { estadoAcceso, fechaCorta, horaCorta, pendienteDeActivacion, reactivable } from '../utils/accesoPersona';
+import { DIAS_ACCESO_INICIAL, estadoAcceso, fechaCorta, horaCorta, pendienteDeActivacion, reactivable } from '../utils/accesoPersona';
 
 const ETIQUETA = {
     pendiente: 'Pendiente',
@@ -98,7 +98,7 @@ export default function ActivarAccesos() {
             <PageHeader
                 banner
                 title="Activar accesos"
-                description="Personas registradas que todavía no eligen su contraseña. Entran con los cuatro primeros dígitos de su RUT durante 7 días; si se les vence, reactívalas, o actívalas con la persona presente."
+                description={`Personas registradas que todavía no eligen su contraseña. Entran con los cuatro primeros dígitos de su RUT durante ${DIAS_ACCESO_INICIAL} días; si se les vence, reactívalas, o actívalas con la persona presente.`}
             />
             {error && <AlertBanner variant="error" message={error} onDismiss={() => setError('')} />}
 
@@ -129,17 +129,17 @@ export default function ActivarAccesos() {
                     {reactivacion?.estado === 'confirmar' ? (
                         <>
                             <p>
-                                Todas las personas de esta obra que todavía no entran podrán entrar durante 7 días con los cuatro primeros dígitos de su RUT,
+                                Todas las personas de esta obra que todavía no entran podrán entrar durante {DIAS_ACCESO_INICIAL} días con los cuatro primeros dígitos de su RUT,
                                 y cualquiera que conozca su RUT también. Queda registrado que tú lo hiciste, y cada una recibe un aviso con tu nombre.
                             </p>
                             <div className="activar__reactivar-acciones">
                                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion(null)}>Cancelar</button>
-                                <button type="button" className="btn btn-primary btn-sm" onClick={reactivarObra}>Reactivar por 7 días</button>
+                                <button type="button" className="btn btn-primary btn-sm" onClick={reactivarObra}>Reactivar por {DIAS_ACCESO_INICIAL} días</button>
                             </div>
                         </>
                     ) : (
                         <>
-                            <p>¿Pasaron 7 días y alguien de esta obra no alcanzó a entrar? Dales otros 7 días con su contraseña inicial.</p>
+                            <p>¿Pasaron {DIAS_ACCESO_INICIAL} días y alguien de esta obra no alcanzó a entrar? Dales otros {DIAS_ACCESO_INICIAL} días con su contraseña inicial.</p>
                             <div className="activar__reactivar-acciones">
                                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReactivacion({ estado: 'confirmar' })} disabled={reactivacion?.estado === 'enviando'}>
                                     {reactivacion?.estado === 'enviando' ? 'Reactivando…' : 'Reactivar acceso inicial'}

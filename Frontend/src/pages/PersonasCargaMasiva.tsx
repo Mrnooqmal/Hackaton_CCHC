@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiBaseUrl, personasApi } from '../api/client';
+import { normalizarFechaNacimiento } from '../utils/fechaNacimiento';
 import type { BulkPreviewRow, BulkCatalogos, BulkRowInput, CargaEstado, CargaResumen } from '../api/personas.api';
 import { useAuth } from '../context/AuthContext';
-import { aplicarEnLote, filasConProblemas, marcarIncluidas, revalidar, rutKey, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { AVISO_SUPERVISOR_SIN_OBRA, aplicarEnLote, editablesDesdeValidacion, pieDeRevision, filasConProblemas, marcarIncluidas, observacion, resumenRevision, revalidar, seCarga, seEnvia, sinSupervisor, textoSinSupervisor, valorObras, type CampoLote, type EditableRow } from '../utils/cargaMasivaLote';
+import { textoProximoIntento, tituloEnReintento } from '../utils/cargaMasivaReintento';
 import { PageHeader } from '../components/ui';
+import { DIAS_ACCESO_INICIAL } from '../utils/accesoPersona';
 import {
     FiDownload, FiUpload, FiCheckCircle, FiAlertTriangle, FiInfo, FiX,
     FiCheck, FiFilter, FiFileText, FiRefreshCw, FiClock,
@@ -16,6 +19,11 @@ const ESTADO_CARGA_LABEL: Record<CargaEstado['estado'], string> = {
     completada_con_errores: 'Completada con filas fallidas',
     encolado_incompleto: 'Detenida: reanúdala',
 };
+
+const MOTIVOS_SIN_SUPERVISOR: Array<{ motivo: 'sin_obra' | 'no_encontrado'; texto: string }> = [
+    { motivo: 'no_encontrado', texto: 'El supervisor indicado no se encontró' },
+    { motivo: 'sin_obra', texto: 'No tienen obra, y la cuadrilla se arma por obra' },
+];
 
 // Opciones estáticas (coinciden con los desplegables de la plantilla).
 const NIVEL_ESCOLAR_OPC = ['Básica incompleta', 'Básica completa', 'Media incompleta', 'Media completa', 'Técnica', 'Universitaria', 'Postgrado'];
@@ -60,39 +68,17 @@ function Pasos({ actual }: { actual: 'form' | 'review' | 'result' }) {
  * culpable, no solo al final de la fila: así se corrige donde se lee.
  */
 const campoCulpable = (msg: string): keyof BulkPreviewRow | null => {
+    if (msg === AVISO_SUPERVISOR_SIN_OBRA) return 'obra';
     const m = msg.toLowerCase();
+    if (m.startsWith('la fecha de nacimiento') || m.includes('menor de 18')) return 'fechaNacimiento';
+    if (m.includes('supervisor')) return 'supervisor';
     if (m.includes('rut')) return 'rut';
     if (m.includes('nombre')) return 'nombre';
     if (m.includes('rol')) return 'rol';
     if (m.includes('obra')) return 'obra';
-    if (m.includes('supervisor')) return 'supervisor';
     return null;
 };
-/**
- * Las cuadrillas nombradas que no quedaron armadas.
- *
- * Sin esto, un archivo donde ningun supervisor figura produce una advertencia
- * IGUAL por fila —133 lineas identicas— y quien las lee concluye «cargo con
- * advertencias» en vez de «ninguna cuadrilla quedo armada».
- *
- * Mira el DATO y no el texto de la advertencia: leer el mensaje ataria esta
- * pantalla a como lo redacta el servidor —y a que ese servidor ya este
- * desplegado—, asi que bastaria un cambio de palabras para que el aviso
- * desapareciera sin que nada fallara.
- */
-function cuadrillasSinArmar(rows: EditableRow[], cat: BulkCatalogos | null) {
-    const supSet = new Set((cat?.supervisores || []).map((x) => rutKey(x.rut)));
-    const porValor = new Map<string, number>();
-    for (const r of rows) {
-        const v = String(r.supervisor || '').trim();
-        if (!v) continue;
-        const sk = rutKey(v);
-        const enArchivo = rows.some((x) => x.incluir && rutKey(x.rut) === sk && (x.rol || '').trim().toLowerCase() === 'supervisor');
-        if (!supSet.has(sk) && !enArchivo) porValor.set(v, (porValor.get(v) || 0) + 1);
-    }
-    const lista = [...porValor.entries()].map(([valor, personas]) => ({ valor, personas }));
-    return { lista, personas: lista.reduce((a, x) => a + x.personas, 0) };
-}
+
 
 const campoConError = (r: EditableRow, campo: keyof BulkPreviewRow) =>
     r.errores.some((e) => campoCulpable(e) === campo);
@@ -168,12 +154,7 @@ export default function PersonasCargaMasiva() {
             const fileBase64 = await readFileAsBase64(uploadFile);
             const res = await personasApi.bulkValidate(tenantId, { fileBase64, fileName: uploadFile.name });
             if (res.success && res.data) {
-                const editables: EditableRow[] = res.data.filas.map((f) => ({
-                    ...f,
-                    incluir: f.estado !== 'error',
-                    _origRut: f.rut,
-                    _origTenantDup: (f.errores || []).some((x) => x.includes('Ya existe')),
-                }));
+                const editables = revalidar(editablesDesdeValidacion(res.data.filas), res.data.catalogos);
                 editables.sort((a, b) => (ESTADO_ORDER[a.estado] - ESTADO_ORDER[b.estado]) || (a.filaExcel - b.filaExcel));
                 setRows(editables);
                 setCatalogos(res.data.catalogos);
@@ -238,17 +219,16 @@ export default function PersonasCargaMasiva() {
         const conError = rows.filter((r) => seleccion.has(r.filaExcel) && r.estado === 'error').length;
         setRows((prev) => marcarIncluidas(prev, seleccion, incluir, catalogos));
         setAvisoLote(incluir
-            ? `Incluidas en la carga.${conError ? ` ${conError} con error quedan fuera hasta corregirlas.` : ''}`
+            ? `Incluidas en la carga.${conError ? ` ${conError} con error entran cuando las corrijas.` : ''}`
             : 'Excluidas de la carga.');
     };
 
     // Paso 2 → 3: crea solo las filas incluidas (JSON).
     const handleConfirmar = async () => {
-        const incluidas = rows.filter((r) => r.incluir && r.estado !== 'error');
-        if (!incluidas.length) { setError('No hay filas válidas para cargar. Corrige o incluye al menos una.'); return; }
+        if (!rows.some(seCarga)) { setError('No hay filas válidas para cargar. Corrige o incluye al menos una.'); return; }
         setLoading(true); setError('');
         try {
-            const filas: BulkRowInput[] = incluidas.map((r) => ({
+            const filas: BulkRowInput[] = rows.filter(seEnvia).map((r) => ({
                 filaExcel: r.filaExcel, rut: r.rut, nombre: r.nombre,
                 apellidoPaterno: r.apellidoPaterno, apellidoMaterno: r.apellidoMaterno,
                 fechaNacimiento: r.fechaNacimiento, email: r.email,
@@ -307,8 +287,8 @@ export default function PersonasCargaMasiva() {
         if (r?.success) cargarEstado(carga.cargaId); else setError(r?.error || 'No se pudo reintentar.');
     };
 
-    const incluidasOk = rows.filter((r) => r.incluir && r.estado !== 'error').length;
-    const conError = rows.filter((r) => r.estado === 'error').length;
+    const resumen = resumenRevision(rows);
+    const { seCargan: incluidasOk, conError } = resumen;
     const conAdv = rows.filter((r) => r.estado === 'advertencia').length;
     const visibles = soloProblemas ? rows.filter((r) => r.estado !== 'ok') : rows;
     const todasVisiblesSeleccionadas = visibles.length > 0 && visibles.every((r) => seleccion.has(r.filaExcel));
@@ -509,25 +489,18 @@ export default function PersonasCargaMasiva() {
                             </section>
 
                             {(() => {
-                                const c = cuadrillasSinArmar(rows, catalogos);
-                                if (!c.lista.length) return null;
+                                const lista = sinSupervisor(rows, catalogos);
+                                if (!lista.length) return null;
                                 return (
                                     <div className="cm-cuadrillas" role="note">
                                         <strong>
-                                            {c.lista.length === 1 ? '1 cuadrilla sin armar' : `${c.lista.length} cuadrillas sin armar`}
-                                            {': '}
-                                            {c.personas === 1 ? '1 persona quedará sin supervisor' : `${c.personas} personas quedarán sin supervisor`}.
+                                            {lista.length === 1 ? '1 persona quedará sin supervisor' : `${lista.length} personas quedarán sin supervisor`}
                                         </strong>
-                                        <p>
-                                            La columna <em>supervisorRut</em> pide el RUT del supervisor, y el supervisor
-                                            puede venir en este mismo archivo, en cualquier fila, con rol <em>Supervisor</em>.
-                                            Se pueden corregir varias filas a la vez con la edición por lote.
-                                        </p>
                                         <ul>
-                                            {c.lista.slice(0, 8).map((x) => (
-                                                <li key={x.valor}>{x.valor} <span>({x.personas})</span></li>
+                                            {lista.slice(0, 8).map((x) => (
+                                                <li key={x.fila}><b>Fila {x.fila}{x.nombre ? ` (${x.nombre})` : ''}:</b> {textoSinSupervisor(x)}</li>
                                             ))}
-                                            {c.lista.length > 8 && <li>y {c.lista.length - 8} más</li>}
+                                            {lista.length > 8 && <li>y {lista.length - 8} más: usa «Solo con problemas» para verlas.</li>}
                                         </ul>
                                     </div>
                                 );
@@ -574,20 +547,26 @@ export default function PersonasCargaMasiva() {
                                             const cls = (campo: Parameters<typeof campoConError>[1]) =>
                                                 `cm-input${campoConError(r, campo) ? ' cm-input--err' : campoConAdvertencia(r, campo) ? ' cm-input--adv' : ''}`;
                                             return (
-                                            <tr key={r.filaExcel} className={`cm-row cm-row-${r.estado}`} style={{ opacity: r.incluir ? 1 : 0.45 }}>
+                                            <tr key={r.filaExcel} className={`cm-row cm-row-${r.estado}${!r.incluir ? ' cm-row--excluida' : ''}`}>
                                                 <td className="cm-sticky-col"><input type="checkbox" checked={seleccion.has(r.filaExcel)} onChange={() => alternarFila(r.filaExcel)} aria-label={`Seleccionar fila ${r.filaExcel}`} /></td>
                                                 <td style={{ fontFamily: 'monospace', color: 'var(--text-muted)' }}>{r.filaExcel}</td>
                                                 <td>
-                                                    {!r.incluir && r.estado !== 'error' && <span className="cm-nocarga">No se carga</span>}
+                                                    {!r.incluir && (
+                                                        <span className="cm-nocarga">
+                                                            Excluida por ti
+                                                            <button type="button" className="cm-nocarga-accion" onClick={() => updateRow(idx, { incluir: true })} aria-label={`Incluir la fila ${r.filaExcel} en la carga`}>Incluir</button>
+                                                        </span>
+                                                    )}
                                                     {r.incluir && r.estado === 'ok' && <FiCheck size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Listo" />}
                                                     {r.incluir && r.estado === 'advertencia' && <FiInfo size={15} style={{ color: 'var(--text-secondary)' }} aria-label="Con advertencia" />}
                                                     {r.estado === 'error' && <FiAlertTriangle size={15} style={{ color: 'var(--danger-alerta)' }} aria-label="Con error" />}
+                                                    {r.estado === 'omitida' && <FiInfo size={15} style={{ color: 'var(--warning-600)' }} aria-label="Se omite" />}
                                                 </td>
                                                 <td><input className={cls('nombre')} style={{ width: 130 }} value={r.nombre} onChange={e => updateRow(idx, { nombre: e.target.value })} /></td>
                                                 <td><input className="cm-input" style={{ width: 110 }} value={r.apellidoPaterno || ''} onChange={e => updateRow(idx, { apellidoPaterno: e.target.value })} placeholder="—" /></td>
                                                 <td><input className="cm-input" style={{ width: 110 }} value={r.apellidoMaterno || ''} onChange={e => updateRow(idx, { apellidoMaterno: e.target.value })} placeholder="—" /></td>
                                                 <td><input className={cls('rut')} style={{ width: 110, fontFamily: 'monospace' }} value={r.rut} onChange={e => updateRow(idx, { rut: e.target.value })} /></td>
-                                                <td><input className="cm-input" style={{ width: 120 }} value={r.fechaNacimiento || ''} onChange={e => updateRow(idx, { fechaNacimiento: e.target.value })} placeholder="AAAA-MM-DD" /></td>
+                                                <td><input className={cls('fechaNacimiento')} style={{ width: 120 }} value={r.fechaNacimiento || ''} onChange={e => updateRow(idx, { fechaNacimiento: e.target.value })} onBlur={e => { const n = normalizarFechaNacimiento(e.target.value); if (!n.error && n.fecha !== e.target.value) updateRow(idx, { fechaNacimiento: n.fecha }); }} placeholder="AAAA-MM-DD" /></td>
                                                 <td><input className="cm-input" style={{ width: 170 }} value={r.email || ''} onChange={e => updateRow(idx, { email: e.target.value })} placeholder="—" /></td>
                                                 <td>
                                                     <select className={cls('rol')} style={{ width: 140 }} value={r.rol} onChange={e => updateRow(idx, { rol: e.target.value })}>
@@ -622,8 +601,8 @@ export default function PersonasCargaMasiva() {
                                                     </select>
                                                 </td>
                                                 <td><input className="cm-input" style={{ width: 200 }} value={r.cursos || ''} onChange={e => updateRow(idx, { cursos: e.target.value })} placeholder="Curso 1; Curso 2" /></td>
-                                                <td className={r.errores.length ? 'cm-obs cm-obs--err' : 'cm-obs'}>
-                                                    {[...r.errores, ...r.advertencias].join(' · ') || '—'}
+                                                <td className={`cm-obs${r.errores.length ? ' cm-obs--err' : ''}${r.estado === 'omitida' ? ' cm-obs--omitida' : ''}`}>
+                                                    {observacion(r)}
                                                 </td>
                                             </tr>
                                             );
@@ -638,9 +617,7 @@ export default function PersonasCargaMasiva() {
                                 <button type="button" className="btn btn-secondary" onClick={reset} disabled={loading}>Volver</button>
                                 <span style={{ flex: 1 }} />
                                 <span className="cm-repisa-hint" style={{ marginRight: 0 }}>
-                                    {conError > 0
-                                        ? `Las ${conError} filas con error quedan fuera; puedes corregirlas aquí mismo.`
-                                        : 'Ninguna fila queda fuera.'}
+                                    {pieDeRevision(resumen)}
                                 </span>
                                 <button type="button" className="btn btn-primary" onClick={handleConfirmar} disabled={loading || incluidasOk === 0}>
                                     {loading ? 'Cargando…' : `Crear ${incluidasOk} persona${incluidasOk !== 1 ? 's' : ''}`}
@@ -657,6 +634,8 @@ export default function PersonasCargaMasiva() {
                         const pct = carga.total ? Math.round((carga.procesadas / carga.total) * 100) : 100;
                         const reintentables = carga.filasFallidas.filter((f) => f.reintentable).length;
                         const pendientes = carga.total - carga.procesadas;
+                        const omitidas = carga.omitidas ?? 0;
+                        const enReintento = carga.filasEnReintento ?? [];
                         return (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', paddingBottom: 'var(--space-8)' }}>
                                 <div>
@@ -668,17 +647,60 @@ export default function PersonasCargaMasiva() {
                                         <div className="cm-progreso-barra" style={{ width: `${pct}%` }} />
                                     </div>
                                 </div>
-                                <div className="grid-collapse-mobile" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 'var(--space-4)' }}>
+                                <div className="grid-collapse-mobile" style={{ display: 'grid', gridTemplateColumns: `repeat(${omitidas ? 4 : 3}, 1fr)`, gap: 'var(--space-4)' }}>
                                     <div className="cm-stat cm-stat-ok"><FiCheckCircle size={26} /><div className="cm-stat-n">{carga.creadas}</div><div className="cm-stat-l">Creadas</div></div>
                                     <div className="cm-stat cm-stat-adv"><FiClock size={26} /><div className="cm-stat-n">{pendientes}</div><div className="cm-stat-l">Pendientes</div></div>
                                     <div className={`cm-stat ${carga.fallidas ? 'cm-stat-err' : 'cm-stat-ok'}`}>{carga.fallidas ? <FiAlertTriangle size={26} /> : <FiCheckCircle size={26} />}<div className="cm-stat-n">{carga.fallidas}</div><div className="cm-stat-l">Fallidas</div></div>
+                                    {omitidas > 0 && <div className="cm-stat cm-stat-omitida"><FiInfo size={26} /><div className="cm-stat-n">{omitidas}</div><div className="cm-stat-l">Ya existían</div></div>}
                                 </div>
                                 {carga.creadas > 0 && (
                                     <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--text-secondary)', maxWidth: '72ch' }}>
-                                        Cada persona entra con su RUT y los cuatro primeros dígitos de su RUT durante 7 días, y al entrar elige su contraseña y crea su PIN.
+                                        Cada persona entra con su RUT y los cuatro primeros dígitos de su RUT durante {DIAS_ACCESO_INICIAL} días, y al entrar elige su contraseña y crea su PIN.
                                         Si a alguien se le vencen, en <strong>Activar accesos</strong> elige la obra y toca <strong>Reactivar acceso inicial</strong>.
                                         Quien tiene correo también puede elegir su contraseña con el enlace, si lo marcaste.
                                     </p>
+                                )}
+                                {enReintento.length > 0 && (
+                                    <div className="cm-reintento" role="status">
+                                        <strong>{tituloEnReintento(enReintento.length)}</strong>
+                                        <p>
+                                            Algo falló al crearlas y el sistema las vuelve a intentar solo: no tienes que hacer nada.
+                                            Si después de {enReintento[0].maxIntentos} intentos siguen fallando, quedan como fallidas con su motivo.
+                                        </p>
+                                        <table className="cm-table">
+                                            <thead><tr><th style={{ width: 60 }}>Fila</th><th>RUT</th><th>Qué pasó</th><th>Próximo intento</th></tr></thead>
+                                            <tbody>
+                                                {enReintento.map((f) => (
+                                                    <tr key={`r${f.fila}-${f.rut}`}>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.fila}</td>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.rut || '—'}</td>
+                                                        <td>
+                                                            {f.explicacion}
+                                                            {f.detalle && <span className="cm-reintento-detalle">{f.detalle}</span>}
+                                                        </td>
+                                                        <td>{textoProximoIntento(f)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                                {(carga.filasOmitidas?.length ?? 0) > 0 && (
+                                    <section className="cm-omitidas" aria-label="Ya existían">
+                                        <strong>{carga.filasOmitidas!.length === 1 ? '1 fila ya existía y se omitió' : `${carga.filasOmitidas!.length} filas ya existían y se omitieron`}</strong>
+                                        <table className="cm-table">
+                                            <thead><tr><th style={{ width: 60 }}>Fila</th><th>RUT</th><th>Motivo</th></tr></thead>
+                                            <tbody>
+                                                {carga.filasOmitidas!.map((f) => (
+                                                    <tr key={`o${f.fila}-${f.rut}`}>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.fila}</td>
+                                                        <td style={{ fontFamily: 'monospace' }}>{f.rut || '—'}</td>
+                                                        <td>{f.motivo}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </section>
                                 )}
                                 {carga.filasFallidas.length > 0 && (
                                     <div style={{ border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
@@ -700,6 +722,23 @@ export default function PersonasCargaMasiva() {
                                     <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 4 }}>
                                         {carga.avisos.map((a) => <span key={`a${a.fila}`}>Fila {a.fila}: {a.aviso}</span>)}
                                         {carga.correosFallidos.map((c) => <span key={`c${c.fila}`}>Fila {c.fila}: {c.correo === 'suprimido' ? 'su correo rebotó antes; no se le escribió' : 'no se pudo enviar el enlace de activación; actívala en terreno'}.</span>)}
+                                    </div>
+                                )}
+                                {(carga.sinSupervisor?.length ?? 0) > 0 && (
+                                    <div className="cm-cuadrillas" role="note">
+                                        <strong>
+                                            {carga.sinSupervisor!.length === 1 ? '1 persona quedó sin supervisor' : `${carga.sinSupervisor!.length} personas quedaron sin supervisor`}.
+                                        </strong>
+                                        <p>
+                                            Se crearon, pero su cuadrilla no quedó armada. Asígnales supervisor desde el equipo de la obra.
+                                        </p>
+                                        <ul>
+                                            {MOTIVOS_SIN_SUPERVISOR.map(({ motivo, texto }) => {
+                                                const filas = carga.sinSupervisor!.filter((x) => x.motivo === motivo).map((x) => x.fila).sort((a, b) => a - b);
+                                                if (!filas.length) return null;
+                                                return <li key={motivo}>{texto}: {filas.length === 1 ? 'fila' : 'filas'} {filas.slice(0, 30).join(', ')}{filas.length > 30 ? ` y ${filas.length - 30} más` : ''}</li>;
+                                            })}
+                                        </ul>
                                     </div>
                                 )}
                                 {carga.fallidas > reintentables && (
@@ -728,7 +767,7 @@ export default function PersonasCargaMasiva() {
                                     <li key={c.cargaId}>
                                         <button type="button" onClick={() => setSearchParams({ carga: c.cargaId })}>
                                             <span>{new Date(c.creadaEn).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}{c.iniciadaPor?.nombre ? ` · ${c.iniciadaPor.nombre}` : ''}</span>
-                                            <span>{ESTADO_CARGA_LABEL[c.estado]} · {c.creadas} de {c.total} creadas{c.fallidas ? ` · ${c.fallidas} fallidas` : ''}</span>
+                                            <span>{ESTADO_CARGA_LABEL[c.estado]} · {c.creadas} de {c.total} creadas{c.omitidas ? ` · ${c.omitidas} ya existían` : ''}{c.fallidas ? ` · ${c.fallidas} fallidas` : ''}</span>
                                         </button>
                                     </li>
                                 ))}
@@ -865,6 +904,16 @@ export default function PersonasCargaMasiva() {
                    si no, no se sabe si va a aceptarlo hasta soltarlo. */
                 .cm-dropzone--sobre { border-color: var(--accent, var(--primary-600)); background: var(--surface-hover); }
 
+                .cm-reintento {
+                    padding: 10px 14px;
+                    border-radius: var(--radius-md);
+                    background: rgba(234, 179, 8, 0.08);
+                    border: 1px solid rgba(234, 179, 8, 0.3);
+                    font-size: 12.5px;
+                }
+                .cm-reintento p { margin: 4px 0 8px; color: var(--text-secondary); max-width: 72ch; }
+                .cm-reintento-detalle { display: block; margin-top: 2px; color: var(--text-secondary); }
+
                 .cm-cuadrillas {
                     margin-bottom: var(--space-3);
                     padding: 10px 14px;
@@ -903,7 +952,10 @@ export default function PersonasCargaMasiva() {
                 }
                 .cm-table td.cm-sticky-col { position: sticky; left: 0; background: var(--surface-card); z-index: 1; }
                 .cm-lote-paso { font-size: 12.5px; font-weight: 600; color: var(--text-primary); min-width: 140px; }
-                .cm-nocarga { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+                .cm-nocarga { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; padding: 2px 8px; border: 1px dashed var(--surface-border); border-radius: 999px; }
+                .cm-nocarga-accion { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+                .cm-row--excluida td { background: color-mix(in srgb, var(--surface-border) 22%, transparent); }
+                .cm-row--excluida td:first-child { box-shadow: inset 3px 0 0 var(--text-muted); }
                 .cm-lote { display: flex; flex-direction: column; gap: 10px; padding: var(--space-3) var(--space-4); border: 1px solid var(--surface-border); border-radius: var(--radius-md); }
                 .cm-lote-sel, .cm-lote-campos { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
                 .cm-lote-campos > .cm-input { width: auto; min-width: 150px; }
@@ -915,6 +967,7 @@ export default function PersonasCargaMasiva() {
                 .cm-row-error td:first-child { box-shadow: inset 2px 0 0 var(--danger-alerta); }
                 .cm-obs { white-space: normal; max-width: 260px; color: var(--text-secondary); font-size: 11.5px; }
                 .cm-obs--err { color: var(--danger-alerta); }
+                .cm-obs--omitida { color: var(--warning-600); }
                 .cm-input {
                     width: 100%; min-width: 90px; padding: 4px 8px;
                     border: 1px solid var(--surface-border); border-radius: 6px;
@@ -938,6 +991,9 @@ export default function PersonasCargaMasiva() {
                     color: var(--danger-alerta);
                     border-color: color-mix(in srgb, var(--danger-alerta) 40%, transparent);
                 }
+                .cm-stat-omitida { color: var(--warning-600); }
+                .cm-omitidas { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--surface-border); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+                .cm-omitidas > strong { font-size: 0.9rem; color: var(--warning-600); }
             `}</style>
         </>
     );

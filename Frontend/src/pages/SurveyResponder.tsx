@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FiAlertCircle, FiClipboard, FiLock, FiWifiOff } from 'react-icons/fi';
+import { FiAlertCircle, FiClipboard, FiEye, FiEyeOff, FiLock, FiWifiOff } from 'react-icons/fi';
 import { surveysApi, type SurveyQuestion } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
 import FirmaModal, { FichaFirma } from '../components/firmas/FirmaModal';
 import { FormPage, PageHeader } from '../components/ui';
+import Renglon from '../components/surveys/Renglon';
 import { SurveyResponderSkeleton } from '../components/surveys/SurveysSkeleton';
 import {
     armarRespuestas,
-    etiquetaTipoPregunta,
     guardarPreguntasEnCache,
     leerPreguntasEnCache,
     obligatoriasSinResponder,
@@ -76,6 +76,7 @@ export default function SurveyResponder() {
                 preguntas: res.data.preguntas || [],
                 esFichaSalud: res.data.esFichaSalud,
                 obraId: res.data.obraId ?? null,
+                anonima: res.data.anonima,
             });
             setWorkerId(mio.workerId || mio.personaId || null);
             setYaRespondida(mio.estado === 'respondida');
@@ -104,7 +105,10 @@ export default function SurveyResponder() {
         const sinResponder = obligatoriasSinResponder(encuesta.preguntas, valores);
         if (sinResponder.length > 0) {
             setFaltantes(new Set(sinResponder.map((p) => p.questionId)));
-            document.getElementById(`pregunta-${sinResponder[0].questionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            // Lleva a la primera que falta y deja el foco en su respuesta.
+            const primera = document.getElementById(`pregunta-${sinResponder[0].questionId}`);
+            primera?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true });
+            primera?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
         setErrorFirma('');
@@ -187,22 +191,22 @@ export default function SurveyResponder() {
             </div>
 
             <FormPage
-                maxWidth={760}
+                className="sf-form"
+                maxWidth="none"
                 onSubmit={pedirFirma}
-                header={<></>}
                 actions={
                     <>
-                        <span className={`survey-respond-note ${faltantes.size > 0 ? 'is-error' : ''}`}>
+                        <p className={`sf-pie ${faltantes.size > 0 ? 'is-error' : ''}`} aria-live="polite">
                             {faltantes.size > 0
-                                ? `Faltan ${faltantes.size} pregunta${faltantes.size === 1 ? '' : 's'} obligatoria${faltantes.size === 1 ? '' : 's'}.`
+                                ? `${faltantes.size === 1 ? 'Falta' : 'Faltan'} ${faltantes.size} pregunta${faltantes.size === 1 ? '' : 's'} obligatoria${faltantes.size === 1 ? '' : 's'}.`
                                 : !isOnline
                                     ? (encuesta?.esFichaSalud
                                         ? <><FiWifiOff size={13} /> Sin conexión: la Ficha Básica de Salud se responde con señal.</>
                                         : <><FiWifiOff size={13} /> Sin conexión: se guarda en este equipo y se envía sola.</>)
                                     : yaRespondida
                                         ? 'Ya respondiste: al firmar, reemplazas tu respuesta anterior.'
-                                        : 'Tus respuestas se firman con tu PIN.'}
-                        </span>
+                                        : <><strong>{respondidas.length} de {encuesta.preguntas.length}</strong> respondidas · Se firman con tu PIN</>}
+                        </p>
                         <button type="button" className="btn btn-secondary" onClick={() => navigate(-1)}>
                             Cancelar
                         </button>
@@ -212,26 +216,40 @@ export default function SurveyResponder() {
                     </>
                 }
             >
-                <ol className="survey-respond-list">
-                    {encuesta.preguntas.map((pregunta, i) => (
-                        <li
-                            key={pregunta.questionId}
-                            id={`pregunta-${pregunta.questionId}`}
-                            className={`card survey-respond-card ${faltantes.has(pregunta.questionId) ? 'is-missing' : ''}`}
-                        >
-                            <div className="survey-question-header">
-                                <span className="survey-question-badge">Pregunta {i + 1}</span>
-                                <span className="badge badge-neutral">{etiquetaTipoPregunta(pregunta.tipo)}</span>
-                                {pregunta.required && <span className="badge badge-secondary">Obligatoria</span>}
-                            </div>
-                            <h3 className="survey-question-title">{pregunta.titulo}</h3>
-                            {pregunta.descripcion && <p className="text-sm text-muted">{pregunta.descripcion}</p>}
-                            <CampoRespuesta pregunta={pregunta} valor={valores[pregunta.questionId]} onChange={cambiar} />
-                            {faltantes.has(pregunta.questionId) && (
-                                <p className="survey-respond-missing">Esta pregunta es obligatoria.</p>
-                            )}
-                        </li>
-                    ))}
+                {/* Se dice antes de responder, no después. La ficha de salud tiene sus propias reglas. */}
+                {encuesta.anonima !== undefined && !encuesta.esFichaSalud && (
+                    <p className="survey-detail-note">
+                        {encuesta.anonima
+                            ? <><FiEyeOff size={16} /> Es anónima: quien la gestiona ve que respondiste y los resultados del grupo, sin tu nombre.</>
+                            : <><FiEye size={16} /> No es anónima: quien la gestiona puede ver qué respondiste.</>}
+                    </p>
+                )}
+                <ol className="sf-lista sf-lista--responder">
+                    {encuesta.preguntas.map((pregunta, i) => {
+                        const id = `pregunta-${pregunta.questionId}`;
+                        const falta = faltantes.has(pregunta.questionId);
+                        const respondida = respondidas.some((r) => r.questionId === pregunta.questionId);
+                        return (
+                            <li key={pregunta.questionId} id={id} className={`sf-q${respondida ? ' is-respondida' : ''}${falta ? ' is-falta' : ''}`}>
+                                <span className="sf-q-num" aria-hidden="true">{i + 1}</span>
+                                <div className="sf-q-cuerpo">
+                                    <div className="sf-q-titulo">
+                                        <h2 id={`${id}-titulo`}>{pregunta.titulo}</h2>
+                                        {pregunta.required && <span className="sf-obligatoria">Obligatoria</span>}
+                                    </div>
+                                    {pregunta.descripcion && <p className="sf-q-desc">{pregunta.descripcion}</p>}
+                                    <CampoRespuesta
+                                        pregunta={pregunta}
+                                        valor={valores[pregunta.questionId]}
+                                        onChange={cambiar}
+                                        tituloId={`${id}-titulo`}
+                                        falta={falta}
+                                    />
+                                    {falta && <p className="sf-falta">Falta responder esta pregunta.</p>}
+                                </div>
+                            </li>
+                        );
+                    })}
                 </ol>
             </FormPage>
 
@@ -274,41 +292,53 @@ export default function SurveyResponder() {
     );
 }
 
-function CampoRespuesta({ pregunta, valor, onChange }: {
+/** Lo mismo que se ve al crear la encuesta (`VistaRespuesta`), para contestar. */
+function CampoRespuesta({ pregunta, valor, onChange, tituloId, falta }: {
     pregunta: SurveyQuestion;
     valor: string | number | undefined;
     onChange: (questionId: string, valor: string | number) => void;
+    tituloId: string;
+    falta: boolean;
 }) {
-    if (pregunta.tipo === 'multiple' || pregunta.tipo === 'escala') {
-        const opciones: Array<string | number> = pregunta.tipo === 'multiple'
-            ? (pregunta.opciones || [])
-            : Array.from({ length: pregunta.escalaMax || 5 }, (_, i) => i + 1);
+    if (pregunta.tipo === 'abierta') {
         return (
-            <div className="option-pill-group" role="radiogroup" aria-label={pregunta.titulo}>
-                {opciones.map((op) => (
-                    <button
-                        type="button"
-                        key={op}
-                        role="radio"
-                        aria-checked={valor === op}
-                        className={`option-pill selectable ${valor === op ? 'active' : ''}`}
-                        onClick={() => onChange(pregunta.questionId, op)}
-                    >
-                        {op}
-                    </button>
-                ))}
-            </div>
+            <Renglon
+                multilinea
+                className="sf-campo sf-campo--respuesta"
+                value={typeof valor === 'string' ? valor : ''}
+                onChange={(e) => onChange(pregunta.questionId, e.target.value)}
+                placeholder="Escribe tu respuesta"
+                aria-labelledby={tituloId}
+                aria-required={pregunta.required}
+                aria-invalid={falta}
+            />
         );
     }
+    const escala = pregunta.tipo === 'escala';
+    const opciones: Array<string | number> = escala
+        ? Array.from({ length: pregunta.escalaMax || 5 }, (_, i) => i + 1)
+        : pregunta.opciones || [];
     return (
-        <textarea
-            className="form-input"
-            rows={3}
-            value={typeof valor === 'string' ? valor : ''}
-            onChange={(e) => onChange(pregunta.questionId, e.target.value)}
-            placeholder="Escribe tu respuesta…"
-            aria-label={pregunta.titulo}
-        />
+        <div
+            className={escala ? 'sf-puntos' : 'sf-opciones'}
+            role="radiogroup"
+            aria-labelledby={tituloId}
+            aria-required={pregunta.required}
+            aria-invalid={falta}
+        >
+            {opciones.map((op) => (
+                <label key={op}>
+                    <input
+                        type="radio"
+                        name={pregunta.questionId}
+                        checked={escala ? Number(valor) === op : valor === op}
+                        onChange={() => onChange(pregunta.questionId, op)}
+                    />
+                    {!escala && <span className="sf-circulo" aria-hidden="true" />}
+                    <span>{op}</span>
+                </label>
+            ))}
+        </div>
     );
 }
 

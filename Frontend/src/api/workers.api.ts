@@ -3,17 +3,6 @@ import { personasApi } from './personas.api';
 import type { Ds44OnboardingOverrides } from './types';
 import type { SignData, Signature, SignatureResult } from './signatures.api';
 
-export interface EnrollmentResult {
-    message: string;
-    personaId: string;
-    habilitado: boolean;
-    firma: {
-        token: string;
-        fecha: string;
-        horario: string;
-    };
-}
-
 export interface Worker {
     personaId: string;
     tenantId: string;
@@ -22,6 +11,10 @@ export interface Worker {
     apellido?: string;
     email?: string;
     fotoPerfil?: string;
+    /** Rol de sistema: código, nombre que le da la empresa y tipo. Falta sin el permiso de ver personas. */
+    rol?: string;
+    rolNombre?: string;
+    rolTipo?: string | null;
     cargo: string;
     fechaEnrolamiento: string;
     signatureToken: string;
@@ -39,6 +32,8 @@ export interface Worker {
     firmas?: Signature[];
     obraIds?: string[];
     asignaciones?: Array<{ obraId: string; cargos: string[]; supervisorPersonaId?: string | null; prevencionistaPersonaId?: string | null; fechaIngreso?: string | null; asignadaPor?: string | null; estado?: string }>;
+    // Trazabilidad de cargo y rol, la escribe el servidor (ver Persona.historialCargoRol).
+    historialCargoRol?: Array<{ en: string | null; cargo: string | null; rol: string | null; inicial?: boolean; cambios?: Array<'cargo' | 'rol'>; por?: { personaId: string; nombre: string | null } }>;
     historialAsignaciones?: Array<{ obraId: string; cargos: string[]; supervisorPersonaId?: string | null; fechaIngreso?: string | null; fechaEgreso?: string | null; asignadaPor?: string | null; finalizadaPor?: string | null; motivo?: string }>;
     evidencias?: Array<{ tipo: string; nombre?: string; emitidoEn?: string; venceEn?: string; origenObraId?: string; estado?: string }>;
     cursos?: Array<{ nombre: string; institucion?: string; fecha?: string; vencimiento?: string }>;
@@ -107,6 +102,17 @@ export const workersApi = {
     setAsignacion: (id: string, obraId: string, cargos: string[], solicitanteId?: string, supervisorPersonaId?: string | null, prevencionistaPersonaId?: string | null) => {
         const tenantId = localStorage.getItem('tenant_id') || '';
         return personasApi.setAsignacion(tenantId, id, obraId, cargos, solicitanteId, supervisorPersonaId, prevencionistaPersonaId);
+    },
+
+    // Solo cuenta como ex quien viene con su `salida`: un backend sin el filtro
+    // `exDeObra` lo ignora y devuelve el listado completo, y sin esta guarda todo
+    // el equipo aparecía como ex trabajador.
+    listExDeObra: async (obraId: string) => {
+        const tenantId = localStorage.getItem('tenant_id') || '';
+        const res = await personasApi.listExDeObra(tenantId, obraId);
+        if (!res.success || !res.data) return res;
+        const personas = (res.data.personas || []).filter((p) => p?.salida?.tipo === 'obra' || p?.salida?.tipo === 'empresa');
+        return { ...res, data: { ...res.data, total: personas.length, personas } };
     },
 
     quitarAsignacion: (id: string, obraId: string, opts?: { solicitanteId?: string; motivo?: string }) => {

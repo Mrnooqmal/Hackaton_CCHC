@@ -43,6 +43,8 @@ const SIN_RESTABLECIMIENTO = '(attribute_not_exists(pinRestablecido) OR pinResta
  *  correcto sin interpretar mensajes. */
 const errorPin = (mensaje, codigo) => Object.assign(new Error(mensaje), { codigo });
 
+const errorDeDatos = (mensaje, extra = {}) => Object.assign(new Error(mensaje), { permanente: true, ...extra });
+
 const temporalDeActivacionVigente = (item, ahora) => Boolean(item.passwordTemporal) && !item.credencialInicial
     && Boolean(item.passwordTemporalVence) && !credenciales.temporalVencida(item, ahora);
 const { fechaHoraChile } = require('../utils/fechaChile');
@@ -53,20 +55,55 @@ const { problemaEdadMinima } = require('../gobernanza/consentimiento');
 /** Lanza un 400 si la fecha de nacimiento es de un menor de edad o no sirve. */
 const exigirEdadMinima = (fechaNacimiento) => {
     const problema = problemaEdadMinima(fechaNacimiento);
-    if (problema) throw Object.assign(new Error(problema), { statusCode: 400, codigo: 'EDAD_MINIMA' });
+    if (problema) throw Object.assign(new Error(problema), { statusCode: 400, codigo: 'EDAD_MINIMA', permanente: true });
 };
 const { llaveDeTenant, PROPOSITOS } = require('../llaveTenant');
 const {
     validateRut, validateRequired, hashPin, verifyPin,
     validatePin, generateSignatureToken, hashPassword, normalizeRol,
 } = require('../utils/validation');
+const { idDeRol } = require('../rolesEmpresa');
 
 const PERSONAS_TABLE = process.env.PERSONAS_TABLE || 'Personas';
+
+/**
+ * Cómo salió una persona de una obra, o null si no es ex trabajadora de ella.
+ *
+ * Es ex trabajadora de la obra quien estuvo en ella y ya no está: la quitaron
+ * de la obra (el tramo quedó en `historialAsignaciones` con su egreso) o la
+ * desvincularon de la empresa (su ficha se conserva con estado 'desvinculado';
+ * la asignación puede seguir anotada, pero ya no trabaja en ninguna obra).
+ * Si la quitaron y después la volvieron a asignar, no es ex: está.
+ */
+function salidaDeObra(persona, obraId) {
+    const tramos = (persona.historialAsignaciones || []).filter((h) => h.obraId === obraId);
+    const ultimoTramo = tramos.sort((a, b) => String(a.fechaEgreso || '').localeCompare(String(b.fechaEgreso || ''))).pop() || null;
+    const estaAsignada = (persona.obraIds || []).includes(obraId);
+    if (persona.estado === 'desvinculado') {
+        if (!estaAsignada && !ultimoTramo) return null;
+        return {
+            tipo: 'empresa',
+            fecha: persona.desvinculacion?.fechaDesvinculacion || persona.fechaTerminoVinculo || ultimoTramo?.fechaEgreso || null,
+            motivo: 'desvinculacion',
+        };
+    }
+    if (estaAsignada || !ultimoTramo) return null;
+    return { tipo: 'obra', fecha: ultimoTramo.fechaEgreso || null, motivo: ultimoTramo.motivo || 'egreso' };
+}
 
 class PersonaService {
     constructor() {
         this.dynamo = docClient;
         this.table = PERSONAS_TABLE;
+    }
+
+    async _idDeRol(tenantId, rol) {
+        if (typeof rol !== 'string' || normalizeRol(rol) === 'admin') return rol;
+        const res = await this.dynamo.send(new GetCommand({
+            TableName: process.env.TENANTS_TABLE || 'Tenants',
+            Key: { PK: `TENANT#${tenantId}`, SK: `METADATA#${tenantId}` },
+        }));
+        return idDeRol(rol.trim(), res.Item);
     }
 
     /**
@@ -156,20 +193,21 @@ class PersonaService {
      */
     async _datosBaseAlta(tenantId, data, { personaId } = {}) {
         const rutValidation = validateRut(data.rut);
-        if (!rutValidation.valid) throw new Error('RUT invalido');
+        if (!rutValidation.valid) throw errorDeDatos('RUT invalido');
         // No hay titulares menores de edad en el sistema: el trabajo en faenas de
         // construcción les está prohibido (lib/gobernanza/consentimiento.js).
         exigirEdadMinima(data.fechaNacimiento);
 
         if (!data.rol || typeof data.rol !== 'string' || !data.rol.trim()) {
-            throw new Error('El campo rol es requerido');
+            throw errorDeDatos('El campo rol es requerido');
         }
 
+        const rol = await this._idDeRol(tenantId, data.rol);
         const resolvedPersonaId = personaId || uuidv4();
         const now = new Date().toISOString();
         // Los roles del sistema tienen permisos predefinidos; los roles personalizados del tenant no.
         // Se normaliza para admitir nombres con mayúsculas o espacios ("Jefe de Obra", "Prevencionista").
-        const rolConfig = ROLES[normalizeRol(data.rol)];
+        const rolConfig = ROLES[normalizeRol(rol)];
         const tieneAccesoWeb = data.tieneAccesoWeb !== undefined ? data.tieneAccesoWeb : Boolean(rolConfig);
 
         const apellidoPaterno = data.apellidoPaterno || '';
@@ -186,7 +224,7 @@ class PersonaService {
             apellido,
             fechaNacimiento: data.fechaNacimiento || null,
             email: correoONada(data.email),
-            rol: data.rol,
+            rol,
             permisos: rolConfig ? rolConfig.permisos : [],
             // El cargo es el oficio DS44 (del catálogo de /onboarding), NO el rol.
             // Si no se indica, queda vacío: antes se rellenaba con el nombre del rol
@@ -244,15 +282,15 @@ class PersonaService {
     async crear(tenantId, data, { personaId } = {}) {
         const validation = validateRequired(data, ['rut', 'nombre', 'rol']);
         if (!validation.valid) {
-            throw new Error(`Campos requeridos faltantes: ${validation.missing.join(', ')}`);
+            throw errorDeDatos(`Campos requeridos faltantes: ${validation.missing.join(', ')}`);
         }
 
         const rutValidation = validateRut(data.rut);
-        if (!rutValidation.valid) throw new Error('RUT invalido');
+        if (!rutValidation.valid) throw errorDeDatos('RUT invalido');
 
         // Verificar unicidad por RUT dentro del tenant (via GSI)
         const existente = await this.getByRut(tenantId, rutValidation.formatted);
-        if (existente) throw new Error('Ya existe una persona con este RUT en este tenant');
+        if (existente) throw errorDeDatos('Ya existe una persona con este RUT en este tenant', { tipoFallo: 'duplicado' });
 
         const { personaData } = await this._datosBaseAlta(tenantId, data, { personaId });
         const persona = new Persona(personaData);
@@ -476,7 +514,7 @@ class PersonaService {
             filterExpression += filterExpression ? ' AND #estado = :estado' : '#estado = :estado';
             expressionNames['#estado'] = 'estado';
             expressionValues[':estado'] = filters.estado;
-        } else {
+        } else if (!filters.incluirDesvinculadas) {
             // Por defecto excluir personas desvinculadas
             filterExpression += filterExpression ? ' AND #estado <> :desvinculado' : '#estado <> :desvinculado';
             expressionNames['#estado'] = 'estado';
@@ -514,8 +552,12 @@ class PersonaService {
     /**
      * Actualizar datos de una persona
      */
-    async actualizar(tenantId, personaId, updates) {
+    async actualizar(tenantId, personaId, updates, { actor = null } = {}) {
         if (updates.fechaNacimiento) exigirEdadMinima(updates.fechaNacimiento);
+        if (typeof updates.rol === 'string') updates = { ...updates, rol: await this._idDeRol(tenantId, updates.rol) };
+        // El historial de cargo/rol lo escribe solo el servidor: lo que mande el
+        // cliente con ese nombre se ignora (no está en allowedFields).
+        const historialCargoRol = await this._historialCargoRolTrasCambio(tenantId, personaId, updates, actor);
         const allowedFields = ['nombre', 'apellido', 'apellidoPaterno', 'apellidoMaterno', 'email',
             'fechaNacimiento', 'fotoPerfil',
             'rol', 'cargo', 'estado', 'preferencias', 'obraIds', 'asignaciones', 'historialAsignaciones', 'evidencias',
@@ -561,6 +603,12 @@ class PersonaService {
             }
         }
 
+        if (historialCargoRol) {
+            updateExpressions.push('#historialCargoRol = :historialCargoRol');
+            expressionNames['#historialCargoRol'] = 'historialCargoRol';
+            expressionValues[':historialCargoRol'] = historialCargoRol;
+        }
+
         if (updateExpressions.length === 0 && quitar.length === 0) throw new Error('No hay campos para actualizar');
 
         // Reloj de la conservación: el plazo de retención de la evidencia de una
@@ -602,6 +650,39 @@ class PersonaService {
         }));
 
         return this._hidratar(Persona.fromDynamoItem(result.Attributes));
+    }
+
+    /**
+     * Si `updates` cambia de verdad el cargo o el rol de la persona, devuelve su
+     * historial de cargo/rol con la entrada nueva al final; si no cambia nada
+     * (p. ej. el formulario de la ficha reenvía el mismo cargo), null.
+     *
+     * Antes del primer cambio el historial está vacío: entonces se escribe
+     * primero el estado previo, fechado en la creación de la persona, para que
+     * el registro parta de cómo existía en el sistema y no del primer cambio.
+     */
+    async _historialCargoRolTrasCambio(tenantId, personaId, updates, actor) {
+        if (updates.cargo === undefined && updates.rol === undefined) return null;
+        const actual = await this.getById(personaId);
+        if (!actual) return null;
+        const cargoAntes = actual.cargo || null;
+        // Un rol guardado por nombre (anterior a guardar el id) no es un cambio
+        // si resuelve al mismo id que llega ahora.
+        const rolAntes = (updates.rol !== undefined && actual.rol ? await this._idDeRol(tenantId, actual.rol) : actual.rol) || null;
+        const cargo = updates.cargo !== undefined ? (updates.cargo || null) : cargoAntes;
+        const rol = updates.rol !== undefined ? (updates.rol || null) : rolAntes;
+        const cambios = [cargo !== cargoAntes && 'cargo', rol !== rolAntes && 'rol'].filter(Boolean);
+        if (cambios.length === 0) return null;
+
+        const previo = Array.isArray(actual.historialCargoRol) ? actual.historialCargoRol : [];
+        const inicial = previo.length ? [] : [{
+            en: actual.createdAt || null, cargo: cargoAntes, rol: rolAntes, inicial: true,
+        }];
+        const entrada = {
+            en: new Date().toISOString(), cargo, rol, cambios,
+            ...(actor?.personaId ? { por: { personaId: actor.personaId, nombre: actor.nombre || null } } : {}),
+        };
+        return [...previo, ...inicial, entrada];
     }
 
     /**
@@ -1114,12 +1195,15 @@ class PersonaService {
         return { correo: r.sent ? 'enviado' : (r.code === 'DIRECCION_SUPRIMIDA' ? 'suprimido' : 'fallido'), vence };
     }
 
-    async reactivarInicial(tenantId, personaId, { actor, origen = null, ahora = new Date() }) {
+    async reactivarInicial(tenantId, personaId, { actor, origen = null, ahora = new Date(), vistoEn }) {
         if (!actor?.id || !actor?.nombre) throw errorPin('Falta quién reactiva el acceso inicial', 'TEMPORAL_SIN_ACTOR');
         const auditoria = require('../gobernanza/auditoria');
 
         const item = await this.getItemById(personaId);
         if (!item || item.tenantId !== tenantId) throw errorPin('Persona no encontrada', 'PERSONA_NO_ENCONTRADA');
+        if (vistoEn !== undefined && (item.updatedAt ?? null) !== vistoEn) {
+            throw errorPin('La cuenta de esta persona cambió mientras se procesaba la solicitud. Revisa su estado y vuelve a intentar.', 'TEMPORAL_CONFLICTO');
+        }
         if (!item.tieneAccesoWeb) throw errorPin('Esta persona no tiene acceso web.', 'SIN_ACCESO_WEB');
         if (!credenciales.pendienteDeActivacion(item)) {
             throw errorPin('Esta persona ya eligió su contraseña: su acceso está activado.', 'TEMPORAL_CONFLICTO');
@@ -1174,6 +1258,7 @@ class PersonaService {
                             ConditionExpression: [
                                 item.passwordHash ? 'passwordHash = :anterior' : '(attribute_not_exists(passwordHash) OR passwordHash = :nulo)',
                                 credenciales.CONDICION_PENDIENTE,
+                                ...(vistoEn === undefined ? [] : [vistoEn === null ? 'attribute_not_exists(updatedAt)' : 'updatedAt = :visto']),
                             ].join(' AND '),
                             ExpressionAttributeValues: {
                                 ':hash': passwordHash,
@@ -1183,6 +1268,7 @@ class PersonaService {
                                 ':vacia': [],
                                 ':evento': [evento],
                                 ...(item.passwordHash ? { ':anterior': item.passwordHash } : { ':nulo': null }),
+                                ...(vistoEn ? { ':visto': vistoEn } : {}),
                             },
                         },
                     },
@@ -1342,4 +1428,4 @@ class PersonaService {
     }
 }
 
-module.exports = { PersonaService };
+module.exports = { PersonaService, salidaDeObra };

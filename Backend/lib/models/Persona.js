@@ -95,6 +95,13 @@ class Persona {
         // que reflejan SOLO las obras activas.
         this.historialAsignaciones = Array.isArray(data.historialAsignaciones) ? data.historialAsignaciones : [];
 
+        // Trazabilidad de cargo y rol (append-only): cada cambio real de uno u otro
+        // agrega { en, cargo, rol, cambios: ['cargo'|'rol'], por: { personaId, nombre } }.
+        // La primera entrada (`inicial: true`) es el estado con que la persona
+        // existía antes de su primer cambio, fechada en su creación. Sin entradas,
+        // la ficha muestra ese mismo estado inicial derivado de createdAt.
+        this.historialCargoRol = Array.isArray(data.historialCargoRol) ? data.historialCargoRol : [];
+
         // Evidencias persona-level con vigencia (examen de altura, SPDC anual, etc.).
         // Reutilizables entre obras mientras estén vigentes — no se re-piden por obra.
         // [{ tipo, fileKey?, nombre?, emitidoEn?, venceEn?, origenObraId?, estado }]
@@ -360,6 +367,7 @@ class Persona {
             obraIds: this.obraIds,
             asignaciones: this.asignaciones,
             historialAsignaciones: this.historialAsignaciones,
+            historialCargoRol: this.historialCargoRol,
             evidencias: this.evidencias,
             contactoEmergencia: this.contactoEmergencia,
             nivelEscolar: this.nivelEscolar,
@@ -435,6 +443,7 @@ class Persona {
             obraIds: this.obraIds,
             asignaciones: this.asignaciones,
             historialAsignaciones: this.historialAsignaciones,
+            historialCargoRol: this.historialCargoRol,
             evidencias: this.evidencias,
             contactoEmergencia: this.contactoEmergencia,
             nivelEscolar: this.nivelEscolar,

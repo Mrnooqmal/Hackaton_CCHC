@@ -320,6 +320,12 @@ function evaluarCompletitud(definiciones, ctx = {}) {
             // "Pendiente de firma" en vez de "Incompleto". El estado sigue siendo
             // Parcial, así que pesa igual en el porcentaje.
             pendienteFirma: resultado?.estado === ESTADO_REQUISITO.PARCIAL && Boolean(resultado?.pendienteFirma),
+            // Requisito que se activa con un hecho (prescripción, riesgo grave,
+            // examen, desviación) y todavía no ocurre ninguno. Está fuera del
+            // porcentaje como cualquier NoAplica, pero la pantalla y el export lo
+            // llaman "Sin registros" y conservan la carga: no es una exención,
+            // es que aún no hay nada que acreditar.
+            sinRegistros: resultado?.estado === ESTADO_REQUISITO.NO_APLICA && Boolean(resultado?.sinRegistros),
             // Qué declaración de la obra decide si este requisito corresponde, y
             // cómo quedó esa decisión. Viaja para que la pantalla pueda PEDIR el
             // dato cuando falta: sin esto, un requisito en `verificar` se quedaría

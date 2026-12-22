@@ -333,9 +333,12 @@ test('un origen fuera del Art. 70 se rechaza', () => {
     assert.ok(PRE.validarPrescripcion(presc({ origen: 'ElJefe' }), AHORA).some((e) => /Origen inválido/.test(e)));
 });
 
-test('ítem 58: sin prescripciones registradas queda Cumplido con la razón (D6)', () => {
+test('ítem 58: sin prescripciones registradas sale del porcentaje con la razón (D6)', () => {
+    // Nada que incumplir, pero tampoco nada que acreditar: no puede sumar un
+    // verde a una obra recién creada.
     const r = evaluarItem58({ prescripciones: [] });
-    assert.equal(r.estado, E.CUMPLIDO);
+    assert.equal(r.estado, E.NO_APLICA);
+    assert.equal(r.sinRegistros, true);
     assert.match(r.detalle, /Sin prescripciones registradas/);
 });
 

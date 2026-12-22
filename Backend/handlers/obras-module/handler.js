@@ -9,11 +9,28 @@ const { IncidentsRepository } = require('../incidents-module/incidents.repositor
 const { TenantService } = require('../../lib/services/TenantService');
 const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
+const auditoria = require('../../lib/gobernanza/auditoria');
 const { tenantIdDeSesion, conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { conNeutro } = require('../../lib/degradacion');
 const { evaluarCierre } = require('../../lib/casos-servidor');
+const { nombradorDeCargos } = require('../../lib/ds44');
 const { PERMISO_CLASIFICAR, esHallazgo } = require('../../lib/casos');
 const { conAuditoriaSalud, anotarAccesoSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
+
+const ESTADO_POR_ERROR_DE_PIN = {
+    PIN_ACTUAL_REQUERIDO: 400,
+    // No 401: el cliente lo leería como sesión vencida.
+    PIN_ACTUAL_INCORRECTO: 400,
+    PIN_NO_CONFIGURADO: 409,
+    PIN_BLOQUEADO: 423,
+};
+
+/** La frase que hay que escribir para eliminar. Espejo de EliminarObraModal.tsx. */
+const fraseParaEliminar = (nombre) => `Confirmo que deseo eliminar la obra ${nombre}`;
+const mismaFrase = (a, b) => {
+    const limpia = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+    return limpia(a) === limpia(b);
+};
 
 const respuestaErrorDeFirma = (firmaErr) => {
     if (firmaErr.codigo === 'PIN_BLOQUEADO') return error(firmaErr.message, 423);
@@ -128,6 +145,10 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 return error('No tienes permiso para crear obras', 403);
             }
 
+            if (body.fechaInicio === undefined || body.fechaInicio === null || String(body.fechaInicio).trim() === '') {
+                return error('La fecha de inicio de la obra es obligatoria.', 400);
+            }
+
             const obra = await obraService.crear(tenantId, body);
             return created({
                 message: 'Obra creada exitosamente',
@@ -175,6 +196,44 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 obra: obra.toSafeFormat(),
                 ...(asignacion ? { asignacion } : {}),
             });
+        }
+
+        // POST /obras/{id}/eliminar — Eliminar la obra de la plataforma.
+        //
+        // Body: { confirmacion, pin }. La frase y el PIN se comprueban acá y no
+        // solo en la pantalla. POST y no DELETE: lleva el PIN en el cuerpo y el
+        // cliente no repite los POST por su cuenta.
+        if (method === 'POST' && obraId && action === 'eliminar') {
+            if (!sesion) return sesionRes.respuesta;
+            if (!puede(PERMISSIONS.OBRAS_ELIMINAR)) return error('No tienes permiso para eliminar obras', 403);
+            const obra = await obraDelTenant(obraId);
+            if (!obra) return error('Obra no encontrada', 404);
+            const body = JSON.parse(event.body || '{}');
+            if (!mismaFrase(body.confirmacion, fraseParaEliminar(obra.nombre))) {
+                return error('La frase de confirmación no coincide con el nombre de la obra.', 400);
+            }
+            try {
+                await obraService.personaService.verificarPinActual(sesion.personaId, body.pin, { personaId: sesion.personaId });
+            } catch (err) {
+                const estado = ESTADO_POR_ERROR_DE_PIN[err.codigo];
+                if (!estado) throw err;
+                return error(err.codigo === 'PIN_ACTUAL_INCORRECTO' ? 'PIN incorrecto' : err.message, estado);
+            }
+
+            // Primero el equipo y al final la obra: si algo falla a medias, la obra
+            // sigue a la vista y basta con repetir. Al revés quedaría gente
+            // asignada a una obra que ya no se puede abrir.
+            const { retirarEquipoDeObra } = require('../personas-module/handler');
+            const personas = await retirarEquipoDeObra({ tenantId, obraId, finalizadaPor: sesion.personaId });
+            await obraService.eliminar(tenantId, obraId, sesion.personaId);
+            await auditoria.registrar({
+                tenantId, operacion: 'admin.obra_eliminada',
+                actor: { tipo: 'persona', id: sesion.personaId, rol: sesion.rol },
+                recurso: { tipo: 'obra', id: obraId },
+                origen: auditoria.origenDe(event),
+                detalle: { personas },
+            });
+            return success({ message: 'Obra eliminada', obraId, personasRetiradas: personas });
         }
 
         // POST /obras/{id}/avanzar-fase — Avanzar fase constructiva
@@ -344,6 +403,8 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                 ipAddress: event.requestContext?.http?.sourceIp || 'unknown',
                 userAgent: event.headers?.['user-agent'] || event.headers?.['User-Agent'] || 'unknown'
             };
+            // Si el catálogo no se puede leer, no se firma: el cargo quedaría mal escrito para siempre.
+            const empresa = await tenantService.getById(tenantId);
             let resultado;
             try {
                 resultado = await registroService.generarInformeInvestigacion({
@@ -352,7 +413,8 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
                     incident,
                     firmante,
                     metodo: 'PIN',
-                    contexto
+                    contexto,
+                    nombreCargo: nombradorDeCargos(empresa?.reglas)
                 });
             } catch (firmaErr) {
                 return respuestaErrorDeFirma(firmaErr);
@@ -379,6 +441,6 @@ module.exports.obrasHandler = conAuditoriaSalud(async (event) => {
         return error('Ruta no encontrada', 404);
     } catch (err) {
         console.error('Error in obras handler:', err);
-        return error(err.message, 500);
+        return error(err.message, err.statusCode === 400 ? 400 : 500);
     }
 });

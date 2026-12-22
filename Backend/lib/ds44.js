@@ -169,7 +169,12 @@ const CARGO_LABEL_INDEX = DS44_CARGOS.reduce((acc, c) => { acc[c.codigo] = c.lab
 
 const getCargoLabel = (codigo) => (codigo ? (CARGO_LABEL_INDEX[codigo] || codigo) : '');
 
-const normalizeCargoCodigo = (input) => {
+/**
+ * El cargo de fábrica que sugiere un texto libre («carpintero de seguridad» →
+ * CARPINTERO). Solo conoce los cargos del sistema: para resolver el cargo de una
+ * empresa está `resolverCargo`, que mira primero su catálogo.
+ */
+const cargoDeFabrica = (input) => {
     if (!input) return 'OTRO';
     const raw = String(input).trim();
     if (CARGO_LABEL_INDEX[raw]) return raw;
@@ -187,6 +192,104 @@ const normalizeCargoCodigo = (input) => {
     if (n.includes('electricista')) return 'ELECTRICISTA';
     if (n.includes('ayudante')) return 'AYUDANTE';
     return 'OTRO';
+};
+
+/** Para comparar nombres de cargo: sin mayúsculas, tildes ni espacios de más. */
+const claveCargo = (texto) => String(texto ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+/** El catálogo de cargos de la empresa, o el de fábrica si todavía no guarda uno. */
+const catalogoDeCargos = (catalog) => (Array.isArray(catalog) && catalog.length ? catalog : DS44_CARGOS);
+
+/**
+ * El código del cargo que nombra `input` (un código o un nombre) en el catálogo
+ * de la empresa, o null si no es ninguno de sus cargos.
+ *
+ * Adivinar por palabras es lo último, y solo lleva a cargos que conservan su
+ * nombre de fábrica: si la empresa llamó «Enfierrador» a JORNAL_ASEO, «jornal de
+ * aseo» ya no es ese cargo.
+ */
+const resolverCargo = (input, catalog) => {
+    const texto = String(input ?? '').trim();
+    if (!texto) return null;
+    const lista = catalogoDeCargos(catalog);
+    const clave = claveCargo(texto);
+    const exacto = lista.find((c) => c.codigo === texto)
+        || lista.find((c) => claveCargo(c.label) === clave)
+        || lista.find((c) => String(c.codigo).toLowerCase() === texto.toLowerCase());
+    if (exacto) return exacto.codigo;
+    const sugerido = cargoDeFabrica(texto);
+    if (sugerido === 'OTRO') return null;
+    return lista.some((c) => c.codigo === sugerido && claveCargo(c.label) === claveCargo(getCargoLabel(sugerido))) ? sugerido : null;
+};
+
+/** Como `resolverCargo`, pero siempre da un código: lo que no está en el catálogo cae al de fábrica. */
+const normalizeCargoCodigo = (input, catalog) => resolverCargo(input, catalog) || cargoDeFabrica(input);
+
+/** El nombre con que se muestra un cargo. El código es interno: no se le enseña a nadie. */
+const nombreDeCargo = (codigo, catalog) =>
+    catalogoDeCargos(catalog).find((c) => c.codigo === codigo)?.label || getCargoLabel(codigo);
+
+/** `nombreDeCargo` con las reglas de una empresa: también recuerda los cargos que quitó. */
+const nombradorDeCargos = (reglas) => (codigo) =>
+    catalogoDeCargos(reglas?.cargos).find((c) => c.codigo === codigo)?.label || reglas?.cargosEliminados?.[codigo] || getCargoLabel(codigo);
+
+/** Qué pasa con el cargo escrito en una planilla que no calza con ninguno de la empresa; null si calza. */
+const avisoCargoDesconocido = (texto, catalog) => {
+    if (!String(texto ?? '').trim()) return null;
+    const lista = catalogoDeCargos(catalog);
+    const clave = claveCargo(texto);
+    if (lista.some((c) => c.codigo === texto || claveCargo(c.label) === clave)) return null;
+    const codigo = resolverCargo(texto, catalog);
+    return `El cargo «${texto}» no está entre los de la empresa: ${codigo ? `quedará como «${nombreDeCargo(codigo, catalog)}»` : 'quedará sin cargo'}`;
+};
+
+/**
+ * Con qué nombre recordar los cargos que se quitan: las fichas y los historiales
+ * guardan el código, y deben seguir mostrando el nombre que tenía en la empresa.
+ */
+const nombresDeEliminados = (previos, antes, ahora) => {
+    const vigentes = new Set(ahora.map((c) => c.codigo));
+    const nombres = { ...(previos || {}) };
+    for (const c of antes) nombres[c.codigo] = c.label;
+    return Object.fromEntries(Object.entries(nombres).filter(([codigo]) => !vigentes.has(codigo)));
+};
+
+/** Los cargos que una persona tiene hoy, tal como se guardaron: el de su ficha y los de cada obra. */
+const cargosGuardados = (persona) =>
+    [...new Set([persona?.cargo, ...(persona?.asignaciones || []).flatMap((a) => a.cargos || [])].filter(Boolean))];
+
+/** Quiénes tienen cada cargo: { codigo: [{ personaId, nombre }] }. Sin entrada, nadie. */
+const personasPorCargo = (personas, catalog) => {
+    const por = {};
+    for (const p of personas || []) {
+        const codigos = new Set(cargosGuardados(p).map((c) => resolverCargo(c, catalog)).filter(Boolean));
+        for (const codigo of codigos) {
+            (por[codigo] ||= []).push({ personaId: p.personaId, nombre: `${p.nombre || ''} ${p.apellido || ''}`.trim() });
+        }
+    }
+    return por;
+};
+
+/**
+ * Los cargos de un documento de onboarding, como códigos del catálogo.
+ *
+ * Hasta diciembre de 2026 los cargos creados por la empresa se anotaban como el
+ * de fábrica que más se les parecía («ENFIERRADOR» quedó como OTRO). Esos
+ * documentos se reconocen por la persona a la que pertenecen, sin reescribirlos.
+ */
+const cargosDeDocumento = (doc, catalog, cargosPersona = []) => {
+    const origen = Array.isArray(doc.cargosOrigen) && doc.cargosOrigen.length
+        ? doc.cargosOrigen
+        : (doc.cargo ? String(doc.cargo).split(',') : []);
+    const cargos = origen.map((c) => String(c).trim()).filter(Boolean).flatMap((c) => {
+        const mal = cargosPersona
+            .filter((p) => p !== c && cargoDeFabrica(p) === c)
+            .map((p) => resolverCargo(p, catalog))
+            .filter((p) => p && p !== c);
+        if (!mal.length) return [normalizeCargoCodigo(c, catalog)];
+        return cargosPersona.includes(c) ? [c, ...mal] : mal;
+    });
+    return [...new Set(cargos)];
 };
 
 const isCargoLegacy = (codigo) => Boolean((DS44_CARGOS.find((x) => x.codigo === codigo) || {}).legacy);
@@ -253,19 +356,21 @@ const esEvidenciaReutilizable = (item) =>
 // Garantiza forma consistente y evita persistir basura. Lanza Error si inválido.
 const sanitizeCargoCatalog = (catalog) => {
     if (!Array.isArray(catalog)) throw new Error('cargos debe ser una lista');
+    // Sin ninguno, la empresa volvería a ver los de fábrica.
+    if (!catalog.length) throw new Error('Debe quedar al menos un cargo');
     const codigos = new Set();
     return catalog.map((c, i) => {
         const codigo = String(c?.codigo || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
         const label = String(c?.label || '').trim();
         if (!codigo) throw new Error(`Cargo ${i + 1}: código requerido`);
         if (!label) throw new Error(`Cargo ${i + 1}: nombre requerido`);
-        if (codigos.has(codigo)) throw new Error(`Código duplicado: ${codigo}`);
+        if (codigos.has(codigo)) throw new Error(`El cargo «${label}» está repetido`);
         codigos.add(codigo);
         const kit = Array.isArray(c?.kit) ? c.kit : [];
         const keys = new Set();
         const kitSan = kit.map((it, j) => {
             const key = String(it?.key || it?.tipo || `ITEM_${j}`).trim();
-            if (keys.has(key)) throw new Error(`${codigo}: ítem duplicado ${key}`);
+            if (keys.has(key)) throw new Error(`Cargo «${label}»: el ítem «${String(it?.titulo || key).trim()}» está repetido`);
             keys.add(key);
             return {
                 key,
@@ -297,6 +402,14 @@ module.exports = {
     DS44_KIT_GENERICO,
     getCargoLabel,
     normalizeCargoCodigo,
+    resolverCargo,
+    nombreDeCargo,
+    nombradorDeCargos,
+    avisoCargoDesconocido,
+    personasPorCargo,
+    nombresDeEliminados,
+    catalogoDeCargos,
+    cargosDeDocumento,
     isCargoLegacy,
     resolveCargoKit,
     buildDefaultCargoCatalog,

@@ -11,6 +11,9 @@ export interface TenantCargo {
     kit: Ds44KitItem[];
 }
 
+/** Quiénes tienen cada cargo, por código. Un cargo sin entrada no lo tiene nadie. */
+export type PersonasPorCargo = Record<string, { personaId: string; nombre: string }[]>;
+
 // ========================================
 // TENANT TYPES
 // ========================================
@@ -189,8 +192,10 @@ export const tenantsApi = {
 
     // Catálogo de cargos del tenant. `sembrado: true` ⇒ aún es la semilla EBCO
     // (no persistida); el constructor la guarda con saveCargos.
-    getCargos: (id: string) =>
-        apiRequest<{ cargos: TenantCargo[]; sembrado: boolean }>(`/tenants/${id}/cargos`),
+    // `conPersonas` agrega quiénes tienen cada cargo (para quien los administra).
+    getCargos: (id: string, { conPersonas = false } = {}) =>
+        apiRequest<{ cargos: TenantCargo[]; sembrado: boolean; eliminados?: Record<string, string>; personas?: PersonasPorCargo }>(
+            `/tenants/${id}/cargos${conPersonas ? '?conPersonas=1' : ''}`),
 
     saveCargos: (id: string, cargos: TenantCargo[]) =>
         apiRequest<{ message: string; cargos: TenantCargo[]; documentosSincronizados?: number }>(`/tenants/${id}/cargos`, {

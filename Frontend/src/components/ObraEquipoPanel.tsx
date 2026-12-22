@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { mensajeDeError } from '../api/client';
 import { LARGO_PIN } from '../utils/pin';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { documentsApi, obrasApi, workersApi } from '../api/client';
 import { tenantsApi, type TenantRole } from '../api/tenants.api';
@@ -266,7 +266,7 @@ function GestionConfirmModal({
 export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const { user, hasPermission } = useAuth();
     const navigate = useNavigate();
-    const { options: cargoOptions } = useCargoCatalog();
+    const { options: cargoOptions, nombreCargo } = useCargoCatalog();
     const { setSelectedObraId } = useObraContext();
 
     const canAsignar = hasPermission(PERMISSIONS.OBRA_ASIGNAR_TRABAJADORES);
@@ -281,6 +281,10 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const [updating, setUpdating] = useState<string | null>(null);
     // "Dar de baja" pide confirmación (H-04): antes daba de baja al primer clic.
     const [bajaPendiente, setBajaPendiente] = useState<any | null>(null);
+    // Ex trabajadores de la obra: los quitaron de ella o los desvincularon de la
+    // empresa. Sus fichas se conservan y se siguen abriendo.
+    const [exTrabajadores, setExTrabajadores] = useState<any[]>([]);
+    const [verTodosEx, setVerTodosEx] = useState(false);
     // Personas de la empresa ocultas por una solicitud del titular (solo el número).
     const [bloqueadas, setBloqueadas] = useState(0);
     const [toast, setToast] = useState<string | null>(null);
@@ -362,10 +366,20 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
         };
     }, [!!poolCardAction]);
 
+    const cargarEx = async () => {
+        if (!obraId) return;
+        const res = await workersApi.listExDeObra(obraId).catch(() => null);
+        // Además de la guarda de la API: quien sigue en esta obra nunca es ex.
+        if (res?.success && res.data) setExTrabajadores((res.data.personas || []).filter((p: any) => !(p.obraIds || []).includes(obraId) || p.estado === 'desvinculado'));
+    };
+
     const reloadWorkers = async () => {
         const res = await workersApi.list();
         if (res.success && res.data) { setWorkers(res.data as any[]); setBloqueadas((res as any).bloqueadas || 0); }
+        void cargarEx();
     };
+
+    useEffect(() => { void cargarEx(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [obraId]);
 
     useEffect(() => {
         if (!obraId) return;
@@ -1075,7 +1089,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
     const renderCard = (w: any, opts: { isSup?: boolean; isDraggable?: boolean } = {}) => {
         const { isSup = false, isDraggable = false } = opts;
         const currCargos = cargosActuales(w);
-        const cargoLabels = currCargos.map((c) => cargoOptions.find((o) => o.value === c)?.label || c);
+        const cargoLabels = currCargos.map((c) => nombreCargo(c));
         const isDragging = dragIds.includes(w.personaId);
         const isMenuOpen = cardAction?.worker.personaId === w.personaId;
         const selPuede = seleccionando && seleccionable(w);
@@ -1235,7 +1249,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
         const isDirty = !!assignCargos[w.personaId];
         const roleId = currentRoleId(w);
         const sup = supervisorDe(w) || '';
-        const cargoLabels = currCargos.map((c) => cargoOptions.find((o) => o.value === c)?.label || c);
+        const cargoLabels = currCargos.map((c) => nombreCargo(c));
         const isDragging = dragIds.includes(w.personaId);
         const selPuede = seleccionando && seleccionable(w);
         const marcada = selPuede && seleccion.has(w.personaId);
@@ -1696,6 +1710,46 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                             </details>
                         )}
                     </div>
+                )}
+
+                {/* Ex trabajadores: estuvieron en esta obra y ya no están. Se
+                    pueden abrir para ver sus historiales; no se arrastran ni se
+                    seleccionan, porque ya no son parte del equipo. */}
+                {exTrabajadores.length > 0 && (
+                    <section aria-label="Ex trabajadores" className="eq-ex">
+                        <div className="eq-section-head">
+                            <span className="eq-section-title">Ex trabajadores</span>
+                            <span className="eq-section-sub">Ya no están en esta obra. Abre su ficha para ver sus historiales.</span>
+                            <span className="eq2-crew-spacer" />
+                            <span className="eq-ex-count">{exTrabajadores.length}</span>
+                        </div>
+                        <div className="eq-ex-lista">
+                            {(verTodosEx ? exTrabajadores : exTrabajadores.slice(0, 5)).map((p) => {
+                                const fecha = p.salida?.fecha
+                                    ? new Date(p.salida.fecha).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' })
+                                    : null;
+                                const como = p.salida?.tipo === 'empresa'
+                                    ? `Se eliminó de la empresa${fecha ? ` el ${fecha}` : ''}`
+                                    : `Salió de la obra${fecha ? ` el ${fecha}` : ''}${p.salida?.motivo && p.salida.motivo !== 'egreso' ? ` · ${p.salida.motivo}` : ''}`;
+                                return (
+                                    <Link key={p.personaId} to={`/personas/${p.rut}`} className="eq-ex-fila">
+                                        <PersonaAvatar w={p} className="eq2-row-avatar eq2-row-avatar--inactive" />
+                                        <span className="eq-ex-texto">
+                                            <span className="eq-ex-nombre">{p.nombre} {p.apellido || ''}</span>
+                                            <span className="eq-ex-meta">{como}</span>
+                                        </span>
+                                        <span className="eq-ex-pildora">Ex trabajador</span>
+                                        <FiChevronRight size={15} className="eq-ex-chevron" aria-hidden="true" />
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                        {exTrabajadores.length > 5 && (
+                            <button type="button" className="eq-ex-mas" onClick={() => setVerTodosEx((v) => !v)}>
+                                {verTodosEx ? 'Ver menos' : `Ver los ${exTrabajadores.length}`}
+                            </button>
+                        )}
+                    </section>
                 )}
 
                 {/* Personas de la empresa que no están en esta obra: el origen del
@@ -2208,7 +2262,7 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                         cargoDe={(w) => {
                             const cs = cargosActuales(w);
                             return cs.length
-                                ? cs.map((c) => cargoOptions.find((o) => o.value === c)?.label || c).join(' · ')
+                                ? cs.map((c) => nombreCargo(c)).join(' · ')
                                 : (w.rolNombre || '');
                         }}
                     />
@@ -2877,6 +2931,32 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                     overflow: hidden; text-overflow: ellipsis;
                 }
                 .eq-team-meta { font-size: var(--text-xs); color: var(--text-muted); margin-top: 1px; }
+
+                /* ── Ex trabajadores ─────────────────────────────────────── */
+                .eq-ex-count {
+                    padding: 1px 8px; border-radius: 999px; background: var(--surface-hover);
+                    font-size: 11.5px; font-weight: 700; color: var(--text-secondary); font-variant-numeric: tabular-nums;
+                }
+                .eq-ex-lista { border: 1px solid var(--surface-border); border-radius: 12px; overflow: hidden; }
+                .eq-ex-fila {
+                    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 16px; align-items: center; gap: 14px;
+                    padding: 10px var(--space-4); border-top: 1px solid var(--surface-border);
+                    color: inherit; text-decoration: none; transition: background 0.12s;
+                }
+                .eq-ex-fila:first-child { border-top: none; }
+                .eq-ex-fila:hover { background: var(--surface-hover); }
+                .eq-ex-fila:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+                .eq-ex-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+                .eq-ex-nombre { font-size: 13.5px; font-weight: 500; color: var(--text-secondary); }
+                .eq-ex-meta { font-size: 12px; color: var(--text-muted); }
+                .eq-ex-pildora {
+                    padding: 2px 10px; border: 1px solid var(--surface-border); border-radius: 999px;
+                    font-size: 11.5px; font-weight: 500; color: var(--text-secondary); white-space: nowrap;
+                }
+                .eq-ex-chevron { color: var(--text-muted); }
+                .eq-ex-mas { margin-top: 10px; padding: 0; border: none; background: none; font-family: inherit; font-size: 12.5px; color: var(--accent-text); cursor: pointer; }
+                .eq-ex-mas:hover { text-decoration: underline; }
+                @media (max-width: 560px) { .eq-ex-pildora { display: none; } }
 
                 /* ── Dados de baja ───────────────────────────────────────── */
                 .eq-baja-summary {

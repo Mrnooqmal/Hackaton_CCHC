@@ -86,6 +86,10 @@ export interface RequisitoFuf {
     /** Parcial que solo espera firmas de los firmantes asignados: se muestra como
      *  "Pendiente de firma". Pesa igual que cualquier Parcial en el porcentaje. */
     pendienteFirma?: boolean;
+    /** NoAplica de un requisito que se activa con un hecho que aún no ocurre
+     *  (prescripción, riesgo grave, examen, desviación). Fuera del porcentaje,
+     *  pero se llama "Sin registros" y conserva la carga del primer registro. */
+    sinRegistros?: boolean;
 }
 
 export type AccionRequisito =

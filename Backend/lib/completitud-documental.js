@@ -294,12 +294,13 @@ function evaluarItem1(ctx) {
 /**
  * Art. 70. La obligación es IMPLEMENTAR lo que se prescriba, así que sin
  * prescripciones registradas no hay nada que incumplir (duda D6, default del
- * encargo). Se declara la razón para que no parezca un verde vacío.
+ * encargo), ni nada que acreditar: sale del denominador hasta que llegue la
+ * primera (mismo criterio que `porEvento` en completitud-operacion.js).
  */
 function evaluarItem58(ctx) {
     const pres = ctx.prescripciones || [];
     if (pres.length === 0) {
-        return { estado: E.CUMPLIDO, detalle: 'Sin prescripciones registradas en el período.' };
+        return { estado: E.NO_APLICA, sinRegistros: true, detalle: 'Sin prescripciones registradas en el período.' };
     }
     const vencidas = pres.filter((p) => p.estado === 'Vencida').length;
     const pendientes = pres.filter((p) => p.estado === 'Pendiente').length;
@@ -520,6 +521,10 @@ function evaluarItem60(_ctx, requisitos = []) {
     const sinRespaldo = exigibles.filter((r) => r.estado === E.PENDIENTE || r.estado === E.VENCIDO);
     if (sinRespaldo.length === 0) {
         return { estado: E.CUMPLIDO, detalle: `Los ${exigibles.length} requisitos exigibles tienen respaldo en el repositorio.` };
+    }
+    // Sin un solo respaldo no hay registro a medias: no hay registro.
+    if (sinRespaldo.length === exigibles.length) {
+        return { estado: E.PENDIENTE, detalle: `Ninguno de los ${exigibles.length} requisitos exigibles tiene respaldo cargado.` };
     }
     return {
         estado: E.PARCIAL,

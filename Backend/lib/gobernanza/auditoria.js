@@ -107,6 +107,7 @@ const OPERACIONES = {
     'derechos.oposicion_retirada': CATEGORIAS.DERECHOS,
     'derechos.supresion_ejecutada': CATEGORIAS.DERECHOS,
     'datos.modificacion': CATEGORIAS.DATOS,
+    'caso.reclasificacion': CATEGORIAS.DATOS,
     // Lecturas de datos personales (punto 6 del simulacro: sin estas, una cuenta
     // comprometida podía llevarse el directorio completo y la auditoría solo
     // decía que había iniciado sesión).
@@ -115,6 +116,8 @@ const OPERACIONES = {
     'datos.descarga_documento': CATEGORIAS.ACCESO,
     'admin.cambio_rol': CATEGORIAS.ADMINISTRACION,
     'admin.roles_empresa': CATEGORIAS.ADMINISTRACION,
+    'admin.obra_eliminada': CATEGORIAS.ADMINISTRACION,
+    'admin.encuesta_eliminada': CATEGORIAS.ADMINISTRACION,
     'contencion.revocar_sesiones': CATEGORIAS.CONTENCION,
     'contencion.suspender_cuenta': CATEGORIAS.CONTENCION,
     'contencion.reactivar_cuenta': CATEGORIAS.CONTENCION,

@@ -12,6 +12,8 @@ const { registrarFallo } = require('../../lib/degradacion');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const plazos = require('../../lib/soporte/plazos');
 const { ESTADOS } = require('../../lib/soporte/estados');
+const { nombreDeEmpresa } = require('../../lib/soporte/empresa');
+const almacenamiento = require('../../lib/almacenamiento');
 
 const TABLA = () => process.env.SOPORTE_TABLE || 'SoporteTickets';
 const INDICE_EMPRESA = 'tenantId-recibidoEl-index';
@@ -78,6 +80,9 @@ function cuerpoDelCorreo(ticket, { empresa, obra, persona }) {
         ['Puede trabajar', ETIQUETA_BLOQUEO[ticket.bloqueo] || ticket.bloqueo],
         ['A quiénes afecta', ETIQUETA_ALCANCE[ticket.alcance] || '—'],
         ['Pantalla', ticket.contexto.ruta || '—'],
+        // La imagen no viaja en el correo: se mira en la consola, donde la
+        // lectura del ticket queda registrada en la auditoría.
+        ['Captura', ticket.capturaClave ? 'Sí, se ve en la consola' : '—'],
         ['Señal', ticket.contexto.conSenal === null ? '—' : (ticket.contexto.conSenal ? 'sí' : 'sin señal')],
         ['Versión', ticket.contexto.version || '—'],
         ['Dispositivo', ticket.contexto.dispositivo || '—'],
@@ -131,15 +136,42 @@ module.exports.crear = async (event) => {
     const alcance = texto(body.alcance, 40);
     const prioridad = plazos.prioridadDe({ bloqueo, alcance });
 
+    // La captura ya está en S3: el navegador la subió con una URL prefirmada y
+    // acá llega solo su clave. Una clave que no sea una captura DE ESTA empresa
+    // se rechaza en vez de ignorarse: nuestro propio formulario no puede
+    // producirla, así que o es un error del cliente o es alguien pidiendo que le
+    // reenviemos un archivo ajeno. Ver `esCapturaDeSoporte`.
+    const capturaClave = texto(body.capturaClave, 300) || null;
+    if (capturaClave && !almacenamiento.esCapturaDeSoporte(capturaClave, sesion.tenantId)) {
+        return error('La captura adjunta no es válida. Vuelve a adjuntarla.');
+    }
+
     const recibidoEl = new Date().toISOString();
     const compromiso = plazos.compromisosDe(prioridad, recibidoEl);
+
+    // El nombre de la empresa sale de la tabla, no del cuerpo: va al asunto del
+    // correo, donde un nombre puesto por el navegador podría desviar las reglas
+    // del buzón. Si la lectura falla, el ticket se guarda igual y el correo cae
+    // al tenantId: avisar importa más que el nombre.
+    let empresa = null;
+    try {
+        empresa = await nombreDeEmpresa(sesion.tenantId);
+    } catch (err) {
+        registrarFallo('soporte.empresa', err, { tenantId: sesion.tenantId });
+    }
 
     const ticket = {
         ticketId: uuidv4(),
         // De la sesión, nunca del cuerpo.
         tenantId: sesion.tenantId,
+        // Guardado en el ticket a propósito: la consola lo necesita y su rol no
+        // alcanza las tablas de la aplicación (RolConsolaApi en serverless.yml).
+        empresa,
         personaId: sesion.personaId,
         mensaje,
+        // Solo la clave: la imagen vive en el bucket de trabajo y la retención la
+        // borra junto con el ticket (`archivosDe` en lib/gobernanza/inventario.js).
+        capturaClave,
         bloqueo,
         alcance: alcance || null,
         prioridad,
@@ -166,7 +198,6 @@ module.exports.crear = async (event) => {
 
     let avisado = true;
     try {
-        const empresa = texto(body.empresaNombre, 120) || null;
         const obra = texto(body.obraNombre, 120) || null;
         const persona = texto(body.personaNombre, 120) || null;
         const { html, texto: plano } = cuerpoDelCorreo(ticket, { empresa, obra, persona });

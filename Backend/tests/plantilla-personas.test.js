@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const ExcelJS = require('exceljs');
 const XLSX = require('xlsx');
 const { createTemplateBuffer } = require('../handlers/personas-module/handler');
+const { DIAS_INICIAL } = require('../lib/credenciales');
 
 const abrir = async () => {
     const wb = new ExcelJS.Workbook();
@@ -10,13 +11,13 @@ const abrir = async () => {
     return wb;
 };
 
-test('las instrucciones explican la contraseña inicial, que vence a los 7 días y cómo reactivarla', async () => {
+test(`las instrucciones explican la contraseña inicial, que vence a los ${DIAS_INICIAL} días y cómo reactivarla`, async () => {
     const wb = await abrir();
     const texto = [];
     wb.getWorksheet('Instrucciones').eachRow((r) => texto.push(String(r.getCell(1).value || '')));
     const siete = texto.find((t) => t.startsWith('7.'));
     assert.match(siete, /4 primeros digitos de su RUT/);
-    assert.match(siete, /vence a los 7 dias/);
+    assert.match(siete, new RegExp(`vence a los ${DIAS_INICIAL} dias`));
     assert.match(siete, /reactiva/);
     assert.match(siete, /cambiarla y crear su PIN/);
 });

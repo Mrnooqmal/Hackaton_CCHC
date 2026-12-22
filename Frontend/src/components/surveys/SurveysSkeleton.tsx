@@ -1,120 +1,86 @@
 /**
  * Esqueletos de la pantalla de Encuestas.
  *
- * El encabezado, las pestañas, el buscador y el toggle "Mostrar" no dependen
- * de `surveys` (son texto fijo o estado local), así que Surveys.tsx los
- * dibuja reales desde el primer render — igual que en Actividades. Solo lo
- * que sí depende de los datos —las tarjetas de resumen, las filas de "Mis
- * encuestas" y la rejilla de "Encuestas creadas"— se reemplaza por estas
- * piezas mientras `loading` es true, con la misma forma que el contenido
- * real, para que no haya un salto al llegar la respuesta.
+ * El encabezado, las pestañas, los filtros y el buscador no dependen de
+ * `surveys`, así que Surveys.tsx los dibuja reales desde el primer render. Solo
+ * las filas se reemplazan por estas piezas mientras carga, con la misma forma
+ * que el contenido real, para que no haya un salto al llegar la respuesta.
  */
 
 /** Anchos que no se repiten fila a fila: un bloque parejo se lee como tabla. */
 const ANCHOS = ['62%', '78%', '54%', '70%', '84%'];
 
-export function SurveyStatTileSkeleton() {
-    return (
-        <div className="survey-stat-tile" aria-hidden="true">
-            <span className="ui-skel ui-skel--linea" style={{ width: 110, height: 10 }} />
-            <span className="ui-skel ui-skel--linea" style={{ width: 46, height: 26, marginTop: 2 }} />
-            <span className="ui-skel ui-skel--linea" style={{ width: 90, height: 10 }} />
-        </div>
-    );
-}
+const Linea = ({ ancho, alto }: { ancho: number | string; alto: number }) => (
+    <span className="ui-skel ui-skel--linea" style={{ display: 'block', width: ancho, height: alto }} />
+);
 
-export function SurveyRowSkeleton({ i = 0 }: { i?: number }) {
-    return (
-        <li aria-hidden="true">
-            <div className="survey-row" style={{ cursor: 'default' }}>
-                <span className="survey-row-icon">
-                    <span className="ui-skel ui-skel--circulo" style={{ width: 16, height: 16 }} />
-                </span>
-                <div className="survey-row-main">
-                    <div className="ui-skel ui-skel--linea" style={{ width: ANCHOS[i % ANCHOS.length], height: 13 }} />
-                    <div className="ui-skel ui-skel--linea" style={{ width: '34%', height: 10, marginTop: 6 }} />
-                </div>
-                <span className="ui-skel ui-skel--pildora" style={{ width: 64, height: 20 }} />
-            </div>
-        </li>
-    );
-}
+const AvanceSkeleton = () => (
+    <span className="survey-row-avance">
+        <span className="survey-avance-cifras"><Linea ancho={40} alto={14} /><Linea ancho={56} alto={12} /></span>
+        <span className="survey-avance-barra" />
+    </span>
+);
 
-/** Un solo contenedor (no sabemos aún si serán "Pendientes" o "Respondidas"). */
-export function SurveyRowSectionSkeleton({ rows = 3 }: { rows?: number }) {
+/** `avance`: las filas de "Encuestas creadas"; sin él, las asignadas, con su botón. */
+export function SurveyRowsSkeleton({ rows = 5, avance = false }: { rows?: number; avance?: boolean }) {
     return (
-        <section className="survey-row-section" aria-hidden="true">
-            <div className="survey-row-section-header">
-                <span className="ui-skel ui-skel--linea" style={{ width: 90, height: 15 }} />
-                <span className="ui-skel ui-skel--linea" style={{ width: 70, height: 12 }} />
-            </div>
+        <div className={`survey-tramo ${avance ? '' : 'survey-tramo--estado'}`} aria-hidden="true">
+            <div className="survey-tramo-skel"><Linea ancho={84} alto={14} /></div>
             <ul className="survey-row-list">
-                {Array.from({ length: rows }, (_, i) => <SurveyRowSkeleton key={i} i={i} />)}
-            </ul>
-        </section>
-    );
-}
-
-export function SurveyCardSkeleton({ i = 0 }: { i?: number }) {
-    return (
-        <div className="card survey-card" aria-hidden="true">
-            <div className="survey-card-head">
-                <span className="ui-skel ui-skel--linea" style={{ width: ANCHOS[i % ANCHOS.length], height: 15 }} />
-                <span className="ui-skel ui-skel--pildora" style={{ width: 64 }} />
-            </div>
-            <span className="ui-skel ui-skel--linea" style={{ width: '82%', height: 11 }} />
-            <span className="ui-skel ui-skel--linea" style={{ width: '56%', height: 10 }} />
-            <div className="survey-card-metrics">
-                {[0, 1, 2, 3].map((n) => (
-                    <span key={n}>
-                        <span className="ui-skel ui-skel--linea" style={{ width: 22, height: 15 }} />
-                        <span className="ui-skel ui-skel--linea" style={{ width: 44, height: 9, marginTop: 4 }} />
-                    </span>
+                {Array.from({ length: rows }, (_, i) => (
+                    <li key={i}>
+                        <div className="survey-row survey-row--skel">
+                            <span className="survey-row-fecha"><Linea ancho={20} alto={14} /></span>
+                            <div className="survey-row-main">
+                                <Linea ancho={`calc(${ANCHOS[i % ANCHOS.length]} * 0.6)`} alto={17} />
+                                <div style={{ marginTop: 11 }}><Linea ancho={ANCHOS[(i + 2) % ANCHOS.length]} alto={12} /></div>
+                            </div>
+                            {avance
+                                ? <><AvanceSkeleton /><span className="survey-row-chevron" style={{ width: 16 }} /></>
+                                : <span className="survey-row-pendiente"><Linea ancho={96} alto={34} /></span>}
+                        </div>
+                    </li>
                 ))}
-            </div>
-            <span className="ui-skel" style={{ display: 'block', width: '100%', height: 4, borderRadius: 999 }} />
-            <span className="ui-skel" style={{ display: 'block', width: '100%', height: 36, borderRadius: 'var(--radius-md)' }} />
+            </ul>
         </div>
     );
 }
 
-/** Una pregunta: rótulo, tipo, título y la fila de opciones. */
-function PreguntaSkeleton({ i = 0 }: { i?: number }) {
+/** Las primeras preguntas: número, título y tres renglones. */
+function PreguntasSkeleton() {
     return (
-        <div className="card survey-question-card" aria-hidden="true">
-            <div className="survey-question-header">
-                <span className="ui-skel ui-skel--pildora" style={{ width: 78, height: 20 }} />
-                <span className="ui-skel ui-skel--pildora" style={{ width: 110, height: 20 }} />
-            </div>
-            <span className="ui-skel ui-skel--linea" style={{ width: ANCHOS[i % ANCHOS.length], height: 14 }} />
-            <div className="option-pill-group">
-                {[70, 56, 64].map((w, n) => <span key={n} className="ui-skel ui-skel--pildora" style={{ width: w, height: 30 }} />)}
-            </div>
+        <div className="sf-lista">
+            {[0, 1, 2].map((n) => (
+                <div key={n} className="sf-q">
+                    <span className="sf-q-num" />
+                    <div className="sf-q-cuerpo">
+                        <div className="ui-skel ui-skel--linea" style={{ width: ANCHOS[n], height: 15 }} />
+                        <div className="ui-skel ui-skel--linea" style={{ width: '26%', height: 11, marginTop: 10 }} />
+                        {[0, 1, 2].map((f) => <div key={f} className="ui-skel ui-skel--linea" style={{ width: '100%', height: 12, marginTop: 18 }} />)}
+                    </div>
+                </div>
+            ))}
         </div>
     );
 }
 
+/** El resumen (la misma pieza de la lista) y las primeras preguntas. */
 export function SurveyDetalleSkeleton() {
     return (
         <div className="survey-detail" aria-hidden="true">
-            <div className="survey-detail-meta">
-                <span className="ui-skel ui-skel--pildora" style={{ width: 60 }} />
-                <span className="ui-skel ui-skel--linea" style={{ width: 180, height: 11 }} />
+            <div className="survey-row survey-row--resumen">
+                <span className="survey-row-fecha"><Linea ancho={40} alto={14} /></span>
+                <div className="survey-row-main">
+                    <Linea ancho="42%" alto={17} />
+                    <div style={{ marginTop: 11 }}><Linea ancho="24%" alto={12} /></div>
+                </div>
+                <AvanceSkeleton />
             </div>
-            <div className="survey-stats survey-stats--4">
-                {[0, 1, 2, 3].map((n) => <SurveyStatTileSkeleton key={n} />)}
-            </div>
-            <div className="survey-question-list">
-                {[0, 1, 2].map((n) => <PreguntaSkeleton key={n} i={n} />)}
-            </div>
+            <PreguntasSkeleton />
         </div>
     );
 }
 
 export function SurveyResponderSkeleton() {
-    return (
-        <div className="survey-respond-list" style={{ maxWidth: 760, margin: '0 auto' }} aria-hidden="true">
-            {[0, 1, 2].map((n) => <PreguntaSkeleton key={n} i={n} />)}
-        </div>
-    );
+    return <div className="survey-detail" aria-hidden="true"><PreguntasSkeleton /></div>;
 }

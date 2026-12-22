@@ -123,49 +123,41 @@ export default function PinDeFirma({ tenantId, persona, actorPersonaId, puedeRes
     const motivoValido = motivo.trim().length >= MOTIVO_MIN && motivo.trim().length <= MOTIVO_MAX;
 
     return (
-        <section className="pin-firma" aria-labelledby="pin-firma-titulo">
-            <div className="pin-firma__cabecera">
-                <h3 id="pin-firma-titulo">PIN de firma</h3>
-                <span>Con él firma documentos y actividades</span>
-            </div>
-            <div className="pin-firma__caja">
-
-            {persona.pinConfigurado ? (
-                <p className="pin-firma__estado pin-firma__estado--ok">
-                    <LuShieldCheck size={15} aria-hidden /> Configurado.
-                </p>
-            ) : restablecido ? (
-                <p className="pin-firma__estado pin-firma__estado--pendiente">
-                    <LuShieldAlert size={15} aria-hidden />
-                    <span>
-                        Restablecido por {restablecido.nombre || 'otra persona'} el {fechaHora(restablecido.en)}.
-                        {' '}No puede firmar hasta que configure uno nuevo.
-                    </span>
-                </p>
-            ) : (
-                <p className="pin-firma__estado">Sin configurar. Se crea al enrolar a la persona.</p>
-            )}
-
-            <div className="pin-firma__acciones">
-                {persona.pinConfigurado && puedeRestablecer && (
+        // Una fila de la lista de Administración de la ficha.
+        <div className="pd-adm-fila" role="group" aria-labelledby="pin-firma-titulo">
+            <span className={`pd-tipo${persona.pinConfigurado ? ' pd-tipo--ok' : restablecido ? ' pd-tipo--alerta' : ''}`} aria-hidden>
+                {restablecido && !persona.pinConfigurado ? <LuShieldAlert size={15} /> : <LuShieldCheck size={15} />}
+            </span>
+            <span className="pd-fila-texto">
+                <span className="pd-fila-titulo" id="pin-firma-titulo">PIN de firma</span>
+                <span className="pd-fila-meta">
+                    {persona.pinConfigurado
+                        ? 'Configurado. Con él firma documentos y actividades.'
+                        : restablecido
+                            ? `Restablecido por ${restablecido.nombre || 'otra persona'} el ${fechaHora(restablecido.en)}. No puede firmar hasta configurar uno nuevo.`
+                            : 'Sin configurar. Se crea al enrolar a la persona.'}
+                </span>
+            </span>
+            {persona.pinConfigurado && puedeRestablecer && (
+                <span className="pd-adm-acciones">
                     <button type="button" className="btn btn-secondary btn-sm" onClick={abrirRestablecer}>
                         Restablecer PIN
                     </button>
-                )}
-                {!persona.pinConfigurado && restablecido && puedeAsistir && !esLaMisma && (
-                    restablecioYo ? (
-                        <p className="pin-firma__nota">
-                            Como restableciste este PIN, el nuevo lo configura otra persona con permiso de
-                            enrolar, o {nombre} desde su propia cuenta.
-                        </p>
-                    ) : (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={abrirAsistir}>
-                            Configurar PIN nuevo con {nombre}
-                        </button>
-                    )
-                )}
-            </div>
-            </div>
+                </span>
+            )}
+            {!persona.pinConfigurado && restablecido && puedeAsistir && !esLaMisma && !restablecioYo && (
+                <span className="pd-adm-acciones">
+                    <button type="button" className="btn btn-primary btn-sm" onClick={abrirAsistir}>
+                        Configurar PIN nuevo
+                    </button>
+                </span>
+            )}
+            {!persona.pinConfigurado && restablecido && puedeAsistir && !esLaMisma && restablecioYo && (
+                <p className="pd-adm-nota">
+                    Como restableciste este PIN, el nuevo lo configura otra persona con permiso de
+                    enrolar, o {nombre} desde su propia cuenta.
+                </p>
+            )}
 
             {/* Restablecer */}
             <Modal
@@ -302,21 +294,6 @@ export default function PinDeFirma({ tenantId, persona, actorPersonaId, puedeRes
             </Modal>
 
             <style>{`
-                .pin-firma { display: flex; flex-direction: column; min-width: 0; }
-                .pin-firma__cabecera {
-                    display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 42px;
-                    padding-bottom: 9px; margin-bottom: 14px; border-bottom: 1px solid var(--surface-border);
-                }
-                .pin-firma__cabecera h3 { font-size: 14px; font-weight: 600; margin: 0; color: var(--text-primary); }
-                .pin-firma__cabecera span { font-size: 11.5px; color: var(--text-secondary); }
-                .pin-firma__caja { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--surface-border); border-radius: 12px; }
-                .pin-firma__estado { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.5; }
-                .pin-firma__estado svg { flex-shrink: 0; margin-top: 3px; }
-                .pin-firma__estado--ok { color: var(--text-primary); font-weight: 500; }
-                .pin-firma__estado--ok svg { color: var(--success-apagado); }
-                .pin-firma__estado--pendiente svg { color: var(--danger-alerta); }
-                .pin-firma__acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-                .pin-firma__nota { margin: 0; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; max-width: 65ch; }
                 .pin-firma__pie { display: flex; justify-content: flex-end; gap: var(--space-2); width: 100%; }
                 .pin-firma__form { display: flex; flex-direction: column; gap: var(--space-2); }
                 .pin-firma__texto { margin: 0; font-size: 0.9rem; line-height: 1.55; color: var(--text-primary); max-width: 65ch; }
@@ -334,6 +311,6 @@ export default function PinDeFirma({ tenantId, persona, actorPersonaId, puedeRes
                 .pin-firma__resultado .pin-firma__alerta svg { color: inherit; }
                 .pin-firma__resultado .pin-firma__neutro { color: var(--text-secondary); }
             `}</style>
-        </section>
+        </div>
     );
 }

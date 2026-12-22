@@ -49,9 +49,9 @@ import PrescripcionNueva from './pages/PrescripcionNueva';
 import PrescripcionImplementar from './pages/PrescripcionImplementar';
 import Crear from './pages/Crear';
 import CargosOnboarding from './pages/CargosOnboarding';
-import CatalogosActividad from './pages/CatalogosActividad';
 import MiEmpresa from './pages/MiEmpresa';
 import Equipo from './pages/Equipo';
+import { esRutaSinAmbito } from './utils/rutasSinAmbito';
 import About from './pages/About';
 import SuggestionsWidget from './components/SuggestionsWidget';
 import Footer from './components/Footer';
@@ -69,7 +69,7 @@ import { ToastProvider } from './context/ToastContext';
 import { ObraProvider, useObraContext } from './context/ObraContext';
 import { BrandProvider, useBrand } from './context/BrandContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { PERMISSIONS } from './permissions';
+import { PERMISSIONS, PERMISOS_MI_EMPRESA } from './permissions';
 import RecorridosProvider from './ayuda/RecorridosProvider';
 import './css/index.css';
 // Estilos globales, por responsabilidad. EL ORDEN IMPORTA: con igual especificidad
@@ -130,14 +130,6 @@ function SessionExpiredModal() {
     document.body
   );
 }
-
-// Rutas que no exigen tener un ámbito elegido: flujo público y pasos previos
-// al ingreso a la plataforma.
-const RUTAS_SIN_AMBITO = new Set([
-  '/login', '/recuperar-clave', '/restablecer-clave', '/register-admin',
-  '/onboarding', '/unauthorized', '/equipo', '/about',
-  '/change-password', '/enroll-me', '/seleccionar-obra', '/medicion-pin',
-]);
 
 function AppContent() {
   const { user, loading: authLoading } = useAuth();
@@ -219,7 +211,7 @@ function AppContent() {
 
       {/* Constructor de cargos de onboarding (catálogo tenant). Admin + jefe de obra. */}
       <Route path="/cargos-onboarding" element={<ProtectedRoute requiredPermission={PERMISSIONS.CARGOS_GESTIONAR}><CargosOnboarding /></ProtectedRoute>} />
-      <Route path="/catalogos-actividad" element={<ProtectedRoute requiredPermission={PERMISSIONS.CARGOS_GESTIONAR}><CatalogosActividad /></ProtectedRoute>} />
+      <Route path="/catalogos-actividad" element={<Navigate to="/mi-empresa?tab=catalogos" replace />} />
       <Route path="/workers/enroll" element={<ProtectedRoute requiredPermission={PERMISSIONS.PERSONAS_CREAR}><WorkerEnroll /></ProtectedRoute>} />
       <Route path="/documents-repository" element={<ProtectedRoute requiredPermission={PERMISSIONS.REPOSITORIO_VER}><DocumentsRepository /></ProtectedRoute>} />
       <Route path="/surveys" element={<ProtectedRoute><Surveys /></ProtectedRoute>} />
@@ -248,7 +240,7 @@ function AppContent() {
       <Route path="/firmas/revision" element={<ProtectedRoute requiredPermission={PERMISSIONS.FIRMAS_CREAR}><FirmasEnRevision /></ProtectedRoute>} />
       <Route path="/inbox" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />
       <Route path="/change-password" element={<ProtectedRoute><ChangePassword /></ProtectedRoute>} />
-      <Route path="/mi-empresa" element={<ProtectedRoute requiredPermission={PERMISSIONS.EMPRESA_VER}><MiEmpresa /></ProtectedRoute>} />
+      <Route path="/mi-empresa" element={<ProtectedRoute anyPermission={PERMISOS_MI_EMPRESA}><MiEmpresa /></ProtectedRoute>} />
       <Route path="/crear" element={<ProtectedRoute><Crear /></ProtectedRoute>} />
       <Route path="/configuracion" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
       <Route path="/mis-datos" element={<ProtectedRoute><MisDatos /></ProtectedRoute>} />
@@ -310,7 +302,7 @@ function AppContent() {
     );
   }
 
-  if (user && !scopeElegido && !RUTAS_SIN_AMBITO.has(location.pathname)) {
+  if (user && !scopeElegido && !esRutaSinAmbito(location.pathname)) {
     return <Navigate to="/seleccionar-obra" state={{ from: location }} replace />;
   }
 

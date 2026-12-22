@@ -51,6 +51,7 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { PERMISSIONS } from '../permissions';
 import { useToast } from '../context/ToastContext';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
 import { haySenal } from '../utils/conexion';
@@ -66,6 +67,7 @@ import {
 import { ancla } from '../ayuda/registro';
 
 export default function Activities() {
+    const { nombreCargo } = useCargoCatalog();
     const navigate = useNavigate();
     const { user, hasPermission } = useAuth();
     const canCrearActividad = hasPermission(PERMISSIONS.ACTIVIDADES_CREAR);
@@ -836,7 +838,7 @@ export default function Activities() {
     // Los marcados ausentes NO cuentan como pendientes; se listan aparte y salen
     // del denominador, porque ya están justificados.
     const firmasDe = (a: Activity) => {
-        const filas = construirFilasAsistencia(a, workers).filas;
+        const filas = construirFilasAsistencia(a, workers, nombreCargo).filas;
         const convocados = filas.filter((f) => f.convocado);
         const convocadosSinFirmar = convocados.filter((f) => !f.asistio);
         const pendientes = convocadosSinFirmar.filter((f) => !ausentesHoyMap.has(f.personaId));
@@ -850,7 +852,7 @@ export default function Activities() {
 
     // Acta en PDF: se arma en el navegador con los datos ya cargados.
     const generarReporte = (a: Activity) =>
-        construirReporteActividadPdf(a, construirFilasAsistencia(a, workers), catalogos, permisosDef);
+        construirReporteActividadPdf(a, construirFilasAsistencia(a, workers, nombreCargo), catalogos, permisosDef);
 
     const verReporte = (a: Activity) => {
         try {
@@ -2096,7 +2098,7 @@ export default function Activities() {
                                 options={workers.map((worker) => ({
                                     value: worker.personaId,
                                     label: `${worker.nombre} ${worker.apellido}`,
-                                    description: worker.cargo,
+                                    description: nombreCargo(worker.cargo) || undefined,
                                 }))}
                             />
                             {/* Reemplazo: se deja constancia de a quién lo asignaba el plan. */}

@@ -27,7 +27,9 @@ Si todavía no hay obras, verás *"Sin obras registradas"* con un botón para cr
 1. En **Obras**, toca **Nueva obra**.
 2. Completa el formulario, de arriba hacia abajo:
    - **Identificación** — **Nombre de obra** *(obligatorio)*, **Código** interno *(opcional)*,
-     **Empresa mandante** (se completa con tu empresa) y **Estado** (normalmente *Activa*).
+     **Empresa mandante** (se completa con tu empresa), **Fecha de inicio de la obra**
+     *(obligatoria: cuándo empezó la faena, aunque sea anterior a hoy)* y **Estado**
+     (normalmente *Activa*).
    - **Ubicación** — busca la **Dirección** y elígela de la lista: la plataforma completa la
      **Región** y la **Comuna**; confírmalas.
    - **Características DS44** — marca lo que corresponda. **De esto depende qué requisitos del
@@ -82,13 +84,29 @@ El equipo no se arma en la ficha: está en **Personas**, con la obra elegida. Ve
 
 ## Editar, pausar o finalizar
 
-Con **Editar obra** cambias el **Nombre**, el **Estado** y las características DS 44, y guardas
+Con **Editar obra** cambias el **Nombre**, la **Fecha de inicio de la obra**, el **Estado** y las características DS 44, y guardas
 con **Guardar cambios**:
 
 ![Editar obra: nombre, estado y características DS 44](/img/obras/editar.png)
 
 - **Pausada** — los trabajos se detienen temporalmente. Se conserva todo.
 - **Finalizada** — el proyecto terminó. Se conserva todo para consulta.
+
+:::: solo obras.eliminar
+## Eliminar una obra
+
+Elimina solo las obras creadas por error. Si el proyecto terminó, cámbiala a **Finalizada**.
+Por defecto solo el **Administrador** tiene el permiso **Eliminar obra**.
+
+1. En **Obras**, toca el basurero de la obra.
+2. Escribe la frase **Confirmo que deseo eliminar la obra** seguida del nombre de la obra, tal como
+   aparece en pantalla, y toca **Continuar**.
+3. Ingresa tu **PIN de firma** y toca **Eliminar obra**.
+
+La obra deja de aparecer en la plataforma y su equipo queda sin asignación a ella. Los documentos
+firmados y los incidentes **se conservan** como respaldo legal. No se puede recuperar la obra desde
+la plataforma.
+::::
 
 ## Preguntas frecuentes
 

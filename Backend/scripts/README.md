@@ -26,6 +26,132 @@ lo borra primero. Los detalles están en `scripts/e2e/empresa-desechable.js`.
 Necesita `s3:BypassGovernanceRetention` sobre el bucket de evidencia, que tiene
 Object Lock en modo gobernanza.
 
+## renovar-acceso-inicial.js
+
+Deja vigente por el plazo de la contraseña inicial (`diasVigencia` en
+`lib/acceso-inicial.json`, 14 días desde el 15 de diciembre de 2026), contado
+desde que se corre, el acceso inicial de todas las personas que todavía no eligen
+su contraseña, en todas las empresas o en una. Lo pidió la marcha blanca de
+diciembre de 2026 para que nadie quede fuera mientras se activa el personal.
+
+```
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/renovar-acceso-inicial.js --stage prod --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` muestra el mismo
+resumen y pide escribir `RENOVAR <n>`; sin terminal, se niega antes de leer nada.
+No imprime RUT ni nombres de personas: por empresa (su identificador y su nombre)
+muestra cuántas renovaría con la inicial todavía vigente, cuántas vencidas o sin
+vencimiento, cuántas ya vencen dentro del plazo completo y cuántas tienen una
+temporal de terreno vigente.
+
+Quién se renueva: tiene acceso web, nunca eligió su contraseña (la misma
+condición del botón: `activacionPendiente`, o una ficha vieja de D-13 con los
+cuatro dígitos y sin vencimiento) y no está desvinculada, suspendida ni inactiva.
+Incluye a quien tiene la inicial vencida, a quien tenía una temporal de terreno
+que venció sin usarse y a las fichas pendientes sin contraseña. No toca:
+
+- a quien ya eligió su contraseña;
+- a quien tiene una temporal de terreno de 2 horas vigente;
+- a las personas desvinculadas, suspendidas o inactivas, ni a las que no tienen
+  acceso web;
+- a quien ya tiene la inicial vigente hasta menos de un día antes del plazo
+  completo (por ejemplo, una segunda corrida el mismo día, o alguien registrado
+  hoy con el plazo nuevo). Así, repetir el script no vuelve a avisar a nadie.
+
+Cada renovación pasa por el mismo camino que «Reactivar acceso inicial»
+(`PersonaService.reactivarInicial`), con el operador (`aws sts
+get-caller-identity`) como actor y «Soporte de Build & Serve» como nombre: en una
+sola transacción fija el nuevo vencimiento, deja el aviso en la bandeja de la
+persona y el registro sellado `credencial.inicial_reactivada` en la auditoría de
+accesos. Además exige que la ficha siga como la vio el ensayo (mismo
+`updatedAt`): si alguien la cambió entretanto (eligió su contraseña, la
+desvincularon, la activaron en terreno), no la toca y la cuenta como «cambió».
+Una ficha cuyo RUT no da contraseña inicial se cuenta aparte y se activa a mano.
+Si falla algo inesperado (por ejemplo, un límite de DynamoDB), se detiene,
+muestra lo que alcanzó a hacer y termina con error; volver a correrlo retoma sin
+repetir lo hecho.
+
+El plazo, el texto del aviso y el vencimiento salen del código con que se corre
+el script, no del desplegado: córrelo desde el commit que está en prod.
+
+## normalizar-roles.js
+
+Pasa a código el rol guardado en cada persona (`"Persona trabajadora"` pasa a
+`trabajador`, `"Supervisor"` a `supervisor`). Desde el 9 de diciembre de 2026 el
+alta, la carga masiva y la edición guardan el código del rol del catálogo de la
+empresa; antes guardaban el texto de la planilla o del formulario, y renombrar
+un rol en Mi Empresa dejaba a esas personas sin tipo de rol: fuera de las
+cuadrillas y sin los permisos del rol. Le pasó el 7 de diciembre de 2026 a una
+empresa con 77 trabajadores. Este script arregla los datos guardados antes del
+cambio.
+
+```
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/normalizar-roles.js --stage prod --empresa <tenantId> --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` pide escribir
+`NORMALIZAR <n>` y, sin terminal, se niega. Por empresa muestra cuántas personas
+pasan de cada nombre a cada código, y los roles que no están en el catálogo de
+la empresa, que no se tocan. Solo escribe el atributo `rol`, y solo si sigue
+siendo el que vio el ensayo: si alguien lo cambió entretanto, lo cuenta y no lo
+pisa. No imprime RUT ni nombres de personas. Correrlo dos veces no cambia nada.
+
+## reparar-cuadrillas.js
+
+Vincula al supervisor de las personas creadas por una carga masiva que quedaron
+sin él en su obra. Pasa, por ejemplo, cuando la carga no terminó nunca (alguna
+fila quedó pendiente y la fase 2 no corrió) o cuando el supervisor se registró
+después de la carga.
+
+```
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod --empresa <tenantId>
+AWS_PROFILE=<perfil> node scripts/reparar-cuadrillas.js --stage prod --ejecutar
+```
+
+Sin `--ejecutar` es un ensayo y no escribe nada. Con `--ejecutar` muestra el mismo
+resumen y pide escribir `VINCULAR <n>` antes de tocar algo; sin terminal, se
+niega. Mira solo las cargas de los últimos 30 días (`--dias` acota más): las
+filas de una carga vencen a los 30.
+
+Por cada persona y obra de la carga, cuenta:
+
+- **a vincular:** la persona sigue en la obra, sin supervisor, y el supervisor
+  que pedía la planilla está en la empresa. Solo estas se escriben.
+- **ya vinculadas.**
+- **con otro supervisor:** alguien lo cambió a mano. No se toca.
+- **supervisor que no está en la empresa**, **persona que ya no está** y **ya no
+  está en esa obra:** no se tocan.
+- **pidió supervisor, sin RUT reconocido:** la planilla traía algo en la columna,
+  pero no un RUT de supervisor. Al crearse la persona se borraron los datos de la
+  planilla, así que no hay de dónde sacarlo: se corrige a mano. Solo se cuentan en
+  las cargas hechas después de este cambio; en las anteriores no queda rastro.
+
+No imprime RUT ni nombres: solo empresa, carga y conteos. Es idempotente: una
+segunda pasada no encuentra nada que vincular. La fila de la carga queda marcada
+como vinculada, así que el resultado de la carga en la aplicación deja de
+mostrarla sin supervisor.
+
+## reporte-cargos.js
+
+Lista las personas y los documentos que pudieron quedar mal por los errores de
+cargos corregidos en diciembre de 2026 (carga masiva, kit por cargo e IRL del
+cargo anterior). Solo lee: el cliente rechaza todo lo que no sea Query o Scan, y
+no pide RUT ni datos de salud.
+
+```bash
+AWS_PROFILE=<perfil> node scripts/reporte-cargos.js --stage prod --salida ~/reporte-cargos-prod.xlsx
+```
+
+Con `--empresa <tenantId>` revisa una sola. El Excel lleva nombres de personas:
+no va al repositorio, y el script no acepta una salida dentro de él. La hoja
+«Cómo leerlo» explica cada columna.
+
 ## sembrar-ambiente.js
 
 Deja un ambiente recien desplegado listo para usar: **empresa, administrador y
@@ -119,55 +245,3 @@ queden hashes hechos con ella:
 Sin el paso 2, un hash hecho con la version anterior **falla** en vez de
 responder "credencial incorrecta". Es deliberado: decir que no coincide seria
 mentir sobre algo que no se puede juzgar.
-
-## migrate-to-personas.js
-Migracion historica: une `Users` + `Workers` legacy en `Personas`.
-```
-node scripts/migrate-to-personas.js --stage dev [--dry-run]
-```
-
-## migrate-workerId-to-personaId.js
-Normaliza referencias embebidas: copia `workerId -> personaId` en
-`asignaciones`, `firmas`, `asistentes`, `trabajadores` y `afectado` de las
-tablas Documents, SignatureRequests, Activities e Incidents. No borra
-`workerId` (se retira en una limpieza posterior).
-```
-STAGE=dev node scripts/migrate-workerId-to-personaId.js --dry-run
-STAGE=dev node scripts/migrate-workerId-to-personaId.js --apply
-```
-
-> ADVERTENCIA: NO ejecutar `--apply` en produccion sin backup previo de las
-> tablas afectadas (habilitar Point-in-Time Recovery o exportar a S3 antes).
-> Ejecutar siempre primero en `dev` y validar con `--dry-run`.
-
-Nombres de tabla: se leen de las variables de entorno
-(`DOCUMENTS_TABLE`, `SIGNATURE_REQUESTS_TABLE`, `ACTIVITIES_TABLE`,
-`INCIDENTS_TABLE`); si no estan, se construyen como
-`${SERVICE_NAME:-BuildAndServe}-<tabla>-${STAGE:-dev}`.
-
-## quitar-notificaciones-sms.js
-
-Migración puntual (2026-09-29): el aviso por SMS se abandonó y el código ya no lee
-ni escribe `notificacionesSms`. Este script quita ese atributo de las fichas de
-persona que lo tienen, para que la preferencia no quede guardada sin finalidad.
-Solo lee las claves de las fichas afectadas, nunca datos personales. Por omisión
-solo cuenta; con `--aplicar` borra. Es idempotente.
-
-```
-AWS_PROFILE=<perfil> node scripts/quitar-notificaciones-sms.js --stage prod            # cuenta
-AWS_PROFILE=<perfil> node scripts/quitar-notificaciones-sms.js --stage prod --aplicar  # borra
-```
-
-## quitar-telefono.js
-
-Migración puntual (2026-11-21): el sistema dejó de tratar el teléfono de la
-persona, que no tenía finalidad. El código ya no lo pide, ni lo lee, ni lo
-escribe, ni lo exporta; este script quita el atributo `telefono` de las fichas que
-lo tienen. No toca `contactoEmergencia.telefono` (número de un tercero, para
-emergencias en obra). Solo lee las claves de las fichas afectadas, nunca datos
-personales. Por omisión solo cuenta; con `--aplicar` borra. Es idempotente.
-
-```
-AWS_PROFILE=<perfil> node scripts/quitar-telefono.js --stage dev            # cuenta
-AWS_PROFILE=<perfil> node scripts/quitar-telefono.js --stage prod --aplicar  # borra
-```

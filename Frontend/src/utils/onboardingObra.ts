@@ -156,15 +156,18 @@ export function computeOnboardingSummary(input: OnboardingInput): OnboardingSumm
 
     // Cargos que el trabajador ejecuta EN esta obra (asignación, multi-cargo).
     // Fallback al cargo legacy global por compatibilidad con personas sin migrar.
-    const cargosEnObra = (worker: any): string[] => {
-        const asig = (worker.asignaciones || []).find((a: any) => a.obraId === (obraId || ''));
-        const raw = (asig && Array.isArray(asig.cargos) && asig.cargos.length)
+    const cargosGuardados = (worker: { cargo?: string; asignaciones?: { obraId: string; cargos?: string[] }[] }): string[] => {
+        const asig = (worker.asignaciones || []).find((a) => a.obraId === (obraId || ''));
+        return (asig && Array.isArray(asig.cargos) && asig.cargos.length)
             ? asig.cargos
             : (worker.cargo ? [worker.cargo] : []);
-        // Normaliza a CÓDIGO de catálogo ("Carpintero" → CARPINTERO) para resolver el
-        // kit real, igual que el backend. Dedup.
-        return [...new Set(raw.map((c: string) => normalizeCargoCodigo(c)).filter(Boolean))] as string[];
     };
+    // Normaliza a CÓDIGO de catálogo ("Carpintero" → CARPINTERO) para resolver el
+    // kit real, igual que el backend. Dedup.
+    const cargosEnObra = (worker: any): string[] =>
+        [...new Set(cargosGuardados(worker).map((c) => normalizeCargoCodigo(c, cargoCatalog)))];
+    const nombreCargo = (codigo: string): string =>
+        cargoCatalog.find((c) => c.codigo === codigo)?.label || getCargoLabel(normalizeCargoCodigo(codigo, cargoCatalog));
     const aplicabilidad = input.aplicabilidadKit || {};
 
     const byWorker = activeWorkers.map((worker) => {
@@ -226,7 +229,7 @@ export function computeOnboardingSummary(input: OnboardingInput): OnboardingSumm
             workerId,
             rut: worker.rut,
             nombre: `${worker.nombre} ${worker.apellido || ''}`.trim(),
-            cargo: cargos.length ? cargos.map((c) => getCargoLabel(c)).join(', ') : (worker.cargo || ''),
+            cargo: cargos.length ? [...new Set(cargosGuardados(worker).map(nombreCargo))].join(', ') : (worker.cargo || ''),
             fechaIngreso: (worker.obraIds || []).length > 0 ? (worker.createdAt || null) : null,
             completed: workerCompleted,
             total: workerTotal,

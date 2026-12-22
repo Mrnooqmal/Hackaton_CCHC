@@ -74,6 +74,11 @@ const CATEGORIAS = {
     // PDF con el anexo de firmas: es una renderización del original más las
     // firmas, reproducible en cualquier momento. Ver `claveEstampado`.
     estampados: { carpeta: 'estampados', clase: TRABAJO },
+    // Capturas de pantalla adjuntas a un ticket de soporte. NO es evidencia: el
+    // bloqueo de cinco años del otro bucket contradiría el plazo de 12 meses que
+    // `lib/gobernanza/inventario.js` fijó para los tickets, y la retención no
+    // podría borrarlas aunque el ticket venza (docs/soporte-tickets.md).
+    soporte: { carpeta: 'soporte', clase: TRABAJO },
 };
 
 const bucketDe = (clase) => (clase === EVIDENCIA ? EVIDENCIA_BUCKET : TRABAJO_BUCKET);
@@ -137,6 +142,20 @@ const bucketDeClave = (clave) => bucketDe(claseDeClave(clave));
 /** ¿Esta clave pertenece a la empresa de la sesión? */
 const esDeLaEmpresa = (clave, tenantId) =>
     Boolean(clave) && String(clave).startsWith(prefijoDeEmpresa(tenantId));
+
+/**
+ * Una captura de soporte y nada más.
+ *
+ * `esDeLaEmpresa` sola no alcanza acá. Quien reporta manda la clave del archivo
+ * que subió, y con solo el prefijo de la empresa podría mandar la de cualquier
+ * documento suyo —un contrato, una ficha de salud— para que el sistema se lo
+ * reenvíe a la casilla de soporte o se lo muestre al operador de la consola.
+ * Exigir también la carpeta deja fuera todo lo que no se subió como captura.
+ */
+const CAPTURA_DE_SOPORTE = /^tenants\/[^/]+\/soporte\/[^/]+$/;
+
+const esCapturaDeSoporte = (clave, tenantId) =>
+    CAPTURA_DE_SOPORTE.test(String(clave || '')) && esDeLaEmpresa(clave, tenantId);
 
 /**
  * Clave del PDF estampado, derivada del ESTADO de las firmas.
@@ -204,6 +223,7 @@ module.exports = {
     bucketDeClave,
     prefijoDeEmpresa,
     esDeLaEmpresa,
+    esCapturaDeSoporte,
     esClaveAnteriorDeIncidente,
     esArchivoDeIncidente,
     esInformeDeInvestigacion,

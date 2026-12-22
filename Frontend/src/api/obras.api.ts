@@ -28,6 +28,12 @@ export const obrasApi = {
         }),
     getById: (id: string) =>
         apiRequest<any>(`/obras/${id}`),
+    /** Elimina la obra. El servidor comprueba la frase y el PIN de quien tiene la sesión. */
+    eliminar: (id: string, data: { confirmacion: string; pin: string }) =>
+        apiRequest<{ obraId: string; personasRetiradas: number }>(`/obras/${id}/eliminar`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
     avanzarFaseDeming: (id: string) =>
         apiRequest<any>(`/obras/${id}/avanzar-fase-deming`, {
             method: 'POST',

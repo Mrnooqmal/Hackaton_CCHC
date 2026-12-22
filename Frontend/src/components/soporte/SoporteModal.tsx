@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiAlertTriangle, FiCheckCircle, FiLifeBuoy, FiPhone, FiSend } from 'react-icons/fi';
+import { FiAlertTriangle, FiCheckCircle, FiImage, FiLifeBuoy, FiPhone, FiSend, FiX } from 'react-icons/fi';
 import { Modal, Badge } from '../ui';
 import { useAuth } from '../../context/AuthContext';
 import { useObraContext } from '../../context/ObraContext';
@@ -11,6 +11,7 @@ import {
     soporteApi, PRIORIDAD_COMPROMISO,
     type Alcance, type Bloqueo, type Prioridad, type TicketCreado,
 } from '../../api/soporte.api';
+import { problemaDeCaptura, imagenDe, TIPOS_CAPTURA } from '../../utils/capturaSoporte';
 
 // Formulario de soporte: docs/soporte-tickets.md.
 
@@ -51,6 +52,19 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
     const [alcance, setAlcance] = useState<Alcance | null>(null);
     const [enviando, setEnviando] = useState(false);
     const [enviado, setEnviado] = useState<TicketCreado | null>(null);
+    const [captura, setCaptura] = useState<File | null>(null);
+    // La clave que devolvió S3. Se recuerda para que un reintento tras un envío
+    // fallido no vuelva a subir la misma imagen: el archivo de la primera subida
+    // quedaría en el bucket sin ticket que lo nombre, y la retención borra las
+    // capturas a través del ticket, así que un huérfano no se borra nunca.
+    const [claveSubida, setClaveSubida] = useState<string | null>(null);
+    const [encima, setEncima] = useState(false);
+    const archivoRef = useRef<HTMLInputElement>(null);
+
+    // La vista previa es una URL de objeto: hay que soltarla a mano o el navegador
+    // se queda con la imagen en memoria mientras dure la sesión.
+    const vistaPrevia = useMemo(() => (captura ? URL.createObjectURL(captura) : null), [captura]);
+    useEffect(() => () => { if (vistaPrevia) URL.revokeObjectURL(vistaPrevia); }, [vistaPrevia]);
 
     const faltaAlcance = pideAlcance(bloqueo) && !alcance;
     const puedeEnviar = Boolean(mensaje.trim() && bloqueo && !faltaAlcance && !enviando);
@@ -65,8 +79,33 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
         personaNombre: `${user?.nombre || ''} ${user?.apellido || ''}`.trim() || null,
     }), [modoEmpresa, selectedObra, user]);
 
+    /** Una sola imagen. La regla vive en utils/capturaSoporte.ts. */
+    const elegirCaptura = (archivo: File | undefined | null) => {
+        if (!archivo) return;
+        const problema = problemaDeCaptura(archivo);
+        if (problema) { toast.error(problema); return; }
+        setCaptura(archivo);
+        setClaveSubida(null);
+    };
+
+    /** Ctrl+V sobre el texto: una captura recién tomada llega como archivo. */
+    const pegar = (e: ClipboardEvent) => {
+        const imagen = imagenDe(e.clipboardData?.files);
+        if (!imagen) return;
+        // Solo se interrumpe el pegado cuando hay imagen: pegar texto sigue igual.
+        e.preventDefault();
+        elegirCaptura(imagen);
+    };
+
+    const soltar = (e: DragEvent) => {
+        e.preventDefault();
+        setEncima(false);
+        elegirCaptura(imagenDe(e.dataTransfer?.files));
+    };
+
     const limpiar = () => {
         setMensaje(''); setBloqueo(null); setAlcance(null); setEnviado(null);
+        setCaptura(null); setClaveSubida(null);
     };
 
     const cerrar = () => { limpiar(); onCerrar(); };
@@ -75,10 +114,24 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
         if (!puedeEnviar || !bloqueo) return;
         setEnviando(true);
         try {
+            // La captura se sube antes, pero no manda: si falla, el reporte sale
+            // igual sin imagen. Perder el aviso por una captura sería peor que
+            // atenderlo sin ella.
+            let capturaClave: string | null = claveSubida;
+            if (captura && !capturaClave) {
+                try {
+                    capturaClave = await soporteApi.subirCaptura(captura);
+                    setClaveSubida(capturaClave);
+                } catch {
+                    toast.error('No pudimos subir la captura. Enviamos tu reporte sin ella.');
+                }
+            }
+
             const r = await soporteApi.crear({
                 mensaje: mensaje.trim(),
                 bloqueo,
                 alcance: pideAlcance(bloqueo) ? alcance : null,
+                capturaClave,
                 ...contexto,
             });
             if (!r.success || !r.data) throw new Error(r.error || 'No se pudo enviar');
@@ -153,7 +206,53 @@ export default function SoporteModal({ abierto, onCerrar, onEnviado }: SoporteMo
                     value={mensaje}
                     onChange={(e) => setMensaje(e.target.value)}
                     placeholder="Por ejemplo: al firmar la charla de hoy la pantalla queda cargando y no pasa nada."
+                    onPaste={pegar}
                 />
+
+                {/* La captura: pegar con Ctrl+V sobre el texto, arrastrarla acá o
+                    elegir el archivo. Las tres terminan en `elegirCaptura`. */}
+                {captura && vistaPrevia ? (
+                    <figure className="sop-captura">
+                        <img src={vistaPrevia} alt={`Captura adjunta: ${captura.name || 'imagen'}`} />
+                        <figcaption>
+                            <span>{captura.name || 'Captura pegada'}</span>
+                            <button
+                                type="button"
+                                className="sop-captura-quitar"
+                                onClick={() => { setCaptura(null); setClaveSubida(null); }}
+                                aria-label="Quitar la captura"
+                            >
+                                <FiX aria-hidden="true" /> Quitar
+                            </button>
+                        </figcaption>
+                    </figure>
+                ) : (
+                    <div
+                        className={`sop-adjuntar ${encima ? 'sop-adjuntar--encima' : ''}`}
+                        onDragOver={(e) => { e.preventDefault(); setEncima(true); }}
+                        onDragLeave={() => setEncima(false)}
+                        onDrop={soltar}
+                    >
+                        <FiImage aria-hidden="true" />
+                        <p>
+                            <button type="button" className="sop-adjuntar-boton" onClick={() => archivoRef.current?.click()}>
+                                Adjunta una captura
+                            </button>
+                            {' '}o pégala con Ctrl+V sobre el texto.
+                        </p>
+                        <input
+                            ref={archivoRef}
+                            type="file"
+                            accept={TIPOS_CAPTURA.join(',')}
+                            hidden
+                            onChange={(e) => { elegirCaptura(e.target.files?.[0]); e.target.value = ''; }}
+                        />
+                    </div>
+                )}
+                <p className="sop-nota sop-nota--aviso">
+                    Una captura suele mostrar nombres y RUT de otras personas. Adjúntala solo si
+                    ayuda a entender la falla: la guardamos 12 meses y se borra con el ticket.
+                </p>
 
                 </div>
 

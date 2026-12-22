@@ -8,10 +8,10 @@ Los **roles** definen qué puede hacer cada persona. La empresa parte con cinco 
 aquí puedes ajustarlos o crear otros:
 
 - **Añadir rol** — con nombre, descripción y permisos.
-- **Permisos** — marca qué puede hacer cada rol. Están agrupados por módulo (Obras, Personas,
-  Repositorio, Firma electrónica, Incidentes, Encuestas, Actividades, Mi Empresa). Algunos
-  traen una nota que explica su alcance.
-- **Eliminar rol** — junto a cada rol ves cuántas personas lo tienen. Si lo eliminas, tendrás
+- **Permisos** — toca un rol para abrirlo, elige un módulo (Obras, Personas, Repositorio, Firma
+  electrónica, Incidentes, Encuestas, Actividades, Mi Empresa) y marca qué puede hacer. La primera
+  casilla marca o quita el módulo completo. Algunos permisos traen una nota que explica su alcance.
+- **Eliminar rol** — está dentro de cada rol que hayas creado. Junto a cada rol ves cuántas personas lo tienen. Si lo eliminas, tendrás
   que **reasignarlas** a otro rol. Los cinco **roles base** (marcados con un candado) no se
   eliminan: puedes renombrarlos y ajustar sus permisos.
 
@@ -26,6 +26,8 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 
 | Permiso | Por qué |
 | --- | --- |
+| **Eliminar obra** | Saca la obra de la plataforma y deja a su equipo sin asignación. |
+| **Eliminar encuesta** | La encuesta y sus resultados dejan de verse para todos. |
 | **Restablecer PIN de firma** | Quien lo tiene puede dejar a cualquiera sin poder firmar. |
 | **Habilitar la Ficha Básica de Salud** | Decide si se recolectan datos de salud de todo el personal. |
 | **Derechos de los titulares** | Ve qué pidió cada persona sobre sus datos y decide sobre ellos. |
@@ -45,6 +47,7 @@ configuración.
 | Ver obras | Sí | Sí | Sí | Sí |  |
 | Crear obra | Sí |  | Sí |  |  |
 | Ver detalle | Sí | Sí | Sí | Sí |  |
+| Eliminar obra | Sí |  |  |  |  |
 | Asignar trabajadores | Sí |  | Sí | Sí |  |
 | Subir documentos de fase | Sí | Sí | Sí |  |  |
 | Firma asistida | Sí | Sí | Sí | Sí |  |
@@ -72,6 +75,7 @@ configuración.
 | Calificar accidente | Sí | Sí | Sí |  |  |
 | **Encuestas** | | | | | |
 | Crear encuesta | Sí | Sí | Sí |  |  |
+| Eliminar encuesta | Sí |  |  |  |  |
 | **Actividades** | | | | | |
 | Ver actividades | Sí | Sí | Sí | Sí | Sí |
 | Crear actividad | Sí | Sí | Sí | Sí |  |

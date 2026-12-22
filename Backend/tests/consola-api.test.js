@@ -257,12 +257,31 @@ test('la API de la consola alcanza lo justo, y nada mas', () => {
     assert.match(rol, /Resource: !GetAtt SoporteTable\.Arn/);
     assert.match(rol, /Resource: !GetAtt AuditoriaAccesosTable\.Arn/);
 
-    // Lo que NO: borrar tickets (de eso se encarga la retención con su rol), las
-    // tablas de la aplicación y S3.
+    // Lo que NO: borrar tickets (de eso se encarga la retención con su rol) ni las
+    // tablas de la aplicación.
     assert.ok(!/DeleteItem/.test(rol), 'la consola puede borrar tickets');
-    for (const prohibido of ['PersonasTable', 'DocumentsTable', 'SignaturesTable', 's3:']) {
+    for (const prohibido of ['PersonasTable', 'DocumentsTable', 'SignaturesTable']) {
         assert.ok(!rol.includes(prohibido), `el rol alcanza ${prohibido}`);
     }
+
+    // S3: hasta el 18 de diciembre de 2026 esta prueba exigía que no hubiera
+    // NINGUNA línea de S3. La captura de un ticket obligó a abrir una, y la
+    // frontera se corrió a propósito (docs/soporte-tickets.md §5). Se sigue
+    // vigilando, pero ahora por lo que la excepción puede y no puede:
+    //
+    //   - leer, nunca escribir ni borrar;
+    //   - solo la carpeta de capturas, y solo en el bucket de TRABAJO. El de
+    //     evidencia —contratos, fichas, actas— queda entero fuera, igual que el
+    //     resto del de trabajo: logos, plantillas, estampados y fotos de perfil.
+    // `s3:[A-Za-z]+` toma las ACCIONES y no los ARN, donde `s3:::` no lleva letra.
+    const acciones = rol.match(/s3:[A-Za-z]+/g) || [];
+    assert.deepEqual(acciones, ['s3:GetObject'], `el rol tiene más permisos de S3 de los debidos: ${acciones.join(', ')}`);
+    assert.match(
+        rol,
+        /Resource: !Sub 'arn:aws:s3:::\$\{self:custom\.trabajoBucketName\}\/tenants\/\*\/soporte\/\*'/,
+        'el permiso de S3 ya no está acotado a la carpeta de capturas del bucket de trabajo',
+    );
+    assert.ok(!rol.includes('evidenciaBucketName'), 'el rol de la consola alcanza el bucket de evidencia');
 
     // Sobre la auditoría solo escribe: la consola no lee la traza de nadie.
     const traza = rol.slice(rol.indexOf('AuditoriaAccesosTable') - 200, rol.indexOf('AuditoriaAccesosTable'));

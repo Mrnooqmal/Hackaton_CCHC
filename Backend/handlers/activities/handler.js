@@ -277,7 +277,6 @@ function generarFechasRecurrencia(inicio, hasta, frecuencia, excluirFinDeSemana 
     return fechas;
 }
 
-// Exportada para tests (ver Backend/test_planificacion.js).
 module.exports.generarFechasRecurrencia = generarFechasRecurrencia;
 
 /**

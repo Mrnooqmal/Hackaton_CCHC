@@ -1,5 +1,6 @@
 import { FiClock } from 'react-icons/fi';
 import type { Activity, Worker } from '../../api/client';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import { construirFilasAsistencia } from '../../utils/reporteActividad';
 
 interface Props {
@@ -13,7 +14,8 @@ interface Props {
  * en la cabecera del modal y la descarga del acta, en su pie.
  */
 export default function ReporteActividad({ activity, workers }: Props) {
-    const { filas } = construirFilasAsistencia(activity, workers);
+    const { nombreCargo } = useCargoCatalog();
+    const { filas } = construirFilasAsistencia(activity, workers, nombreCargo);
 
     if (filas.length === 0) {
         return <p className="ad-empty">Nadie fue convocado y todavía no hay firmas registradas.</p>;

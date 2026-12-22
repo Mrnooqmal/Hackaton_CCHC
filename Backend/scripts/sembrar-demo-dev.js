@@ -362,6 +362,7 @@ async function sembrar(stage) {
                 comuna: o.comuna,
                 region: o.region,
                 mandante: o.mandante,
+                fechaInicio: '2026-03-02',
                 // Número, no bandera: es la dotación que declara la entidad
                 // empleadora, y de ella depende qué ítems del FUF son exigibles.
                 dotacionDeclarada: o.dotacion,

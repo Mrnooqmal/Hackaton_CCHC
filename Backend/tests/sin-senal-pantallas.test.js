@@ -131,7 +131,10 @@ test('cada pantalla con contadores dice "No disponible sin conexión" en lugar d
 
 test('Encuestas: sin datos no hay "Todas · 0" ni badges, ni error rojo por falta de señal', () => {
     const s = leer('pages', 'Surveys.tsx');
-    assert.ok(s.includes("{pestana === 'created' && !noDisponible && ("), 'el selector con cuentas se oculta');
+    // Sin datos se muestra SinConexion EN LUGAR de la barra (filtros, porcentaje) y la lista.
+    const iSinConexion = s.indexOf('{noDisponible && !loading ? (');
+    assert.ok(iSinConexion > 0 && s.indexOf('<SinConexion', iSinConexion) > iSinConexion
+        && s.indexOf('survey-panel-bar', iSinConexion) > s.indexOf(') : (', iSinConexion), 'la barra con cuentas se oculta');
     assert.ok(s.includes('badge: !noDisponible && surveys.length > 0'));
     assert.ok(s.includes('badge: !noDisponible && pendientesTotal > 0'));
     const carga = s.slice(s.indexOf('const loadData = async'), s.indexOf('const precargarPendientes'));
@@ -139,13 +142,12 @@ test('Encuestas: sin datos no hay "Todas · 0" ni badges, ni error rojo por falt
     assert.ok(iSinRed > 0 && carga.indexOf('setSinDatos(true)', iSinRed) > iSinRed);
     assert.ok(carga.indexOf('setError(', iSinRed) > carga.indexOf('} else {', iSinRed), 'el error rojo es solo para lo que no es falta de señal');
     assert.ok(!s.includes('workersApi'), 'el total ya no sale de otra lista');
-    assert.ok(s.includes('de ${alcance.totalPersonas} en la empresa'));
 });
 
 test('sin señal no se ofrece crear ni nada que necesite conexión', () => {
     const casos = [
         ['Surveys.tsx', 'actions={canManageSurveys && hay ? ('],
-        ['Surveys.tsx', "{!searchQuery.trim() && hay && ("],
+        ['Surveys.tsx', '{hay && ('],
         ['Activities.tsx', 'const puedeCrear = canCrearActividad && isOnline;'],
         ['Activities.tsx', 'const puedePlanificar = canPlanificar && isOnline;'],
         ['Activities.tsx', 'isOnline && a.estado === \'borrador\''],

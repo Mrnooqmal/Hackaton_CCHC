@@ -4,6 +4,7 @@
 // null (vite-manual-pendiente.ts) y no se publica: ver publicacion.ts.
 
 import { sinFilasNoPublicadas } from './publicacion';
+import { DIAS_ACCESO_INICIAL } from '../utils/accesoPersona';
 
 const modulos = import.meta.glob('./content/**/*.md', {
     query: '?raw',
@@ -42,7 +43,7 @@ const DOCS: Record<string, ManualDoc> = {};
 for (const [filePath, raw] of Object.entries(modulos)) {
     if (typeof raw !== 'string') continue;
     const slug = pathToSlug(filePath);
-    const body = stripFrontmatter(raw);
+    const body = stripFrontmatter(raw).replaceAll('{{diasAccesoInicial}}', String(DIAS_ACCESO_INICIAL));
     DOCS[slug] = { slug, title: extractTitle(body, slug), body };
 }
 

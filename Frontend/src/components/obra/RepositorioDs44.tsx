@@ -273,7 +273,7 @@ export default function RepositorioDs44({
     };
 
     const accionesItem = (r: RequisitoFuf) => {
-        if (r.estado === 'NoAplica' || r.estado === 'FueraDeAlcance') return null;
+        if ((r.estado === 'NoAplica' && !r.sinRegistros) || r.estado === 'FueraDeAlcance') return null;
         const accion = r.accion;
         // Una revisión vencida (ítems 6 y 51) se renueva con una versión nueva del mismo documento.
         const versionable = r.estado === 'Vencido' ? versionableDe(r) : null;

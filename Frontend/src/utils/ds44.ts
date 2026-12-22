@@ -30,14 +30,6 @@ export const DS44_PHASE_LABELS: Record<string, string> = {
     actuar: 'ACTUAR'
 };
 
-// ─── FASE DO — Documento formal de nivel obra (Art. 72) ───────────────────────
-export const DS44_DO_OBRA_DOC: Ds44DocDefinition = {
-    key: 'REGISTRO_ACTIVIDAD',
-    tipos: ['REGISTRO_ACTIVIDAD'],
-    titulo: 'Registro de Actividad Preventiva',
-    estadoFirma: 'Prevencionista / Jefe de Obra'
-};
-
 // ─── FASE DO — 6 ítems de onboarding por trabajador ──────────────────────────
 // Regla: se generan siempre al vincular un trabajador, independiente de la fase de la obra.
 export const DS44_ONBOARDING_ITEMS: Ds44OnboardingItem[] = [
@@ -232,14 +224,6 @@ export const DS44_DO_EVENTOS: Ds44DoEvento[] = [
     { key: 'REGISTRO_RIESGO_GRAVE', tipo: 'REGISTRO_RIESGO_GRAVE', titulo: 'Registro de riesgo grave e inminente', articulo: 'Art. 18' },
     { key: 'TRASLADO_PUESTO', tipo: 'TRASLADO_PUESTO', titulo: 'Traslado de puesto por EP diagnosticada', articulo: 'Art. 69' }
 ];
-
-// ─── FASE CHECK (VERIFICAR) ───────────────────────────────────────────────────
-export const DS44_CHECK_ITEM = {
-    key: 'INFORME_ANUAL',
-    titulo: 'Informe Anual de Gestión Preventiva',
-    descripcion: 'Solo aplica a obras/empresas con departamento de prevención (>100 trabajadores).',
-    articulo: 'Fase CHECK'
-};
 
 export type Ds44FaseDoc = {
     key: string;
@@ -527,10 +511,10 @@ export function getCargoLabel(codigo?: string | null): string {
     return CARGO_LABEL_INDEX[codigo] || codigo;
 }
 
-// Normaliza texto libre / etiqueta / código a un código del catálogo. Mapea los
-// alias EBCO ("carpintero de seguridad" → CARPINTERO; "maestro pintor" →
-// terminaciones) y cae a OTRO si no reconoce. Usado en migración y carga masiva.
-export function normalizeCargoCodigo(input?: string | null): string {
+// El cargo de fábrica que sugiere un texto libre ("carpintero de seguridad" →
+// CARPINTERO; "maestro pintor" → terminaciones); OTRO si no reconoce. Para el
+// cargo de una empresa está `resolverCargo`, que mira primero su catálogo.
+function cargoDeFabrica(input?: string | null): string {
     if (!input) return 'OTRO';
     const raw = String(input).trim();
     if (CARGO_LABEL_INDEX[raw]) return raw; // ya es un código válido
@@ -549,6 +533,51 @@ export function normalizeCargoCodigo(input?: string | null): string {
     if (n.includes('electricista')) return 'ELECTRICISTA';
     if (n.includes('ayudante')) return 'AYUDANTE';
     return 'OTRO';
+}
+
+type CargoNombrado = { codigo: string; label: string };
+
+/** Para comparar nombres de cargo: sin mayúsculas, tildes ni espacios de más. */
+export const claveCargo = (texto?: string | null): string =>
+    String(texto ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+const catalogoDeCargos = (catalog?: CargoNombrado[] | null): CargoNombrado[] => (catalog?.length ? catalog : DS44_CARGOS);
+
+/**
+ * El código del cargo que nombra `input` (un código o un nombre) en el catálogo
+ * de la empresa, o null si no es ninguno. Espejo de `resolverCargo` del backend.
+ *
+ * Adivinar por palabras es lo último, y solo lleva a cargos que conservan su
+ * nombre de fábrica: si la empresa llamó «Enfierrador» a JORNAL_ASEO, «jornal de
+ * aseo» ya no es ese cargo.
+ */
+export function resolverCargo(input?: string | null, catalog?: CargoNombrado[] | null): string | null {
+    const texto = String(input ?? '').trim();
+    if (!texto) return null;
+    const lista = catalogoDeCargos(catalog);
+    const clave = claveCargo(texto);
+    const exacto = lista.find((c) => c.codigo === texto)
+        || lista.find((c) => claveCargo(c.label) === clave)
+        || lista.find((c) => c.codigo.toLowerCase() === texto.toLowerCase());
+    if (exacto) return exacto.codigo;
+    const sugerido = cargoDeFabrica(texto);
+    if (sugerido === 'OTRO') return null;
+    return lista.some((c) => c.codigo === sugerido && claveCargo(c.label) === claveCargo(getCargoLabel(sugerido))) ? sugerido : null;
+}
+
+/** Como `resolverCargo`, pero siempre da un código: lo que no está en el catálogo cae al de fábrica. */
+export const normalizeCargoCodigo = (input?: string | null, catalog?: CargoNombrado[] | null): string =>
+    resolverCargo(input, catalog) || cargoDeFabrica(input);
+
+/** Qué pasa con el cargo escrito en una planilla que no calza con ninguno de la empresa; null si calza. */
+export function avisoCargoDesconocido(texto?: string | null, catalog?: CargoNombrado[] | null): string | null {
+    if (!String(texto ?? '').trim()) return null;
+    const lista = catalogoDeCargos(catalog);
+    const clave = claveCargo(texto);
+    if (lista.some((c) => c.codigo === texto || claveCargo(c.label) === clave)) return null;
+    const codigo = resolverCargo(texto, catalog);
+    const nombre = codigo && (lista.find((c) => c.codigo === codigo)?.label || getCargoLabel(codigo));
+    return `El cargo «${texto}» no está entre los de la empresa: ${nombre ? `quedará como «${nombre}»` : 'quedará sin cargo'}`;
 }
 
 export function isCargoLegacy(codigo?: string | null): boolean {

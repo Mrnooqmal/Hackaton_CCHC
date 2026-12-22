@@ -10,16 +10,13 @@ import {
     FiUpload,
     FiFile,
     FiAlertCircle,
-    FiSearch,
     FiSend,
     FiRefreshCw,
     FiUser,
     FiCalendar,
     FiFileText,
     FiArrowRight,
-    FiBriefcase,
     FiShield,
-    FiLayers,
     FiUploadCloud,
     FiClipboard,
 } from 'react-icons/fi';
@@ -30,21 +27,24 @@ import {
     uploadsApi,
     type SignatureRequest,
     type Worker,
-    type DocumentoAdjunto,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { PERMISSIONS } from '../permissions';
 import ConfirmModal from '../components/ConfirmModal';
 import PinInput from '../components/PinInput';
 import { useOfflineSignature, type OfflinePendingSignature } from '../hooks/useOfflineSignature';
+import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 import { Modal, AlertBanner, PageHeader } from '../components/ui';
+import { useNuevaSolicitudFirma } from '../hooks/useNuevaSolicitudFirma';
+import { REQUEST_TYPES } from '../utils/solicitudFirma';
 
 type TabType = 'pendientes' | 'historial';
 
 export default function SignatureRequests() {
     const { user, hasPermission } = useAuth();
+    const { nombreCargo } = useCargoCatalog();
     const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
     const { isOnline, pendingCount, getPendingSignatures } = useOfflineSignature();
     // La lista no se pudo cargar por falta de señal: ni "0 solicitudes" ni "No hay pendientes".
@@ -68,17 +68,10 @@ export default function SignatureRequests() {
     const [pin, setPin] = useState('');
     const [signError, setSignError] = useState('');
 
-    const [newRequest, setNewRequest] = useState({
-        tipo: 'CHARLA_5MIN',
-        titulo: '',
-        descripcion: '',
-        fechaLimite: '',
-        ubicacion: '',
-    });
+    // Formulario, archivos y envío: compartidos con la ficha de la persona.
+    const solicitud = useNuevaSolicitudFirma();
+    const { form: newRequest, setForm: setNewRequest, documentos: uploadedDocs, subiendo: uploading, enviando: submitting } = solicitud;
     const [selectedWorkers, setSelectedWorkers] = useState<string[]>([]);
-    const [uploadedDocs, setUploadedDocs] = useState<DocumentoAdjunto[]>([]);
-    const [uploading, setUploading] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -130,111 +123,36 @@ export default function SignatureRequests() {
         }).catch(() => {});
     }, [showModal]);
 
-    const getMimeType = (file: File): string => {
-        if (file.type) return file.type;
-        // Infer MIME type from extension when the browser doesn't set it
-        const ext = file.name.split('.').pop()?.toLowerCase();
-        const mimeMap: Record<string, string> = {
-            pdf: 'application/pdf',
-            doc: 'application/msword',
-            docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            xls: 'application/vnd.ms-excel',
-            xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            jpg: 'image/jpeg',
-            jpeg: 'image/jpeg',
-            png: 'image/png',
-            gif: 'image/gif',
-            webp: 'image/webp',
-        };
-        return mimeMap[ext || ''] || 'application/octet-stream';
-    };
-
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
-
-        setUploading(true);
         try {
-            for (const file of Array.from(files)) {
-                // Create a new File with the correct MIME type if missing
-                const mimeType = getMimeType(file);
-                const fileToUpload = file.type ? file : new File([file], file.name, { type: mimeType });
-                const result = await uploadsApi.uploadFile(fileToUpload, 'solicitudes');
-                if (result.success && result.data) {
-                    setUploadedDocs(prev => [...prev, result.data!]);
-                } else {
-                    setError(`Error al subir ${file.name}: ${result.error}`);
-                }
-            }
+            const errores = await solicitud.subirArchivos(files);
+            if (errores.length) setError(errores.join(' '));
         } finally {
-            setUploading(false);
-            if (fileInputRef.current) {
-                fileInputRef.current.value = '';
-            }
+            if (fileInputRef.current) fileInputRef.current.value = '';
         }
     };
 
-    const removeDocument = (index: number) => {
-        setUploadedDocs(prev => prev.filter((_, i) => i !== index));
-    };
+    const removeDocument = (index: number) => solicitud.quitarDocumento(index);
 
     const handleCreateRequest = async (e: React.FormEvent) => {
         e.preventDefault();
-
-        if (selectedWorkers.length === 0) {
-            alert('Debe seleccionar al menos un trabajador');
-            return;
-        }
-
-        const currentUserId = user?.personaId || user?.userId;
-        if (!currentUserId) {
-            alert('No hay usuario autenticado');
-            return;
-        }
-
-        setSubmitting(true);
-        try {
-            const response = await signatureRequestsApi.create({
-                tipo: newRequest.tipo,
-                titulo: newRequest.titulo || REQUEST_TYPES[newRequest.tipo].label,
-                descripcion: newRequest.descripcion,
-                documentos: uploadedDocs,
-                trabajadoresIds: selectedWorkers,
-                solicitanteId: currentUserId,
-                fechaLimite: newRequest.fechaLimite || undefined,
-                ubicacion: newRequest.ubicacion || undefined,
-            });
-
-            if (response.success && response.data) {
-                // El aviso "Firma requerida" lo manda el backend (evento
-                // `signature.requested`, con idempotencia). Este envío extra desde
-                // el navegador lo duplicaba en la bandeja (H-10).
-                setRequests([response.data, ...requests]);
-                resetForm();
-                setShowModal(false);
-                setSuccessMsg(`Solicitud "${response.data.titulo}" creada exitosamente con ${response.data.totalRequeridos} firmante${response.data.totalRequeridos !== 1 ? 's' : ''}`);
-                setTimeout(() => setSuccessMsg(''), 5000);
-            } else {
-                setError(response.error || 'Error al crear solicitud');
-            }
-        } catch (error) {
-            console.error('Error creating request:', error);
-            setError('Error al crear solicitud');
-        } finally {
-            setSubmitting(false);
-        }
+        const r = await solicitud.crear({ trabajadoresIds: selectedWorkers });
+        if (!r.ok) { setError(r.error); return; }
+        // El aviso "Firma requerida" lo manda el backend (evento
+        // `signature.requested`, con idempotencia). Este envío extra desde
+        // el navegador lo duplicaba en la bandeja (H-10).
+        setRequests([r.solicitud, ...requests]);
+        resetForm();
+        setShowModal(false);
+        setSuccessMsg(`Solicitud "${r.solicitud.titulo}" creada exitosamente con ${r.solicitud.totalRequeridos} firmante${r.solicitud.totalRequeridos !== 1 ? 's' : ''}`);
+        setTimeout(() => setSuccessMsg(''), 5000);
     };
 
     const resetForm = () => {
-        setNewRequest({
-            tipo: 'CHARLA_5MIN',
-            titulo: '',
-            descripcion: '',
-            fechaLimite: '',
-            ubicacion: '',
-        });
+        solicitud.reset();
         setSelectedWorkers([]);
-        setUploadedDocs([]);
     };
 
     const toggleWorkerSelection = (workerId: string) => {
@@ -311,67 +229,6 @@ export default function SignatureRequests() {
         }
     };
 
-    const REQUEST_TYPES: Record<string, { label: string; icon: React.ReactNode; color: string; requiresDoc?: boolean }> = {
-        CHARLA_5MIN: {
-            label: 'Charla 5 Minutos',
-            icon: <FiClock />,
-            color: 'var(--primary-500)',
-            requiresDoc: false
-        },
-        CAPACITACION: {
-            label: 'Capacitación',
-            icon: <FiLayers />,
-            color: 'var(--info-500)',
-            requiresDoc: true
-        },
-        INDUCCION: {
-            label: 'Inducción',
-            icon: <FiShield />,
-            color: 'var(--success-600)',
-            requiresDoc: true
-        },
-        ENTREGA_EPP: {
-            label: 'Entrega EPP',
-            icon: <FiShield />,
-            color: 'var(--success-500)',
-            requiresDoc: true
-        },
-        DOCUMENTO_GENERAL: {
-            label: 'Documento General',
-            icon: <FiFileText />,
-            color: 'var(--warning-500)',
-            requiresDoc: true
-        },
-        ART: {
-            label: 'Análisis de Riesgos',
-            icon: <FiAlertCircle />,
-            color: 'var(--warning-500)',
-            requiresDoc: true
-        },
-        PROCEDIMIENTO: {
-            label: 'Procedimiento',
-            icon: <FiFileText />,
-            color: 'var(--info-600)',
-            requiresDoc: true
-        },
-        INSPECCION: {
-            label: 'Inspección',
-            icon: <FiSearch />,
-            color: 'var(--neutral-600)',
-            requiresDoc: false
-        },
-        REGLAMENTO: {
-            label: 'Reglamento Interno',
-            icon: <FiFileText />,
-            color: 'var(--primary-600)',
-            requiresDoc: true
-        },
-        OTRO: {
-            label: 'Otro',
-            icon: <FiBriefcase />,
-            color: 'var(--neutral-500)'
-        },
-    };
 
     const getStatusBadge = (estado: string, request?: SignatureRequest) => {
         // Si el usuario ya firmó pero la solicitud sigue activa, mostrar estado personal
@@ -1297,7 +1154,7 @@ export default function SignatureRequests() {
                                                             )}
                                                         </div>
                                                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                                            {worker.cargo} • {worker.rut}
+                                                            {[nombreCargo(worker.cargo), worker.rut].filter(Boolean).join(' • ')}
                                                         </div>
                                                     </div>
                                                 </label>

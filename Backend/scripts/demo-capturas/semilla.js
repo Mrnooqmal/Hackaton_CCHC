@@ -40,8 +40,8 @@ const TEXTOS = {
 };
 
 const OBRAS = [
-    { clave: 'lilas', nombre: 'Edificio Las Lilas', codigo: 'LL-001', comuna: 'Valdivia', region: 'Los Ríos', mandante: 'Inmobiliaria Ficticia SpA', dotacionDeclarada: 42, tieneMaquinaria: true, faenaCompartida: false },
-    { clave: 'roble', nombre: 'Condominio El Roble', codigo: 'ER-002', comuna: 'La Serena', region: 'Coquimbo', mandante: 'Mandante de Ejemplo Ltda.', dotacionDeclarada: 18, tieneMaquinaria: false, faenaCompartida: true },
+    { clave: 'lilas', nombre: 'Edificio Las Lilas', codigo: 'LL-001', fechaInicio: '2026-03-02', comuna: 'Valdivia', region: 'Los Ríos', mandante: 'Inmobiliaria Ficticia SpA', dotacionDeclarada: 42, tieneMaquinaria: true, faenaCompartida: false },
+    { clave: 'roble', nombre: 'Condominio El Roble', codigo: 'ER-002', fechaInicio: '2026-08-17', comuna: 'La Serena', region: 'Coquimbo', mandante: 'Mandante de Ejemplo Ltda.', dotacionDeclarada: 18, tieneMaquinaria: false, faenaCompartida: true },
 ];
 
 async function sembrar(api) {

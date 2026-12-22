@@ -1,8 +1,14 @@
 import { apiRequest } from './client';
 import { renovarValesEnSilencio } from '../utils/valesTurno';
 
-export type SurveyAudienceType = 'todos' | 'cargo' | 'personalizado';
+export type SurveyAudienceType = 'todos' | 'obra' | 'rol' | 'cargo' | 'cuadrilla' | 'personalizado';
 export type SurveyQuestionType = 'multiple' | 'escala' | 'abierta';
+
+/** Una cuadrilla es un supervisor en una obra: el mismo supervisor en otra obra es otra. */
+export interface SurveyCrew {
+    obraId: string;
+    supervisorPersonaId: string;
+}
 
 export interface SurveyQuestion {
     questionId: string;
@@ -57,12 +63,26 @@ export interface Survey {
     createdBy?: string;
     audience: {
         tipo: SurveyAudienceType;
+        /** La obra, cuando es para toda una obra o para roles o cargos de ella. */
+        obraId?: string | null;
+        /** Los roles de sistema elegidos, con el nombre que tenían al crearla. */
+        roles?: { id: string; nombre: string }[];
+        /** El cargo, cuando es uno solo. */
         cargo?: string | null;
+        /** Todos los cargos elegidos; falta en las encuestas anteriores. */
+        cargos?: string[];
+        totalCuadrillas?: number;
+        /** Personas quitadas de los grupos elegidos. */
+        totalExcluidos?: number;
         // Cuántas personas se eligieron a mano. Los RUT en sí no se guardan: la
         // audiencia ya está resuelta en `recipients`.
         totalRuts?: number;
     };
     kitItemKey?: string | null;
+    /** Solo en el detalle. Anónima: se ven los resultados, no qué respondió cada persona. */
+    anonima?: boolean;
+    /** En una anónima, a quien la gestiona: los valores por pregunta, sin de quién son. */
+    respuestas?: Record<string, SurveyAnswer['value'][]>;
     // Solo en el detalle (`GET /surveys/{id}`). El listado no los trae: se sirve
     // de un índice que a propósito no proyecta ni las preguntas ni a los
     // destinatarios (ahí viven el RUT y las respuestas). En el detalle, quien no
@@ -83,6 +103,8 @@ export interface SurveyListItem extends Survey {
     totalPreguntas: number;
     /** La asignación de quien consulta, o null si no es destinatario. */
     miAsignacion: { estado: 'pendiente' | 'respondida'; respondedAt: string | null } | null;
+    /** Solo con `?asignadoA=`: la asignación de esa persona. */
+    asignacionDe?: { estado: 'pendiente' | 'respondida'; respondedAt: string | null };
     /** Solo en encuestas del kit y con permiso para ver fichas de personas. */
     avanceKit?: { asignados: string[]; respondidos: string[] };
 }
@@ -91,9 +113,19 @@ export interface CreateSurveyPayload {
     titulo: string;
     descripcion?: string;
     preguntas: CreateSurveyQuestion[];
+    /** Sin este campo, el backend la crea anónima. */
+    anonima?: boolean;
     audienceType?: SurveyAudienceType;
-    cargoDestino?: string;
+    /** Con `audienceType` 'obra', a cuál; con 'rol' o 'cargo', la obra en que se buscan (sin ella, toda la empresa). */
+    obraDestino?: string;
+    /** Códigos de los roles de sistema, con `audienceType` 'rol'. */
+    rolesDestino?: string[];
+    cargosDestino?: string[];
+    cuadrillas?: SurveyCrew[];
+    /** personaIds que no la reciben aunque estén en un grupo elegido. */
+    excluidos?: string[];
     ruts?: string[];
+    kitItemKey?: string;
     empresaId?: string;
     estado?: string;
     createdBy?: string;
@@ -106,10 +138,12 @@ export interface UpdateSurveyResponsePayload {
 }
 
 export const surveysApi = {
-    list: (params?: { empresaId?: string; obraId?: string }) => {
+    /** `asignadoA`: solo las encuestas de esa persona, con `asignacionDe` (su estado, sin respuestas). */
+    list: (params?: { empresaId?: string; obraId?: string; asignadoA?: string }) => {
         const queryParams = new URLSearchParams();
         if (params?.empresaId) queryParams.append('empresaId', params.empresaId);
         if (params?.obraId) queryParams.append('obraId', params.obraId);
+        if (params?.asignadoA) queryParams.append('asignadoA', params.asignadoA);
         const query = queryParams.toString();
         // `alcance` viene solo a quien gestiona encuestas: personas distintas
         // alcanzadas, de las que hoy están en la empresa.
@@ -125,6 +159,9 @@ export const surveysApi = {
             body: JSON.stringify(payload),
         }),
 
+    /** La quita de la plataforma. El servidor conserva las respuestas firmadas. */
+    eliminar: (surveyId: string) =>
+        apiRequest<{ surveyId: string }>(`/surveys/${surveyId}/eliminar`, { method: 'POST' }),
     updateResponseStatus: async (surveyId: string, workerId: string, data: UpdateSurveyResponsePayload) => {
         const r = await apiRequest<{ message: string; recipient: SurveyRecipient; survey: Survey }>(
             `/surveys/${surveyId}/responses/${workerId}`,

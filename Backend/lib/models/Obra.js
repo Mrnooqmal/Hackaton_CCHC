@@ -51,6 +51,23 @@ const DOCS_OBLIGATORIOS_POR_FASE = {
 // Orden del eje constructivo (informativo). Alias historico: FASES_ORDEN.
 const FASES_ORDEN = ETAPAS_CONSTRUCTIVAS;
 
+const FORMATO_FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ANIO_MINIMO_INICIO = 1990;
+const ANIOS_MAXIMOS_A_FUTURO = 5;
+
+function validarFechaInicio(valor, ahora = new Date()) {
+    const m = typeof valor === 'string' ? FORMATO_FECHA.exec(valor.trim()) : null;
+    if (!m) return { valida: false, error: 'La fecha de inicio de la obra debe tener el formato AAAA-MM-DD.' };
+    const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+    const existe = fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia;
+    if (!existe) return { valida: false, error: 'La fecha de inicio de la obra no existe en el calendario.' };
+    if (anio < ANIO_MINIMO_INICIO || anio > ahora.getUTCFullYear() + ANIOS_MAXIMOS_A_FUTURO) {
+        return { valida: false, error: `La fecha de inicio de la obra debe estar entre ${ANIO_MINIMO_INICIO} y ${ahora.getUTCFullYear() + ANIOS_MAXIMOS_A_FUTURO}.` };
+    }
+    return { valida: true, fecha: valor.trim() };
+}
+
 class Obra {
     constructor(data) {
         this.obraId = data.obraId;
@@ -66,6 +83,7 @@ class Obra {
         this.etapaConstructivaActual = data.etapaConstructivaActual || data.etapaActual || null;
         this.etapaActual = this.etapaConstructivaActual; // alias de lectura
         this.mandante = data.mandante || '';
+        this.fechaInicio = data.fechaInicio || null;
         this.estado = data.estado || 'activa';
         this.imagenKey = data.imagenKey || '';
         // Flags que condicionan que elementos del DO aplican a esta obra (DS44 Excel).
@@ -176,6 +194,7 @@ class Obra {
             etapaConstructivaActual: this.etapaConstructivaActual,
             etapaActual: this.etapaConstructivaActual, // alias legacy
             mandante: this.mandante,
+            fechaInicio: this.fechaInicio,
             estado: this.estado,
             imagenKey: this.imagenKey,
             faenaCompartida: this.faenaCompartida,
@@ -214,6 +233,7 @@ class Obra {
             etapaConstructivaActual: this.etapaConstructivaActual,
             etapaActual: this.etapaConstructivaActual, // alias legacy
             mandante: this.mandante,
+            fechaInicio: this.fechaInicio,
             estado: this.estado,
             imagenKey: this.imagenKey,
             faenaCompartida: this.faenaCompartida,
@@ -235,6 +255,7 @@ class Obra {
 
 module.exports = {
     Obra,
+    validarFechaInicio,
     DOCS_OBLIGATORIOS_DEMING,
     DOCS_OBLIGATORIOS_POR_FASE,
     DOCS_OBLIGATORIOS_PLAN,

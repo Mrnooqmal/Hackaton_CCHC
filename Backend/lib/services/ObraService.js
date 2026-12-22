@@ -8,11 +8,24 @@
 const { v4: uuidv4 } = require('uuid');
 const { PutCommand, GetCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../clients/dynamodb');
-const { Obra } = require('../models/Obra');
+const { Obra, validarFechaInicio } = require('../models/Obra');
 const { PersonaService } = require('./PersonaService');
 const { validateRequired } = require('../utils/validation');
 
 const OBRAS_TABLE = process.env.OBRAS_TABLE || 'Obras';
+
+const FALTA_FECHA_INICIO = 'La fecha de inicio de la obra es obligatoria.';
+
+function fechaInicioDe(valor, { obligatoria }) {
+    const vacia = valor === undefined || valor === null || String(valor).trim() === '';
+    if (vacia) {
+        if (obligatoria) throw Object.assign(new Error(FALTA_FECHA_INICIO), { statusCode: 400 });
+        return null;
+    }
+    const r = validarFechaInicio(valor);
+    if (!r.valida) throw Object.assign(new Error(r.error), { statusCode: 400 });
+    return r.fecha;
+}
 
 class ObraService {
     constructor() {
@@ -43,6 +56,8 @@ class ObraService {
             }
         }
 
+        const fechaInicio = fechaInicioDe(data.fechaInicio, { obligatoria: false });
+
         const obraId = uuidv4();
         const obra = new Obra({
             obraId,
@@ -53,6 +68,7 @@ class ObraService {
             comuna: data.comuna,
             region: data.region,
             mandante: data.mandante,
+            fechaInicio,
             imagenKey: data.imagenKey,
             // Flags que definen que elementos del DO aplican (DS44 Excel).
             faenaCompartida: data.faenaCompartida,
@@ -112,7 +128,8 @@ class ObraService {
         if (!clave) return null;
 
         const item = await this.itemDesdeClave(clave);
-        return item ? Obra.fromDynamoItem(item) : null;
+        // Una obra eliminada conserva su registro, pero para la plataforma no existe.
+        return item && !item.eliminadaEn ? Obra.fromDynamoItem(item) : null;
     }
 
     /**
@@ -142,7 +159,7 @@ class ObraService {
                 ':prefix': 'OBRA#'
             }
         }));
-        return (result.Items || []).map(item => Obra.fromDynamoItem(item));
+        return (result.Items || []).filter(item => !item.eliminadaEn).map(item => Obra.fromDynamoItem(item));
     }
 
     /**
@@ -160,8 +177,12 @@ class ObraService {
             }
         }
 
+        if (updates.fechaInicio !== undefined) {
+            updates = { ...updates, fechaInicio: fechaInicioDe(updates.fechaInicio, { obligatoria: true }) };
+        }
+
         const allowedFields = ['nombre', 'codigo', 'direccion', 'comuna',
-            'region', 'mandante', 'estado', 'etapaConstructivaActual', 'etapaActual',
+            'region', 'mandante', 'fechaInicio', 'estado', 'etapaConstructivaActual', 'etapaActual',
             'faenaCompartida', 'tieneMaquinaria', 'agentesFQB', 'dotacionDeclarada', 'dotacionObservacion',
             'fasesConfig', 'faseDeming', 'cumplimientoDS44', 'imagenKey',
             'plantillasOnboarding', 'aplicabilidadKit'];
@@ -199,6 +220,34 @@ class ObraService {
         }));
 
         return Obra.fromDynamoItem(result.Attributes);
+    }
+
+    /**
+     * Elimina la obra de la plataforma.
+     *
+     * Es una baja lógica: deja de listarse y de resolverse por id, pero el
+     * registro queda. De ella cuelgan documentos firmados, incidentes y
+     * registros del DS 44 que la empresa debe conservar; borrar la fila los
+     * dejaría sin saber de qué obra eran.
+     */
+    async eliminar(tenantId, obraId, personaId) {
+        await this.dynamo.send(new UpdateCommand({
+            TableName: this.table,
+            Key: { PK: `TENANT#${tenantId}`, SK: `OBRA#${obraId}` },
+            UpdateExpression: 'SET eliminadaEn = :ahora, eliminadaPor = :quien, updatedAt = :ahora',
+            ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(eliminadaEn)',
+            ExpressionAttributeValues: { ':ahora': new Date().toISOString(), ':quien': personaId },
+        }));
+    }
+
+    /** ¿Se eliminó esta obra? Distingue "eliminada" de "nunca existió". */
+    async estaEliminada(tenantId, obraId) {
+        if (!tenantId || !obraId) return false;
+        const res = await this.dynamo.send(new GetCommand({
+            TableName: this.table,
+            Key: { PK: `TENANT#${tenantId}`, SK: `OBRA#${obraId}` },
+        }));
+        return Boolean(res.Item?.eliminadaEn);
     }
 
     /**
@@ -259,4 +308,4 @@ class ObraService {
     }
 }
 
-module.exports = { ObraService };
+module.exports = { fechaInicioDe, ObraService };

@@ -4,7 +4,6 @@ import { FiPlus, FiTrash2, FiCheck, FiCornerUpLeft, FiAlertTriangle } from 'reac
 import { tenantsApi, type CatalogosActividad as Catalogos, type CatalogoItem } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { PageHeader } from '../components/ui';
 
 type Clave = keyof Catalogos;
 
@@ -133,17 +132,14 @@ export default function CatalogosActividad() {
     };
 
     return (
-        <div className="page-content">
-            <PageHeader
-                banner
-                title="Catálogos de actividades"
-                description="Listas desplegables de la planificación diaria: temas tratados, recursos, riesgos y medidas de prevención. Aplican a todas las obras de la empresa."
-                actions={<EstadoGuardado estado={estado} />}
-            />
-
-            <p className="cat-nota">
-                Cada cambio se guarda al hacerlo. Renombrar un ítem no afecta a las actividades ya registradas.
-            </p>
+        <div className="cat-panel">
+            <div className="cat-cabecera">
+                <p className="cat-nota">
+                    Listas desplegables de la planificación diaria: temas tratados, recursos, riesgos y medidas de prevención.
+                    Aplican a todas las obras de la empresa. Cada cambio se guarda al hacerlo, y renombrar un ítem no afecta a las actividades ya registradas.
+                </p>
+                <EstadoGuardado estado={estado} />
+            </div>
 
             {loading ? <CatalogosSkeleton /> : catalogos && (
                 <div className="cat-grid">
@@ -305,7 +301,8 @@ function CatalogosSkeleton() {
 
 // Traducción del canvas "Catálogos" (CatalogosActividad.dc.html).
 const styles = `
-.cat-nota { margin: calc(-1 * var(--space-2)) 0 var(--space-6); font-size: 12.5px; color: var(--text-muted); }
+.cat-cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin: 0 0 var(--space-6); flex-wrap: wrap; }
+.cat-nota { margin: 0; max-width: 78ch; font-size: 12.5px; line-height: 1.55; color: var(--text-muted); }
 
 .cat-estado { display: inline-flex; align-items: center; gap: 7px; min-height: 20px; font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
 .cat-estado.guardado svg { color: var(--success-apagado); }

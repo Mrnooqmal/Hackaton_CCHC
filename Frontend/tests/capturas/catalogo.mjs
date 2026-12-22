@@ -31,6 +31,7 @@ const abrirMenuPersona = async (p) => {
 const ficha = (clave) => (e) => `/personas/${encodeURIComponent(e.personas[clave].rut)}`;
 const obra = (e) => `/obras/${e.obras.lilas}`;
 const cumplimiento = clic(pestana(/Cumplimiento DS ?44/));
+const temaMiper = seguidos(cumplimiento, clic(boton(/^MIPER y mapa de riesgos/)));
 const miEmpresa = (nombre) => ({ quien: 'admin', ambito: 'empresa', ruta: '/mi-empresa', pasos: clic(pestana(nombre)) });
 
 export const CAPTURAS = [
@@ -76,11 +77,11 @@ export const CAPTURAS = [
     { archivo: 'bandeja-entrada/mensaje', quien: 'admin', ruta: '/inbox', pasos: clic(texto(TEXTOS.mensaje)), ver: 'Mañana a las 8:00', marcar: (p) => p.getByRole('button', { name: /Archivar/ }).first() },
     { archivo: 'bandeja-entrada/nuevo-mensaje', quien: 'admin', ruta: '/inbox', pasos: clic(boton(/Nuevo mensaje/)), ver: 'Destinatarios', marcar: boton('Enviar') },
 
-    { archivo: 'encuestas/creadas', quien: 'admin', ruta: '/surveys', ver: 'Ver detalles', marcar: texto('Ver detalles') },
-    { archivo: 'encuestas/mis-encuestas', quien: 'admin', ruta: '/surveys', pasos: clic(pestana(/Mis encuestas/)), ver: 'Pendientes', marcar: texto(TEXTOS.encuesta) },
-    { archivo: 'encuestas/nueva-encuesta', quien: 'admin', ruta: '/surveys/nueva', ver: 'Nueva encuesta', marcar: boton('Crear encuesta') },
+    { archivo: 'encuestas/creadas', quien: 'admin', ruta: '/surveys', ver: /^\d+ de \d+$/, marcar: (p) => p.locator('a.survey-row').first() },
+    { archivo: 'encuestas/mis-encuestas', quien: 'admin', ruta: '/surveys', pasos: clic(pestana(/Mis encuestas/)), ver: 'Pendientes', marcar: (p) => p.locator('a.survey-row').first() },
+    { archivo: 'encuestas/nueva-encuesta', quien: 'admin', ruta: '/surveys/nueva', ver: 'Nueva encuesta', marcar: boton('Agregar pregunta') },
     { archivo: 'encuestas/responder', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[0]}/responder`, ver: 'Firmar y enviar', marcar: boton('Firmar y enviar') },
-    { archivo: 'encuestas/resultados', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[1]}`, ver: 'Tasa de respuesta', marcar: texto('Tasa de respuesta') },
+    { archivo: 'encuestas/resultados', quien: 'admin', ruta: (e) => `/surveys/${e.encuestas[1]}`, ver: 'Destinatarios', marcar: (p) => p.locator('.survey-detail > .survey-row').first() },
 
     { archivo: 'actividades/inicio', quien: 'admin', ruta: '/activities', ver: 'Actividades y capacitación', marcar: boton('Nueva actividad') },
     { archivo: 'actividades/calendario', quien: 'admin', ruta: '/activities', pasos: clic(pestana(/Calendario/)), ver: 'Hoy', marcar: pestana(/Calendario/) },
@@ -101,15 +102,15 @@ export const CAPTURAS = [
     { archivo: 'documentos/subir', quien: 'admin', ruta: '/documents-repository', pasos: clic(boton('Subir documento')), ver: /tipo de documento/i, marcar: texto(/tipo de documento/i) },
     { archivo: 'documentos/ds44', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ }))), ver: 'Exportar FUF', marcar: (p) => p.getByPlaceholder(/Buscar documento o ítem/) },
     { archivo: 'documentos/detalle', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ })), clic((p) => p.getByRole('button', { name: /detalle/i }).or(p.getByTitle(/detalle/i)).first())), ver: 'Acredita' },
-    { archivo: 'documentos/nueva-version', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(texto('Publicar nueva versión'))), ver: 'Archivo de la nueva versión', marcar: texto(/^Motivo/) },
+    { archivo: 'documentos/nueva-version', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(texto('Publicar nueva versión'))), ver: 'Archivo de la nueva versión', marcar: texto(/^Motivo/) },
 
     { archivo: 'obras/listado', quien: 'admin', ambito: 'empresa', ruta: '/obras', ver: TEXTOS.obraSegunda, marcar: boton('Nueva obra') },
     { archivo: 'obras/nueva-obra', quien: 'admin', ambito: 'empresa', ruta: '/obras/nueva', ver: 'Características DS44', pasos: async (p) => { await p.getByText('Características DS44').first().evaluate((el) => el.scrollIntoView({ block: 'center' })); }, marcar: texto(/faena compartida/) },
     { archivo: 'obras/resumen', quien: 'admin', ruta: obra, pasos: clic(pestana('Resumen')), ver: /dotación/i, marcar: texto(/^dotación$/i) },
     { archivo: 'obras/editar', quien: 'admin', ruta: obra, pasos: clic(boton('Editar obra')), ver: 'Guardar cambios', marcar: texto(/Faena compartida con/) },
-    { archivo: 'obras/cumplimiento', quien: 'admin', ruta: obra, pasos: cumplimiento, ver: 'Requisitos de Planificar', marcar: boton('Registrar') },
-    { archivo: 'obras/cargar', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(boton('Cargar'))), ver: 'Cargar documento', marcar: texto('Fecha del hecho') },
-    { archivo: 'obras/registrar-envio', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(boton('Registrar'))), ver: 'Destinatarios', marcar: texto(/^Destinatarios$/i) },
+    { archivo: 'obras/cumplimiento', quien: 'admin', ruta: obra, pasos: temaMiper, ver: 'Requisitos de Planificar', marcar: boton('Registrar') },
+    { archivo: 'obras/cargar', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(boton('Cargar'))), ver: 'Cargar documento', marcar: texto('Fecha del hecho') },
+    { archivo: 'obras/registrar-envio', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(boton('Registrar'))), ver: 'Destinatarios', marcar: texto(/^Destinatarios$/i) },
     { archivo: 'obras/modulo-fase', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic((p) => p.getByText('Hacer', { exact: true }).first()), clic(texto('Registro de actividad preventiva'))), ver: 'Descargar expediente' },
     { archivo: 'estructura/acceso', quien: 'admin', ruta: obra, pasos: cumplimiento, ver: 'Estructura preventiva', marcar: texto('Estructura preventiva') },
     { archivo: 'estructura/constituir', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(texto('Estructura preventiva'))), ver: /Constituir/, marcar: boton(/Constituir/) },
@@ -124,8 +125,8 @@ export const CAPTURAS = [
     { archivo: 'personas/listado', quien: 'admin', ambito: 'empresa', ruta: '/personas', ver: 'Directorio de personas', marcar: boton('Nueva persona') },
     { archivo: 'personas/nueva-persona', quien: 'admin', ambito: 'empresa', ruta: '/personas/nueva', ver: 'Datos personales', marcar: boton('Crear persona') },
     { archivo: 'personas/carga-masiva', quien: 'admin', ambito: 'empresa', ruta: '/personas/carga-masiva', ver: 'Carga masiva de personas', marcar: boton(/Descargar plantilla/) },
-    { archivo: 'personas/ficha', quien: 'admin', ruta: ficha('ana'), ver: 'Exportar ficha', marcar: boton('Exportar ficha') },
-    { archivo: 'personas/entrega-epp', quien: 'admin', ruta: ficha('ana'), pasos: clic(boton(/Nueva entrega/)), ver: 'Nueva entrega de EPP', marcar: texto('Capacitación de uso realizada') },
+    { archivo: 'personas/ficha', quien: 'admin', ruta: ficha('ana'), ver: 'Datos personales', marcar: boton('Exportar ficha') },
+    { archivo: 'personas/entrega-epp', quien: 'admin', ruta: ficha('ana'), pasos: seguidos(clic(pestana('Historial de EPP')), clic(boton(/Nueva entrega/))), ver: 'Nueva entrega de EPP', marcar: texto('Capacitación de uso realizada') },
     { archivo: 'personas/equipo-obra', quien: 'admin', ruta: '/personas', ver: 'Equipo de obra', marcar: texto('Personas de la empresa') },
     { archivo: 'personas/menu-persona', quien: 'supervisor', ruta: '/personas', ver: /Firmar asistido|Firma asistida/, pasos: abrirMenuPersona, marcar: texto(/Firmar asistido|Firma asistida/) },
 
@@ -140,7 +141,7 @@ export const CAPTURAS = [
     { archivo: 'tenants/datos-personales', ...miEmpresa(/Datos personales/), ver: 'Solicitudes de los titulares', marcar: boton('Registrar solicitud') },
     { archivo: 'tenants/datos-registrar', quien: 'admin', ambito: 'empresa', ruta: '/mi-empresa', pasos: seguidos(clic(pestana(/Datos personales/)), clic(boton('Registrar solicitud'))), ver: 'Cuándo llegó', marcar: texto('Cuándo llegó') },
     { archivo: 'tenants/supresiones', ...miEmpresa(/Supresiones/), ver: 'Supresiones', marcar: boton(/Proponer lote/) },
-    { archivo: 'onboarding/cargos', quien: 'admin', ambito: 'empresa', ruta: '/cargos-onboarding', ver: 'Documentos de empresa', marcar: texto('Documentos de empresa') },
+    { archivo: 'onboarding/cargos', quien: 'admin', ambito: 'empresa', ruta: '/cargos-onboarding', ver: 'Documentos de empresa', marcar: boton(/^Documentos de empresa/) },
     { archivo: 'onboarding/item', quien: 'admin', ambito: 'empresa', ruta: '/cargos-onboarding', pasos: clic((p) => p.getByRole('button', { name: /Editar/ }).first()), ver: 'Acción de onboarding', marcar: texto('Acción de onboarding') },
-    { archivo: 'catalogos/inicio', quien: 'admin', ambito: 'empresa', ruta: '/catalogos-actividad', ver: 'Temas tratados', marcar: (p) => p.getByPlaceholder(/Agregar recurso/) },
+    { archivo: 'catalogos/inicio', ...miEmpresa(/Catálogos/), ver: 'Temas tratados', marcar: (p) => p.getByPlaceholder(/Agregar recurso/) },
 ];

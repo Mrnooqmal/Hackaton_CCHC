@@ -48,6 +48,7 @@ Quien gestiona encuestas ve los resultados de cada una. Un trabajador solo ve su
 respuestas, nunca las de sus compañeros.
 
 **¿Las respuestas son anónimas?**
-No: quedan firmadas por cada persona para poder dar seguimiento (saber quién respondió).
-Si necesitas una consulta anónima, indícalo en la descripción y plantea las preguntas en
-consecuencia.
+Depende de la encuesta: al abrirla para responder, dice si es anónima o no. Si es anónima, quien
+la gestiona ve **que respondiste** y los resultados del grupo, sin tu nombre. Si no lo es, puede
+ver **qué respondiste**. En los dos casos firmas con tu PIN, para dejar constancia de que
+respondiste tú.

@@ -323,6 +323,7 @@ module.exports.estructuraHandler = async (event) => {
             const exp = construirExport(completitud, {
                 nombreEmpresa: tenantSafe?.nombre || null,
                 nombreObra: obra?.nombre || null,
+                fechaInicioObra: obra?.fechaInicio || null,
             });
 
             // `formato=html` devuelve el documento listo para imprimir; por defecto

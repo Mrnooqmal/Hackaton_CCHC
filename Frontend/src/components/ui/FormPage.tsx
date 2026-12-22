@@ -5,8 +5,8 @@ export interface FormPageProps {
   children: React.ReactNode;
   actions: React.ReactNode;
   onSubmit?: (e: React.FormEvent) => void;
-  /** Max width of the form inner container. Default 760. Use 960 for wider forms. */
-  maxWidth?: number;
+  /** Max width of the form inner container. Default 760. Use 960 for wider forms, 'none' for the full page. */
+  maxWidth?: number | 'none';
   /** Clases extra en el <form>, para estilos propios de una página. */
   className?: string;
 }
@@ -23,9 +23,7 @@ export default function FormPage({ header, stepper, children, actions, onSubmit,
           {children}
         </div>
       </div>
-      <div className="ui-form-page-actions">
-        <div className="ui-form-page-actions-inner" style={{ maxWidth }}>{actions}</div>
-      </div>
+      <PageActions maxWidth={maxWidth}>{actions}</PageActions>
       <style>{`
         .ui-form-page {
           display: flex;
@@ -46,6 +44,26 @@ export default function FormPage({ header, stepper, children, actions, onSubmit,
           flex-direction: column;
           gap: var(--space-8);
         }
+        @media (max-width: 640px) {
+          .ui-form-page-inner { padding: var(--space-4); }
+        }
+      `}</style>
+    </form>
+  );
+}
+
+export interface PageActionsProps {
+  children: React.ReactNode;
+  maxWidth?: number | 'none';
+  className?: string;
+}
+
+/** La repisa de acciones, siempre visible abajo. Va fuera de `.page-content`, como su hermana siguiente. */
+export function PageActions({ children, maxWidth = 'none', className = '' }: PageActionsProps) {
+  return (
+    <div className={`ui-form-page-actions${className ? ` ${className}` : ''}`}>
+      <div className="ui-form-page-actions-inner" style={{ maxWidth }}>{children}</div>
+      <style>{`
         /* La repisa sangra el padding lateral de .main-content para llegar a los
            mismos bordes que el banner del título y el footer (mismo recurso que
            usa .ft-root). El padding horizontal vive en el hijo, para que los
@@ -72,7 +90,7 @@ export default function FormPage({ header, stepper, children, actions, onSubmit,
         }
         /* La repisa cierra la página: el footer queda pegado a ella, sin los
            40px con que se separa del contenido normal. */
-        .main-content:has(.ui-form-page) .ft-root { margin-top: 0; }
+        .main-content:has(.ui-form-page-actions) .ft-root { margin-top: 0; }
 
         /* El sangrado debe seguir el padding real de .main-content en cada
            breakpoint (24px → 16px ≤1024px → 12px ≤480px). */
@@ -84,7 +102,6 @@ export default function FormPage({ header, stepper, children, actions, onSubmit,
           }
         }
         @media (max-width: 640px) {
-          .ui-form-page-inner { padding: var(--space-4); }
           .ui-form-page-actions { padding: var(--space-3) 0; }
           .ui-form-page-actions-inner { padding: 0 var(--space-4); }
         }
@@ -96,7 +113,7 @@ export default function FormPage({ header, stepper, children, actions, onSubmit,
           }
         }
       `}</style>
-    </form>
+    </div>
   );
 }
 

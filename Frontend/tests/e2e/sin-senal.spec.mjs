@@ -1,5 +1,5 @@
 // Prueba en terreno del 11 de noviembre de 2026 (dev), Encuestas:
-//   1. Con señal: "Trabajadores alcanzados 48 de 0 en la obra".
+//   1. Con señal: "Trabajadores alcanzados 48 de 0 en la obra" (esa cifra ya no se muestra).
 //   2. Sin señal: "Todas · 0" y "Encuestas creadas 0".
 //   4. Sin señal: tres avisos apilados (uno rojo) y "Nueva encuesta" a la vista.
 //
@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 
 const API = 'http://localhost:3001';
 
-async function prepararApp(page, { sinSenal, encuestas = [], alcance }) {
+async function prepararApp(page, { sinSenal, encuestas = [] }) {
     await page.addInitScript(() => {
         localStorage.setItem('auth_token', 'token-de-prueba');
         localStorage.setItem('session_id', 'sesion-de-prueba');
@@ -27,7 +27,7 @@ async function prepararApp(page, { sinSenal, encuestas = [], alcance }) {
         }
         if (sinSenal) return ruta.abort('internetdisconnected');
         if (url.pathname === '/ayuda/progreso') return json({ success: true, data: { progreso: [], registrar: false } });
-        if (url.pathname === '/surveys') return json({ success: true, data: { total: encuestas.length, surveys: encuestas, alcance } });
+        if (url.pathname === '/surveys') return json({ success: true, data: { total: encuestas.length, surveys: encuestas } });
         return json({ success: true, data: [] });
     });
 }
@@ -46,28 +46,45 @@ test('sin señal, Encuestas: un solo aviso, neutro; "No disponible sin conexión
     await expect(page.getByText(/No hay señal\. Esto se carga/)).toHaveCount(0);
 
     // Ni ceros ni cuentas.
-    await expect(page.getByText(/Todas · \d/)).toHaveCount(0);
-    await expect(page.locator('.survey-stat-tile')).toHaveCount(0);
+    await expect(page.getByText(/% de respuesta/)).toHaveCount(0);
+    await expect(page.locator('.survey-panel')).toHaveCount(0);
 
     // Nada que necesite conexión.
     await expect(page.getByRole('button', { name: /Nueva encuesta|Crear/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Enviar ahora' })).toHaveCount(0);
 });
 
-test('con señal, "Trabajadores alcanzados" usa el alcance del servidor: personas distintas de las de la empresa', async ({ page }) => {
-    const encuesta = (n) => ({
-        surveyId: `s-${n}`, titulo: `Encuesta ${n}`, descripcion: '', estado: 'activa', createdAt: '2026-11-0' + n + 'T12:00:00Z',
-        createdBy: 'p-1', totalPreguntas: 2, audienceType: 'todos', stats: { totalRecipients: 16, responded: 4 }, miAsignacion: null,
+test('con señal, Encuestas creadas: por fecha de creación, con las completadas a la vista; se invierte, se busca y se filtra', async ({ page }) => {
+    const encuesta = (n, estado, responded) => ({
+        surveyId: `s-${n}`, titulo: `Encuesta ${n}`, descripcion: '', estado, createdAt: '2026-11-0' + n + 'T12:00:00Z',
+        createdBy: n === 1 ? 'p-1' : 'p-2', totalPreguntas: 2, audience: { tipo: 'todos' }, stats: { totalRecipients: 16, responded }, miAsignacion: null,
     });
-    // Tres encuestas a las mismas 16 personas: antes decía "48 de 0".
-    await prepararApp(page, { sinSenal: false, encuestas: [1, 2, 3].map(encuesta), alcance: { personasAlcanzadas: 16, totalPersonas: 20 } });
+    await prepararApp(page, { sinSenal: false, encuestas: [encuesta(1, 'activa', 4), encuesta(2, 'activa', 8), encuesta(3, 'completada', 16)] });
     await page.goto('/surveys');
-    const tile = page.locator('.survey-stat-tile').filter({ hasText: 'Trabajadores alcanzados' });
-    await expect(tile).toBeVisible({ timeout: 10000 });
-    await expect(tile.locator('.survey-stat-tile-value')).toHaveText('16');
-    await expect(tile.locator('.survey-stat-tile-sub')).toHaveText('de 20 en la empresa');
+    const fila = (n) => page.getByRole('link', { name: new RegExp(`Encuesta ${n}`) });
+    await expect(fila(1)).toContainText('4 de 16', { timeout: 10000 });
+    await expect(page.getByText('58% de respuesta')).toBeVisible();
+    await expect(page.getByText('Trabajadores alcanzados')).toHaveCount(0);
     await expect(page.getByText(/Sin señal/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Nueva encuesta/ })).toBeVisible();
+
+    const titulos = page.locator('a.survey-row .survey-row-title');
+    await expect(titulos).toHaveText(['Encuesta 3', 'Encuesta 2', 'Encuesta 1']);
+    // El mes se dice una sola vez, al margen.
+    await expect(page.getByRole('heading', { name: /^Noviembre/ })).toHaveCount(1);
+    await expect(fila(3)).toContainText('Completada');
+    await expect(fila(1)).toContainText('25%');
+    await page.getByRole('button', { name: /Fecha de creación/ }).click();
+    await expect(titulos).toHaveText(['Encuesta 1', 'Encuesta 2', 'Encuesta 3']);
+
+    await page.getByRole('searchbox', { name: 'Buscar encuesta' }).fill('encuesta 3');
+    await expect(fila(3)).toBeVisible();
+    await expect(fila(1)).toHaveCount(0);
+    await page.getByRole('searchbox', { name: 'Buscar encuesta' }).fill('');
+
+    await page.getByRole('button', { name: 'Creadas por mí' }).click();
+    await expect(fila(1)).toBeVisible();
+    await expect(fila(2)).toHaveCount(0);
 });
 
 test('sin señal, Inicio y Mis firmas no dicen "Al día" ni "Todo al día": no está disponible', async ({ page }) => {

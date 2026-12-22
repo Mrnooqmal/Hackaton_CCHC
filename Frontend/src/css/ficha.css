@@ -29,11 +29,6 @@
 .pd-mono { font-family: var(--font-mono); }
 .pd-texto-alerta { color: var(--danger-alerta) !important; }
 
-.pd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.pd-stat { display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border: 1px solid var(--surface-border); border-radius: 12px; }
-.pd-stat-valor { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; color: var(--text-primary); }
-.pd-stat-sub { font-size: 12px; color: var(--text-secondary); }
-
 .pd-fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .pd-fila--asignaciones { grid-template-columns: minmax(0, 1fr) 360px; }
 .pd-seccion { min-width: 0; }
@@ -48,6 +43,15 @@
     display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--surface-border);
     border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--text-primary); white-space: nowrap;
 }
+/* Asignaciones generales: un grupo por clase (documentos, firmas…). */
+.pd-pildora--alerta { color: var(--danger-alerta); border-color: color-mix(in srgb, var(--danger-alerta) 45%, transparent); }
+.pd-asg-grupo { display: flex; flex-direction: column; }
+.pd-asg-grupo + .pd-asg-grupo { margin-top: 10px; }
+.pd-asg-grupo-titulo {
+    display: flex; align-items: center; gap: 6px; padding: 2px 0 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
+}
+.pd-asg-grupo-titulo span { font-variant-numeric: tabular-nums; color: var(--text-secondary); letter-spacing: 0; }
 .pd-ok { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--success-apagado); white-space: nowrap; }
 
 /* ── Edición en el lugar ─────────────────────────────────────────────────
@@ -116,7 +120,19 @@
 .pd-ver-mas { margin-top: 10px; padding: 0; border: none; background: none; font-family: inherit; font-size: 12.5px; color: var(--accent-text); cursor: pointer; }
 .pd-ver-mas:hover { text-decoration: underline; }
 
-.pd-pct { font-size: 20px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+/* Asignaciones: onboarding y asignaciones generales, uno bajo otro como pares.
+   Cabecera en dos líneas (título y contexto) con su cifra a la derecha, del
+   mismo tamaño en ambos: ninguno se lee como secundario del otro. */
+.pd-bloques { gap: 44px; min-width: 0; }
+.pd-bloque > .pd-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; align-items: end;
+}
+.pd-bloque > .pd-head .pd-titulo { font-size: 15.5px; letter-spacing: -0.01em; }
+.pd-bloque > .pd-head .pd-hint { grid-column: 1; }
+.pd-bloque > .pd-head .pd-head-accion { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
+.pd-cifra { display: inline-flex; align-items: baseline; gap: 6px; line-height: 1; }
+.pd-cifra strong { font-size: 24px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.pd-cifra span { font-size: 11.5px; color: var(--text-secondary); }
 .pd-barra-progreso { display: block; height: 6px; margin-bottom: 16px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
 .pd-barra-progreso span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 300ms; }
 .pd-mini { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
@@ -131,33 +147,226 @@
     transition: border-color var(--transition-fast), background var(--transition-fast);
 }
 .pd-asignar-item > svg:first-child { color: var(--text-secondary); }
-.pd-asignar-item span { flex: 1; }
+button.pd-asignar-item { width: 100%; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.pd-asignar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pd-asignar-texto { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pd-asignar-titulo { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.pd-asignar-sub { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.pd-asignar-item--inactivo { cursor: default; opacity: .65; }
+.pd-asignar-item--inactivo:hover { border-color: var(--surface-border); background: none; }
 .pd-asignar-item:hover { border-color: var(--accent); background: var(--surface-elevated); }
 
-.pd-cv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.pd-cv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .pd-subtitulo { display: block; margin-bottom: 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); }
 .pd-cv-lista { display: flex; flex-direction: column; gap: 10px; }
 .pd-cv-item { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--text-primary); text-decoration: none; }
 .pd-cv-link:hover { color: var(--accent-text); }
 
-.pd-peligro {
-    display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px 18px;
-    border: 1px solid color-mix(in srgb, var(--danger-alerta) 30%, transparent); border-radius: 12px;
+/* Administración: filas iguales (icono · qué es y su estado · acciones). Las
+   notas y confirmaciones caen bajo el texto, alineadas con él. */
+.pd-adm-fila {
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 0 14px;
+    padding: 14px 16px; border-bottom: 1px solid var(--surface-border);
 }
+.pd-adm-fila:last-child { border-bottom: none; }
+.pd-adm-acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.pd-adm-nota { grid-column: 2 / -1; margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); max-width: 72ch; }
+.pd-adm-nota--alerta { color: var(--danger-alerta); }
+.pd-adm-confirmar { display: flex; flex-direction: column; gap: 10px; max-width: none; }
+.pd-adm-confirmar p { margin: 0; max-width: 72ch; }
+.pd-adm-confirmar .pd-adm-acciones { justify-content: flex-start; }
+.pd-tipo--ok { color: var(--success-apagado); }
+.pd-tipo--alerta { color: var(--danger-alerta); }
+
 .pd-btn-alerta {
     background: none; color: var(--danger-alerta);
     border: 1px solid color-mix(in srgb, var(--danger-alerta) 40%, transparent);
 }
 .pd-btn-alerta:hover { background: color-mix(in srgb, var(--danger-alerta) 10%, transparent); }
 
+/* Vacío que invita a actuar: qué falta y cómo se agrega. */
+.pd-vacio-bloque {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+    padding: 22px 20px; border: 1px dashed var(--surface-border); border-radius: 12px;
+}
+.pd-vacio-bloque p { margin: 0; max-width: 62ch; line-height: 1.5; }
+.pd-vacio-bloque .btn { margin-top: 8px; }
+
+/* Veredicto: la respuesta a la pregunta de la pestaña, antes del detalle. */
+.pd-veredicto { display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 6px; border: 1px solid var(--surface-border); border-radius: 12px; }
+.pd-veredicto-icono {
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    width: 38px; height: 38px; border-radius: 50%; background: var(--surface-hover); color: var(--text-secondary);
+}
+.pd-veredicto--ok .pd-veredicto-icono { color: var(--success-apagado); background: color-mix(in srgb, var(--success-apagado) 14%, transparent); }
+.pd-veredicto--alerta .pd-veredicto-icono { color: var(--danger-alerta); background: color-mix(in srgb, var(--danger-alerta) 14%, transparent); }
+.pd-veredicto--alerta { border-color: color-mix(in srgb, var(--danger-alerta) 35%, transparent); }
+.pd-veredicto-titulo { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+
+/* Rótulo a la izquierda, valor a la derecha: se lee de una pasada. */
+.pd-dl { display: grid; grid-template-columns: 190px minmax(0, 1fr); margin: 0; }
+.pd-dl > dt, .pd-dl > dd { margin: 0; padding: 13px 0; border-bottom: 1px solid var(--surface-hover); }
+.pd-dl > dt { font-size: 12.5px; color: var(--text-secondary); }
+.pd-dl > dd { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+
+/* ── Trayectoria de cargo y rol ─────────────────────────────────────────
+   Un riel vertical: el nodo de arriba es el estado vigente (acento, con halo);
+   al desplegar, el riel baja por cada cambio hasta el nodo hueco de la
+   creación. Cada paso muestra solo lo que cambió: antes tachado → ahora. */
+.pd-traza { border: 1px solid var(--surface-border); border-radius: 12px; overflow: hidden; }
+.pd-traza-actual { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+.pd-traza-fecha { font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pd-traza-frase { font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); }
+.pd-traza-frase strong { font-weight: 600; color: var(--text-primary); }
+
+.pd-traza-nodo {
+    position: relative; z-index: 1; flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--surface-card, var(--surface-bg)); border: 2px solid var(--text-muted);
+}
+.pd-traza-nodo--actual, .pd-paso--actual .pd-traza-nodo {
+    background: var(--accent); border-color: var(--accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.pd-paso--inicial .pd-traza-nodo { border-style: dashed; }
+
+.pd-traza-boton {
+    display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto;
+    padding: 7px 10px 7px 12px; border: 1px solid var(--surface-border); border-radius: 999px; background: none;
+    font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary); cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.pd-traza-boton:hover { border-color: var(--accent); background: var(--surface-elevated); }
+.pd-traza-boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pd-traza-cuenta {
+    min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--surface-hover);
+    font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-secondary);
+}
+.pd-traza-chevron { color: var(--text-secondary); transition: transform 200ms ease; }
+.pd-traza--abierta .pd-traza-chevron { transform: rotate(180deg); }
+.pd-traza--abierta .pd-traza-actual { border-bottom: 1px solid var(--surface-border); }
+
+.pd-trayecto { position: relative; list-style: none; margin: 0; padding: 18px 18px 6px; background: color-mix(in srgb, var(--surface-hover) 35%, transparent); }
+/* El riel: pasa por el centro de los nodos (18px de padding + 6px de medio nodo). */
+.pd-trayecto::before {
+    content: ''; position: absolute; left: 23px; top: 24px; bottom: 30px; width: 2px;
+    background: linear-gradient(to bottom, var(--accent), var(--surface-border) 40%);
+    transform-origin: top; animation: pd-riel 420ms ease-out both;
+}
+@keyframes pd-riel { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.pd-paso { position: relative; display: flex; gap: 14px; padding-bottom: 18px; animation: pd-entra 260ms ease-out both; }
+.pd-paso > .pd-traza-nodo { margin-top: 3px; }
+.pd-paso-cuerpo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pd-paso-cabeza { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pd-paso-texto { margin: 0; font-size: 13.5px; color: var(--text-secondary); }
+.pd-paso-texto strong { font-weight: 600; color: var(--text-primary); }
+.pd-diffs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pd-diff { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 13.5px; }
+.pd-diff-campo { width: 44px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
+.pd-diff-antes { color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 70%, transparent); }
+.pd-diff-flecha { align-self: center; color: var(--text-muted); }
+.pd-diff-ahora { text-decoration: none; font-weight: 600; color: var(--text-primary); }
+
+@media (max-width: 720px) {
+    .pd-traza-actual { flex-wrap: wrap; align-items: flex-start; }
+    .pd-traza-actual > .pd-traza-nodo { margin-top: 4px; }
+    .pd-traza-actual .pd-fila-texto { flex: 1 1 calc(100% - 26px); }
+    .pd-traza-boton { margin-left: 26px; }
+}
+
+.pd-subgrupo { display: flex; flex-direction: column; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--surface-hover); animation: pd-entra 260ms ease-out both; }
+.pd-enlace { color: inherit; text-decoration: none; border-bottom: 1px solid var(--surface-border); }
+.pd-enlace:hover { color: var(--accent-text); border-color: currentColor; }
+
 @media (max-width: 1080px) {
     .pd-fila, .pd-fila--asignaciones { grid-template-columns: minmax(0, 1fr); }
-    .pd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Apilado, crear va primero: es lo que se viene a hacer. Luego onboarding
+       y asignaciones generales, y al final las obras. */
+    .pd-fila--asignaciones > .pd-columna--gap { display: contents; }
+    .pd-fila--asignaciones .pd-sec-asignar { order: -1; }
+    .pd-fila--asignaciones .pd-sec-obras { order: 1; }
 }
 @media (max-width: 720px) {
     .pd-rejilla, .pd-rejilla--4, .pd-cv { grid-template-columns: minmax(0, 1fr); }
     .pd-fecha { width: auto; }
+    .pd-adm-fila { grid-template-columns: 32px minmax(0, 1fr); }
+    .pd-adm-acciones { grid-column: 2 / -1; justify-content: flex-start; margin-top: 10px; }
+    .pd-dl { grid-template-columns: minmax(0, 1fr); }
+    .pd-dl > dt { padding-bottom: 2px; border-bottom: none; }
+    .pd-dl > dd { padding-top: 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .pd-seccion--editando, .pd-input, .pd-identidad, .pd-barra, .pd-modo-punto { animation: none; }
+    .pd-seccion--editando, .pd-input, .pd-identidad, .pd-barra, .pd-modo-punto, .pd-subgrupo, .pd-paso, .pd-trayecto::before { animation: none; }
+    .pd-traza-chevron { transition: none; }
 }
+
+/* Buscador en la cabecera de una sección (Historial de cumplimiento). */
+.pd-head-accion .ui-search-input { width: 300px; }
+@media (max-width: 720px) {
+    .pd-head-accion:has(.ui-search-input) { flex-basis: 100%; margin-left: 0; margin-top: 6px; }
+    .pd-head-accion .ui-search-input { width: 100%; max-width: none !important; }
+}
+
+/* Teléfono: en las filas de lista, el estado y la acción bajan bajo el título
+   (alineados con el texto, no con el icono). Al lado lo estrujaban hasta
+   partirlo palabra por palabra. */
+@media (max-width: 640px) {
+    .pd-fila-lista:has(> .pd-fila-acciones, > .pd-pildora) { flex-wrap: wrap; row-gap: 8px; }
+    .pd-fila-lista:has(> .pd-fila-acciones, > .pd-pildora) > .pd-fila-texto { flex: 1 1 calc(100% - 40px); }
+    .pd-fila-lista > .pd-fila-acciones,
+    .pd-fila-lista > .pd-pildora { margin-left: 28px; }
+    .pd-fila-lista > .pd-fila-acciones { flex-wrap: wrap; flex-shrink: 1; min-width: 0; }
+    .pd-bloque > .pd-head .pd-cifra strong { font-size: 21px; }
+}
+
+/* ── Datos: paneles ─────────────────────────────────────────────────────
+   Cada sección de Datos se delimita como Administración: un panel con
+   borde. Los datos van en celdas con filetes, como los recuadros de una
+   ficha de personal impresa (rótulo arriba, dato abajo). Los filetes son
+   el fondo del panel asomándose por un gap de 1px. */
+.pd-panel {
+    border: 1px solid var(--surface-border); border-radius: 12px; overflow: hidden;
+    background: var(--surface-card);
+}
+.pd-panel.pd-panel--celdas {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px;
+    background: var(--surface-border);
+}
+.pd-panel.pd-panel--una { grid-template-columns: minmax(0, 1fr); }
+.pd-panel--celdas > * { min-width: 0; padding: 14px 16px; background: var(--surface-card); }
+.pd-panel--celdas > .pd-campo { gap: 6px; border-bottom: none; }
+/* Un recuadro que queda solo en la última fila ocupa el ancho entero. */
+.pd-panel--celdas > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.pd-panel--celdas .pd-valor { font-size: 14.5px; }
+.pd-panel.pd-cv > * { padding: 16px; }
+.pd-panel--form { padding: 10px 16px 12px; }
+.pd-panel--form .pd-identidad { margin-top: 6px; }
+.pd-panel--form .pd-solo-lectura .pd-campo { border-bottom: none; }
+.pd-panel--vacio { display: flex; flex-direction: column; gap: 4px; padding: 16px; }
+.pd-panel--vacio p { margin: 0; }
+
+@media (max-width: 640px) {
+    .pd-panel.pd-panel--celdas { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* La barra de edición toma el ancho entero del área de contenido, con el
+   mismo sangrado que la credencial (.idp): de borde a borde, no a medias. */
+.pd-barra {
+    --barra-sangrado: calc(var(--space-6) + var(--space-6));
+    margin: 0 calc(-1 * var(--barra-sangrado));
+    padding: 14px var(--barra-sangrado);
+    background: var(--surface-card);
+}
+@media (max-width: 1024px) { .pd-barra { --barra-sangrado: calc(var(--space-4) + var(--space-6)); } }
+@media (max-width: 768px) { .pd-barra { --barra-sangrado: calc(var(--space-4) + var(--space-2)); } }
+
+/* Ex trabajador: aviso sobrio bajo la credencial. No es un error, es un
+   estado: neutro, con la tranquilidad de que nada se perdió. */
+.pd-ex {
+    display: flex; align-items: flex-start; gap: 10px; margin-bottom: 20px; padding: 12px 16px;
+    border: 1px solid var(--surface-border); border-left: 3px solid var(--text-muted); border-radius: 10px;
+    background: var(--surface-card); font-size: 13px; line-height: 1.5; color: var(--text-secondary);
+}
+.pd-ex > svg { flex-shrink: 0; margin-top: 2px; color: var(--text-muted); }
+.pd-ex strong { font-weight: 600; color: var(--text-primary); }
+.pd-quitar { display: flex; flex-direction: column; gap: 12px; }
+.pd-quitar-lista { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }

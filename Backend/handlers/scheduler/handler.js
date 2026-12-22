@@ -1,12 +1,14 @@
 const { plural } = require('../../lib/utils/plural');
 const { ScanCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
+const { ObraService } = require('../../lib/services/ObraService');
 const { InboxRepository } = require('../inbox-module/inbox.repository');
 
 const ACTIVITIES_TABLE = process.env.ACTIVITIES_TABLE || 'Activities';
 const AUSENCIAS_TABLE = process.env.AUSENCIAS_TABLE || 'Ausencias';
 
 const inboxRepo = new InboxRepository();
+const obraService = new ObraService();
 
 // Fecha y hora locales de Chile (las horas de la actividad son hora local).
 const partesChile = () => {
@@ -89,6 +91,19 @@ module.exports.checkActivityAlerts = async () => {
         return set;
     };
 
+    // Una obra eliminada ya no manda avisos. Si no se puede leer, se avisa igual.
+    const cacheEliminadas = new Map();
+    const obraEliminada = (a) => {
+        const key = `${a.tenantId}#${a.obraId}`;
+        if (!cacheEliminadas.has(key)) {
+            cacheEliminadas.set(key, obraService.estaEliminada(a.tenantId, a.obraId).catch((e) => {
+                console.error('Error consultando la obra de la actividad:', e.message);
+                return false;
+            }));
+        }
+        return cacheEliminadas.get(key);
+    };
+
     let avisosHoraLimite = 0;
     let avisosMediodia = 0;
 
@@ -96,6 +111,7 @@ module.exports.checkActivityAlerts = async () => {
         const alertas = a.alertas || {};
         const recipientIds = responsablesDe(a);
         if (recipientIds.length === 0) continue;
+        if (await obraEliminada(a)) continue;
 
         // Ítem 2 — hora de término superada sin cerrar.
         const finMin = hhmmAMin(a.horaFin);

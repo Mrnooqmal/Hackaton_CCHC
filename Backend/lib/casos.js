@@ -40,6 +40,9 @@ const MAX_MEDIDAS_INMEDIATAS = 1000;
 const MAX_COMENTARIO_CIERRE = 1000;
 const MAX_MOTIVO_REAPERTURA = 500;
 const MAX_MOTIVO_ANULACION = 500;
+const MIN_MOTIVO_RECLASIFICACION = 10;
+const MAX_MOTIVO_RECLASIFICACION = 500;
+const CAUSA_CIERRE_RECLASIFICACION = 'reclasificacion';
 const PAPEL_INFORME_FIRMADO = 'informe-firmado';
 const MAX_EVIDENCIAS_POR_ENVIO = 10;
 const MAX_EVIDENCIAS_TOTAL = 20;
@@ -127,6 +130,15 @@ function avanceDelCaso(incidente) {
     return { cumplidos, total, porcentaje: total === 0 ? 100 : Math.round((cumplidos / total) * 100) };
 }
 
+const GRAVEDADES_RESERVADAS = ['grave', 'fatal'];
+
+function reservadoAlAdministrador(incidente) {
+    const inc = incidente || {};
+    if (inc.tipo === 'accidente' && GRAVEDADES_RESERVADAS.includes(inc.gravedad)) return 'gravedad';
+    if (hayPapel(inc, 'diat')) return 'diat';
+    return null;
+}
+
 const PERMISO_CLASIFICAR = 'incidentes.calificar_accidente';
 const PERMISO_GESTIONAR = 'incidentes.reportar';
 
@@ -195,4 +207,5 @@ module.exports = {
     esHallazgo, papelesDelCaso, tieneInforme, hayTexto, hayLista, papelesRequeridos, avanceDelCaso,
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, ESTADOS_MEDIDA,
     medidaTerminada, estaCerrado, pendientesDeCierre, siguientePaso,
+    MIN_MOTIVO_RECLASIFICACION, MAX_MOTIVO_RECLASIFICACION, CAUSA_CIERRE_RECLASIFICACION, reservadoAlAdministrador,
 };

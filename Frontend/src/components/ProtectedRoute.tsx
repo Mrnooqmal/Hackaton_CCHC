@@ -5,12 +5,14 @@ import { useAuth } from '../context/AuthContext';
 interface ProtectedRouteProps {
     children: React.ReactNode;
     requiredPermission?: string;
+    anyPermission?: readonly string[];
     requiredRole?: 'admin' | 'prevencionista' | 'trabajador';
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     children,
     requiredPermission,
+    anyPermission,
     requiredRole
 }) => {
     const { user, loading, hasPermission } = useAuth();
@@ -56,6 +58,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
     // Verificar permiso si es necesario
     if (requiredPermission && !hasPermission(requiredPermission)) {
+        return <Navigate to="/unauthorized" replace />;
+    }
+
+    if (anyPermission && !anyPermission.some((p) => hasPermission(p))) {
         return <Navigate to="/unauthorized" replace />;
     }
 

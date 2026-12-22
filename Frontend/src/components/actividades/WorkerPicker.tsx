@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FiCheck, FiSearch } from 'react-icons/fi';
 import type { Worker } from '../../api/client';
+import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 
 export interface WorkerPickerProps {
     workers: Worker[];
@@ -58,13 +59,14 @@ export default function WorkerPicker({
     onSelectAll,
     variant = 'card',
 }: WorkerPickerProps) {
+    const { nombreCargo } = useCargoCatalog();
     const lockedSet = new Set(lockedIds);
     const highlightSet = new Set(highlightIds);
 
     const q = search.trim().toLowerCase();
     const visibles = (!q
         ? workers
-        : workers.filter((w) => `${w.nombre} ${w.apellido} ${w.cargo}`.toLowerCase().includes(q))
+        : workers.filter((w) => `${w.nombre} ${w.apellido} ${nombreCargo(w.cargo)}`.toLowerCase().includes(q))
     )
         .slice()
         .sort((a, b) => Number(highlightSet.has(b.personaId)) - Number(highlightSet.has(a.personaId)));
@@ -139,7 +141,7 @@ export default function WorkerPicker({
                                                 {isHighlighted && <span className="wp-tag">{highlightLabel}</span>}
                                             </span>
                                             <span className="text-muted wp-flat-meta">
-                                                {[w.rut, w.cargo].filter(Boolean).join(' · ')}
+                                                {[w.rut, nombreCargo(w.cargo)].filter(Boolean).join(' · ')}
                                             </span>
                                         </span>
                                         {isLocked && <span className="badge badge-success badge-sm">{lockedLabel}</span>}
@@ -166,7 +168,7 @@ export default function WorkerPicker({
                                                 {w.nombre} {w.apellido}
                                                 {isHighlighted && <span className="wp-tag">{highlightLabel}</span>}
                                             </span>
-                                            {w.cargo && <span className="wp-role">{w.cargo}</span>}
+                                            {w.cargo && <span className="wp-role">{nombreCargo(w.cargo)}</span>}
                                         </span>
                                         {isLocked ? (
                                             <span className="badge badge-success badge-sm">{lockedLabel}</span>

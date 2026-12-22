@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { mensajeDeError } from '../api/client';
 import { plural } from '../utils/plural';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     FiBriefcase, FiShield, FiTag, FiPlus, FiTrash2, FiSave, FiLock,
-    FiUpload, FiX, FiInfo, FiUsers, FiAlertTriangle, FiChevronRight,
-    FiCheck, FiFile, FiFileText, FiEye, FiEdit3, FiHeart, FiSearch,
+    FiUpload, FiX, FiUsers, FiAlertTriangle, FiChevronRight,
+    FiCheck, FiFile, FiFileText, FiEye, FiEdit3, FiHeart, FiSearch, FiList,
+    FiMapPin, FiCalendar, FiClipboard, FiFolder,
 } from 'react-icons/fi';
+import type { IconType } from 'react-icons';
+import CatalogosActividad from './CatalogosActividad';
 import { LuHardHat } from 'react-icons/lu';
 import {
     AlertBanner, Modal, Select, PageHeader, CollectionView,
@@ -20,13 +23,14 @@ import { MIN_NOMBRE_EMPRESA, nombreEmpresaValido } from '../utils/nombreEmpresa'
 import LogoModos from '../components/LogoModos';
 import type { LogosValor } from '../components/LogoModos';
 import { useToast } from '../context/ToastContext';
-import { tenantsApi, type Tenant, type TenantRole, type TenantCargo } from '../api/tenants.api';
+import { tenantsApi, type Tenant, type TenantRole, type TenantCargo, type PersonasPorCargo } from '../api/tenants.api';
+import { claveCargo } from '../utils/ds44';
 import { eppApi, CERTIFICADO_TIPO_LABEL, type EppElemento, type EppAdjunto, type CertificadoTipo } from '../api/epp.api';
 import { uploadsApi } from '../api/uploads.api';
 import { personasApi } from '../api/personas.api';
 import { authApi } from '../api/auth.api';
 import type { PersonaResponse } from '../api/types';
-import { PERMISSION_GROUPS, ALL_PERMISSION_KEYS, PERMISSIONS } from '../permissions';
+import { PERMISSION_GROUPS, ALL_PERMISSION_KEYS, PERMISSIONS, type PermissionGroup } from '../permissions';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import EstructuraPreventivaPanel from '../components/EstructuraPreventivaPanel';
 import CompletitudFufPanel from '../components/CompletitudFufPanel';
@@ -90,7 +94,7 @@ function contrastVsWhite(hex: string): number | null {
 
 interface RoleDraft { _id: string; id: string; nombre: string; descripcion: string; permisos: string[]; locked?: boolean; tipo?: string | null; protegido?: boolean; }
 
-type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria';
+type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'catalogos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria';
 
 export default function MiEmpresa() {
     const { user, hasPermission, updateUser } = useAuth();
@@ -102,6 +106,7 @@ export default function MiEmpresa() {
         identidad: hasPermission(PERMISSIONS.EMPRESA_IDENTIDAD),
         roles: hasPermission(PERMISSIONS.EMPRESA_ROLES),
         cargos: hasPermission(PERMISSIONS.EMPRESA_CARGOS),
+        catalogos: hasPermission(PERMISSIONS.CARGOS_GESTIONAR),
         epp: hasPermission(PERMISSIONS.EMPRESA_EPP),
         salud: hasPermission(PERMISSIONS.EMPRESA_FICHA_SALUD),
         datos: hasPermission(PERMISSIONS.EMPRESA_DERECHOS_TITULARES),
@@ -113,6 +118,7 @@ export default function MiEmpresa() {
         ...(can.identidad ? [{ key: 'ds44' as const, label: 'DS44', icon: FiFileText }] : []),
         ...(can.roles ? [{ key: 'roles' as const, label: 'Roles y permisos', icon: FiShield }] : []),
         ...(can.cargos ? [{ key: 'cargos' as const, label: 'Cargos', icon: FiTag }] : []),
+        ...(can.catalogos ? [{ key: 'catalogos' as const, label: 'Catálogos', icon: FiList }] : []),
         ...(can.epp ? [{ key: 'epp' as const, label: 'EPP', icon: LuHardHat }] : []),
         ...(can.salud ? [{ key: 'salud' as const, label: 'Ficha de salud', icon: FiHeart }] : []),
         ...(can.datos ? [{ key: 'datos' as const, label: 'Datos personales', icon: FiLock }] : []),
@@ -158,7 +164,7 @@ export default function MiEmpresa() {
             <PageHeader
                 banner
                 title="Mi Empresa"
-                description="Identidad, DS44, roles, cargos, elementos de protección y ficha de salud de la empresa."
+                description="Identidad, DS44, roles, cargos, catálogos de actividades, elementos de protección y ficha de salud de la empresa."
                 tabs={tabs.map((t) => {
                     const Icon = t.icon;
                     return { id: t.key, label: t.label, icon: <Icon size={15} /> };
@@ -215,11 +221,9 @@ export default function MiEmpresa() {
             {tab === 'cargos' && can.cargos && (
                 <CargosTab
                     tenantId={tenantId}
-                    personas={personas}
-                    personasListas={!loading}
-                    canEditKits={hasPermission(PERMISSIONS.CARGOS_GESTIONAR)}
                 />
             )}
+            {tab === 'catalogos' && can.catalogos && <CatalogosActividad />}
             {tab === 'epp' && can.epp && (
                 <EppTab tenantId={tenantId} toast={toast} nuevo={eppNuevo} />
             )}
@@ -770,6 +774,79 @@ function IdentidadTab({ tenant, personas, onSaved, brand, auth, toast }: {
 }
 
 // ── Roles y permisos ────────────────────────────────────────────────────────
+// Los mismos íconos con que cada módulo aparece en el menú lateral.
+const ICONO_MODULO: Record<string, IconType> = {
+    'Obras': FiMapPin,
+    'Personas': FiUsers,
+    'Repositorio': FiFileText,
+    'Firma electrónica': FiEdit3,
+    'Incidentes': FiAlertTriangle,
+    'Encuestas': FiClipboard,
+    'Actividades': FiCalendar,
+    'Mi Empresa': FiBriefcase,
+};
+
+/** Firma comparable de un rol: el orden en que se marcaron los permisos no es un cambio. */
+const firmaRol = (r: RoleDraft) =>
+    JSON.stringify([r.id, r.nombre.trim(), r.descripcion.trim(), [...r.permisos].sort()]);
+
+/**
+ * Permisos de un rol, un módulo a la vez: el índice de módulos a la izquierda
+ * y, a la derecha, solo los permisos del módulo elegido.
+ */
+function PermisosConsola({ permisos, onToggle, onToggleModulo }: {
+    permisos: string[];
+    onToggle: (key: string) => void;
+    onToggleModulo: (keys: string[], on: boolean) => void;
+}) {
+    const [modulo, setModulo] = useState(PERMISSION_GROUPS[0].grupo);
+    const panelId = useId();
+    const activo = PERMISSION_GROUPS.find((g) => g.grupo === modulo) ?? PERMISSION_GROUPS[0];
+    const marcadosDe = (g: PermissionGroup) => g.permisos.filter((p) => permisos.includes(p.key)).length;
+    const marcados = marcadosDe(activo);
+    const total = activo.permisos.length;
+    const todos = marcados === total;
+
+    return (
+        <div className="me-consola">
+            <nav className="me-consola-nav" aria-label="Módulos">
+                {PERMISSION_GROUPS.map((g) => {
+                    const Icono = ICONO_MODULO[g.grupo] ?? FiFolder;
+                    const n = marcadosDe(g);
+                    return (
+                        <button key={g.grupo} type="button" className="me-consola-mod"
+                            aria-current={g.grupo === activo.grupo ? 'true' : undefined}
+                            aria-controls={panelId} onClick={() => setModulo(g.grupo)}>
+                            <Icono size={15} aria-hidden="true" />
+                            <span className="me-consola-mod-nombre">{g.grupo}</span>
+                            <span className={`me-consola-mod-n${n === 0 ? ' vacio' : ''}`}
+                                aria-label={`${n} de ${g.permisos.length} permisos`}>{n}/{g.permisos.length}</span>
+                        </button>
+                    );
+                })}
+            </nav>
+            <div className="me-consola-panel" id={panelId} role="group" aria-label={`Permisos de ${activo.grupo}`}>
+                <label className="me-permiso me-permiso--modulo">
+                    <input type="checkbox" className="checkbox-input custom-checkbox" checked={todos}
+                        ref={(el) => { if (el) el.indeterminate = marcados > 0 && !todos; }}
+                        aria-label={`Todos los permisos de ${activo.grupo}`}
+                        onChange={() => onToggleModulo(activo.permisos.map((p) => p.key), !todos)} />
+                    <span className="me-permiso-label">{activo.grupo}</span>
+                    <span className="me-permiso-nota">{todos ? 'Todos los permisos' : `${marcados} de ${total} permisos`}</span>
+                </label>
+                {activo.permisos.map((perm) => (
+                    <label key={perm.key} className="me-permiso">
+                        <input type="checkbox" className="checkbox-input custom-checkbox"
+                            checked={permisos.includes(perm.key)} onChange={() => onToggle(perm.key)} />
+                        <span className="me-permiso-label">{perm.label}</span>
+                        {perm.nota && <span className="me-permiso-nota">{perm.nota}</span>}
+                    </label>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
     tenantId: string;
     tenant: Tenant;
@@ -807,9 +884,15 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
     const [err, setErr] = useState('');
     const [reassign, setReassign] = useState<{ role: RoleDraft; affected: PersonaResponse[] } | null>(null);
 
-    const baseline = useMemo(() => JSON.stringify(toDraft(tenant.roles || []).map(({ _id, ...r }) => r)), [tenant.roles]);
-    const current = JSON.stringify(roles.map(({ _id, ...r }) => r));
-    const dirty = baseline !== current;
+    // Un solo rol abierto a la vez; al entrar, todos contraídos.
+    const [abierto, setAbierto] = useState<string | null>(null);
+    const filaAbierta = useRef<HTMLElement>(null);
+    // Al abrir un rol se cierra el anterior y la lista se corre: la fila queda a la vista.
+    useEffect(() => { filaAbierta.current?.scrollIntoView({ block: 'nearest' }); }, [abierto]);
+
+    const baseline = useMemo(() => toDraft(tenant.roles || []).map(firmaRol), [tenant.roles]);
+    const guardados = new Set(baseline);
+    const dirty = roles.length !== baseline.length || roles.some((r) => !guardados.has(firmaRol(r)));
 
     const update = (id: string, patch: Partial<RoleDraft>) =>
         setRoles((p) => p.map((r) => {
@@ -840,8 +923,11 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
     // Solo cuentan las claves vigentes: un rol puede arrastrar permisos retirados.
     const activos = (r: RoleDraft) => ALL_PERMISSION_KEYS.filter((k) => r.permisos.includes(k)).length;
 
-    const addRole = () =>
-        setRoles((p) => [...p, { _id: `new-${Date.now()}`, id: '', nombre: '', descripcion: '', permisos: [] }]);
+    const addRole = () => {
+        const _id = `new-${Date.now()}`;
+        setRoles((p) => [...p, { _id, id: '', nombre: '', descripcion: '', permisos: [] }]);
+        setAbierto(_id);
+    };
 
     // Construye la lista de roles para persistir (ids estables; admin con acceso total).
     const buildRolesPayload = (list: RoleDraft[]): TenantRole[] => {
@@ -871,15 +957,28 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
     };
 
     const persist = async (list: RoleDraft[]): Promise<boolean> => {
-        const res = await tenantsApi.updateRoles(tenantId, buildRolesPayload(list));
-        if (res.success && res.data) { onSaved(res.data.tenant); return true; }
+        const payload = buildRolesPayload(list);
+        const res = await tenantsApi.updateRoles(tenantId, payload);
+        if (res.success && res.data) {
+            // Un rol recién creado recibe su id al guardar: sin esto seguiría "sin guardar".
+            const ids = new Map(list.map((r, i) => [r._id, payload[i].id]));
+            setRoles((p) => p.map((r) => ({ ...r, id: ids.get(r._id) ?? r.id })));
+            onSaved(res.data.tenant);
+            return true;
+        }
         setErr(res.error || 'No se pudieron guardar los roles.');
         return false;
     };
 
     const save = async () => {
         const v = validate(roles);
-        if (v) { setErr(v); return; }
+        if (v) {
+            setErr(v);
+            // El campo que falta está dentro de un rol contraído: se abre.
+            const sinNombre = roles.find((r) => !r.nombre.trim());
+            if (sinNombre) setAbierto(sinNombre._id);
+            return;
+        }
         setSaving(true); setErr('');
         try { if (await persist(roles)) toast.success('Roles y permisos actualizados.'); }
         catch { setErr('Error de conexión al guardar.'); }
@@ -924,102 +1023,84 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
 
     return (
         <div className="me-stack">
-            <div className="me-aviso">
-                <FiInfo size={17} className="me-aviso-icono" aria-hidden="true" />
-                <span className="me-aviso-texto">
-                    Los roles con <FiLock size={11} style={{ verticalAlign: -1 }} /> son los mínimos de la empresa:
-                    puedes renombrarlos y ajustar sus permisos, pero no eliminarlos. Al eliminar un rol con
-                    personas asignadas, se te pedirá reasignarlas antes.
-                </span>
-                {dirty && !saving && <span className="me-field-hint me-aviso-estado">Cambios sin guardar</span>}
-                <button className="btn btn-primary" disabled={!dirty || saving} onClick={save}>
-                    {saving ? <div className="spinner" /> : <><FiSave /> Guardar cambios</>}
-                </button>
-            </div>
-
             {err && <AlertBanner variant="error" message={err} onDismiss={() => setErr('')} />}
 
             <div className="me-roles">
                 {roles.map((r) => {
                     const count = countByRole(r);
-                    return (
-                        <div key={r._id} className="me-role">
-                            <div className="me-role-head">
-                                <span className="me-role-icon" aria-hidden="true">
-                                    {r.protegido ? <FiLock size={18} /> : <FiShield size={18} />}
+                    const open = !r.locked && abierto === r._id;
+                    const cuerpoId = `rol-${r._id}`;
+                    const fila = (
+                        <>
+                            <FiChevronRight size={16} className="me-rol-chevron" aria-hidden="true" />
+                            <span className="me-rol-id">
+                                <span className="me-rol-nombre">
+                                    {r.nombre.trim() || 'Rol sin nombre'}
+                                    {r.protegido && <FiLock size={12} role="img" aria-label="Rol base" />}
+                                    {!guardados.has(firmaRol(r)) && <span className="me-rol-cambio">Sin guardar</span>}
                                 </span>
-                                <input className="form-input me-role-name" placeholder="Nombre del rol"
-                                    aria-label="Nombre del rol"
-                                    value={r.nombre} disabled={r.locked}
-                                    onChange={(e) => update(r._id, { nombre: e.target.value })} />
-                                <input className="form-input me-role-desc" placeholder="Descripción (opcional)"
-                                    aria-label="Descripción del rol"
-                                    value={r.descripcion} disabled={r.protegido}
-                                    title={r.protegido ? 'La descripción de un rol mínimo no se puede editar.' : undefined}
-                                    onChange={(e) => update(r._id, { descripcion: e.target.value })} />
-                                <span className="me-count" title="Personas con este rol"><FiUsers size={12} /> {count}</span>
-                                {!r.protegido && (
-                                    <button type="button" className="me-icon-btn danger"
-                                        onClick={() => requestDelete(r)} aria-label={`Eliminar rol ${r.nombre}`} title="Eliminar rol">
-                                        <FiTrash2 size={15} />
-                                    </button>
-                                )}
-                            </div>
-
+                                {r.descripcion && <span className="me-rol-desc">{r.descripcion}</span>}
+                            </span>
+                            <span className="me-rol-personas">{plural(count, 'persona', 'personas')}</span>
+                            <span className="me-rol-permisos">
+                                {r.locked ? 'Acceso total' : `${activos(r)} de ${ALL_PERMISSION_KEYS.length} permisos`}
+                            </span>
+                        </>
+                    );
+                    return (
+                        <section key={r._id} ref={open ? filaAbierta : undefined} className={`me-rol${open ? ' abierto' : ''}`}>
+                            {/* El Administrador no tiene nada que decidir: la fila no se abre. */}
                             {r.locked ? (
-                                <div className="me-perms-total">
-                                    <FiCheck size={14} aria-hidden="true" />
-                                    <span>
-                                        <strong>Acceso total</strong> a todos los módulos de la plataforma. Sus permisos no se editan.
-                                    </span>
-                                </div>
+                                <div className="me-rol-fila me-rol-fila--fija">{fila}</div>
                             ) : (
-                                <>
-                                    <div className="me-perms-head">
-                                        Permisos <span className="me-perms-tally">{activos(r)} de {ALL_PERMISSION_KEYS.length}</span>
-                                    </div>
-                                    <div className="me-perms-groups">
-                                        {PERMISSION_GROUPS.map((g) => {
-                                            const keys = g.permisos.map((p) => p.key);
-                                            const marcados = keys.filter((k) => r.permisos.includes(k)).length;
-                                            const todos = marcados === keys.length;
-                                            return (
-                                                <div key={g.grupo} className="me-mod">
-                                                    <div className="me-mod-head">
-                                                        <span className="me-mod-name">{g.grupo}</span>
-                                                        <span className="me-mod-tally">{marcados}/{keys.length}</span>
-                                                        <button type="button" className="me-mod-all"
-                                                            onClick={() => setGroupPerms(r._id, keys, !todos)}>
-                                                            {todos ? 'Quitar todo' : 'Marcar todo'}
-                                                        </button>
-                                                    </div>
-                                                    <div className="me-mod-chips">
-                                                        {g.permisos.map((perm) => {
-                                                            const on = r.permisos.includes(perm.key);
-                                                            return (
-                                                                <label key={perm.key} className="me-chip" title={perm.nota}>
-                                                                    <input type="checkbox" checked={on}
-                                                                        onChange={() => togglePerm(r._id, perm.key)} />
-                                                                    <span>
-                                                                        {on && <FiCheck size={11} aria-hidden="true" />}
-                                                                        {perm.label}
-                                                                    </span>
-                                                                </label>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </>
+                                <button type="button" className="me-rol-fila" aria-expanded={open} aria-controls={cuerpoId}
+                                    onClick={() => setAbierto(open ? null : r._id)}>{fila}</button>
                             )}
-                        </div>
+                            {open && (
+                                <div className="me-rol-cuerpo" id={cuerpoId}>
+                                    <div className="me-rol-datos">
+                                        <div className="form-group">
+                                            <label className="form-label" htmlFor={`${cuerpoId}-nombre`}>Nombre</label>
+                                            <input id={`${cuerpoId}-nombre`} className="form-input" value={r.nombre}
+                                                autoFocus={!r.nombre}
+                                                onChange={(e) => update(r._id, { nombre: e.target.value })} />
+                                        </div>
+                                        {!r.protegido && (
+                                            <>
+                                                <div className="form-group me-rol-datos-desc">
+                                                    <label className="form-label" htmlFor={`${cuerpoId}-desc`}>Descripción (opcional)</label>
+                                                    <input id={`${cuerpoId}-desc`} className="form-input" value={r.descripcion}
+                                                        onChange={(e) => update(r._id, { descripcion: e.target.value })} />
+                                                </div>
+                                                <button type="button" className="btn me-btn-alerta" disabled={saving}
+                                                    onClick={() => requestDelete(r)}>
+                                                    <FiTrash2 size={14} /> Eliminar rol
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                    <PermisosConsola permisos={r.permisos}
+                                        onToggle={(key) => togglePerm(r._id, key)}
+                                        onToggleModulo={(keys, on) => setGroupPerms(r._id, keys, on)} />
+                                </div>
+                            )}
+                        </section>
                     );
                 })}
             </div>
 
             <button type="button" className="me-add" onClick={addRole}><FiPlus size={14} /> Añadir rol</button>
+
+            <div className={`me-save-bar${dirty ? ' dirty' : ''}`}>
+                <span className="me-field-hint">
+                    {dirty ? 'Tienes cambios sin guardar.' : (
+                        <>Los roles con <FiLock size={11} role="img" aria-label="candado" style={{ verticalAlign: -1 }} /> son los roles base: puedes ajustarlos, pero no eliminarlos.</>
+                    )}
+                </span>
+                <button className="btn btn-primary" disabled={!dirty || saving} onClick={save}>
+                    {saving ? <div className="spinner" /> : <><FiSave /> Guardar cambios</>}
+                </button>
+            </div>
 
             <ReassignModal
                 open={!!reassign}
@@ -1040,13 +1121,9 @@ function RolesTab({ tenantId, tenant, personas, setPersonas, onSaved, toast }: {
 }
 
 // ── Cargos (solo lectura + toggle lista/grilla) ───────────────────────────────
-function CargosTab({ tenantId, personas, personasListas }: {
-    tenantId: string;
-    personas: PersonaResponse[];
-    personasListas: boolean;
-    canEditKits: boolean;
-}) {
+function CargosTab({ tenantId }: { tenantId: string }) {
     const [cargos, setCargos] = useState<TenantCargo[]>([]);
+    const [personas, setPersonas] = useState<PersonasPorCargo>({});
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState('');
     const [mode, setMode] = useState<CollectionMode>('list');
@@ -1054,23 +1131,23 @@ function CargosTab({ tenantId, personas, personasListas }: {
 
     useEffect(() => {
         let alive = true;
-        tenantsApi.getCargos(tenantId)
-            .then((res) => { if (alive && res.success && res.data) setCargos(res.data.cargos); })
+        tenantsApi.getCargos(tenantId, { conPersonas: true })
+            .then((res) => {
+                if (!alive) return;
+                if (res.success && res.data) { setCargos(res.data.cargos); setPersonas(res.data.personas || {}); }
+                else setErr(res.error || 'No se pudo cargar el catálogo de cargos.');
+            })
             .catch(() => alive && setErr('No se pudo cargar el catálogo de cargos.'))
             .finally(() => alive && setLoading(false));
         return () => { alive = false; };
     }, [tenantId]);
 
-    const countByCargo = (codigo: string) => personas.filter((p) => personaActiva(p) && p.cargo === codigo).length;
+    const countByCargo = (codigo: string) => personas[codigo]?.length || 0;
 
     const filtered = cargos.filter((c) => {
         if (!search) return true;
-        const s = search.toLowerCase();
-        return c.label.toLowerCase().includes(s) || c.codigo.toLowerCase().includes(s);
+        return claveCargo(c.label).includes(claveCargo(search));
     });
-
-    // Sin las personas los conteos por cargo saldrían en cero: se espera a ambas.
-    const cargando = loading || !personasListas;
 
     const tipo = (c: TenantCargo) => c.legacy
         ? { label: 'Heredado', cls: 'heredado' }
@@ -1088,9 +1165,8 @@ function CargosTab({ tenantId, personas, personasListas }: {
             {filtered.map((c) => {
                 const t = tipo(c);
                 return (
-                    <Link key={c.codigo} to={`/cargos-onboarding?cargo=${c.codigo}`} className="me-cargo-row">
+                    <Link key={c.codigo} to="/cargos-onboarding" state={{ cargo: c.codigo }} className="me-cargo-row">
                         <span className="me-cargo-row-name">{c.label}</span>
-                        <span className="me-cargo-row-code">{c.codigo}</span>
                         <span className={`me-tipo ${t.cls}`}>{t.label}</span>
                         <span className="me-cargo-row-meta me-cargo-row-kit">{kitLabel(c)}</span>
                         <span className="me-cargo-row-meta">{personasLabel(countByCargo(c.codigo))}</span>
@@ -1106,12 +1182,11 @@ function CargosTab({ tenantId, personas, personasListas }: {
             {filtered.map((c) => {
                 const t = tipo(c);
                 return (
-                    <Link key={c.codigo} to={`/cargos-onboarding?cargo=${c.codigo}`} className="me-cargo-card">
+                    <Link key={c.codigo} to="/cargos-onboarding" state={{ cargo: c.codigo }} className="me-cargo-card">
                         <span className="me-cargo-card-top">
                             <span className="me-cargo-card-name">{c.label}</span>
                             <span className={`me-tipo ${t.cls}`}>{t.label}</span>
                         </span>
-                        <span className="me-cargo-row-code">{c.codigo}</span>
                         <span className="me-cargo-card-footer">
                             <span>{kitLabel(c)}</span>
                             <span>{personasLabel(countByCargo(c.codigo))}</span>
@@ -1132,10 +1207,10 @@ function CargosTab({ tenantId, personas, personasListas }: {
                 searchPlaceholder="Buscar cargo…"
                 mode={mode}
                 onModeChange={setMode}
-                count={cargando ? undefined : filtered.length}
+                count={loading ? undefined : filtered.length}
                 countNoun="cargo"
-                list={cargando ? <CargosListSkeleton /> : listView}
-                grid={cargando ? <CargosGridSkeleton /> : gridView}
+                list={loading ? <CargosListSkeleton /> : listView}
+                grid={loading ? <CargosGridSkeleton /> : gridView}
             />
         </div>
     );
@@ -1650,7 +1725,7 @@ function ReassignModal({ open, title, noun, affected, options, busy, onCancel, o
 
 // ── Esqueletos ───────────────────────────────────────────────────────────────
 // Cada pestaña dibuja su retícula con las MISMAS clases que el contenido ya
-// cargado (me-section, me-datos, me-role, epp-tile…): así los bloques caen donde
+// cargado (me-section, me-datos, me-rol, epp-tile…): así los bloques caen donde
 // después cae el texto, en vez de un spinner centrado que salta al cargar.
 // `aria-busy` va una vez por contenedor; los bloques son decorativos.
 
@@ -1776,53 +1851,21 @@ function IdentidadSkeleton() {
     );
 }
 
-const CHIP_ANCHOS = [46, 66, 84, 72, 54, 104, 76, 92, 58, 80];
-
 function RolesSkeleton() {
     return (
         <div className="me-stack" aria-busy="true" aria-live="polite" aria-label="Cargando los roles">
-            <div className="me-aviso">
-                <Sk w={17} h={17} className="ui-skel--circulo" />
-                <div className="me-aviso-texto" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                    <Sk w="92%" h={11} />
-                    <Sk w="58%" h={11} />
-                </div>
-                <Sk w={150} h={40} r={8} />
-            </div>
             <div className="me-roles">
-                {[0, 1, 2].map((i) => (
-                    <div key={i} className="me-role">
-                        <div className="me-role-head">
-                            <Sk w={38} h={38} r={10} />
-                            <Sk className="me-role-name" h={38} r={8} />
-                            <Sk className="me-role-desc" h={38} r={8} />
-                            <Sk w={46} h={28} r={999} />
-                            {i > 0 && <Sk w={30} h={30} r={6} />}
+                {[104, 112, 92, 84, 88].map((w, i) => (
+                    <div key={i} className="me-rol">
+                        <div className="me-rol-fila me-rol-fila--fija">
+                            <Sk w={16} h={16} r={4} />
+                            <span className="me-rol-id">
+                                <Txt w={w} h={12} lh={20} />
+                                <Txt w={w * 2.4} h={10} lh={18} />
+                            </span>
+                            <span className="me-rol-personas"><Sk w={62} h={10} /></span>
+                            <span className="me-rol-permisos"><Sk w={104} h={10} style={{ marginLeft: 'auto' }} /></span>
                         </div>
-                        {i === 0 ? (
-                            <Sk w="100%" h={41} r={6} />
-                        ) : (
-                            <>
-                                <Txt w={110} h={10} lh={18} style={{ marginBottom: -4 }} />
-                                {/* Los mismos grupos y la misma cantidad de chips que llegan. */}
-                                <div className="me-perms-groups">
-                                    {PERMISSION_GROUPS.map((g, gi) => (
-                                        <div key={g.grupo} className="me-mod">
-                                            <div className="me-mod-head">
-                                                <Txt w={[88, 60, 76, 96, 70][gi % 5]} h={10} lh={18} />
-                                                <Txt w={22} h={9} lh={18} style={{ marginRight: 'auto' }} />
-                                                <Txt w={64} h={10} lh={18} />
-                                            </div>
-                                            <div className="me-mod-chips">
-                                                {g.permisos.map((_, k) => (
-                                                    <Sk key={k} w={CHIP_ANCHOS[(gi + k) % CHIP_ANCHOS.length]} h={26} r={999} />
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </>
-                        )}
                     </div>
                 ))}
             </div>
@@ -1836,7 +1879,6 @@ function CargosListSkeleton({ filas = 6 }: { filas?: number }) {
             {Array.from({ length: filas }, (_, i) => (
                 <div key={i} className="me-cargo-row">
                     <span className="me-cargo-row-name"><Txt w={[140, 110, 170, 96, 150, 124][i % 6]} h={13} lh={22} /></span>
-                    <span className="me-cargo-row-code"><Sk w={52} h={10} /></span>
                     <Sk w={[80, 72, 94][i % 3]} h={21} r={999} />
                     <span className="me-cargo-row-meta me-cargo-row-kit"><Sk w={110} h={10} /></span>
                     <span className="me-cargo-row-meta"><Sk w={70} h={10} /></span>
@@ -1856,7 +1898,6 @@ function CargosGridSkeleton({ tarjetas = 8 }: { tarjetas?: number }) {
                         <Txt w={[120, 96, 140, 110][i % 4]} h={13} lh={22} />
                         <Sk w={[80, 72, 94][i % 3]} h={21} r={999} />
                     </span>
-                    <Txt w={52} h={10} lh={19} />
                     <span className="me-cargo-card-footer">
                         <Txt w={100} h={10} lh={19} />
                         <Txt w={64} h={10} lh={19} />
@@ -2117,77 +2158,82 @@ const styles = `
 .me-fs-modal-texto { margin: 0; line-height: 1.55; color: var(--text-secondary); max-width: 60ch; }
 
 /* ── Roles y permisos ──────────────────────────────────────────────────────── */
-.me-aviso {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px;
-    padding: 14px 16px; border: 1px solid var(--surface-border); border-radius: var(--radius-md);
-}
-.me-aviso-icono { flex-shrink: 0; color: var(--accent-text); }
-.me-aviso-texto { flex: 1 1 360px; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
-.me-aviso-estado { margin: 0; }
+.me-roles { border: 1px solid var(--surface-border); border-radius: 14px; overflow: hidden; }
+.me-rol { scroll-margin: calc(var(--header-height) + var(--space-4)) 0 88px; }
+.me-rol + .me-rol { border-top: 1px solid var(--surface-border); }
 
-.me-roles { display: flex; flex-direction: column; gap: 12px; }
-.me-role {
-    display: flex; flex-direction: column; gap: 14px;
-    padding: 16px 18px; border: 1px solid var(--surface-border); border-radius: 14px;
+.me-rol-fila {
+    display: grid; grid-template-columns: 16px minmax(0, 1fr) 100px 140px; align-items: center; gap: 4px 14px;
+    width: 100%; min-height: 64px; padding: 11px 18px; border: none; background: none;
+    font-family: inherit; text-align: left; color: inherit; cursor: pointer;
+    transition: background var(--transition-fast);
 }
-.me-role-head { display: flex; align-items: center; gap: 12px; }
-.me-role-icon {
-    width: 38px; height: 38px; flex-shrink: 0; border-radius: var(--radius-md);
-    display: flex; align-items: center; justify-content: center;
-    background: var(--surface-hover); color: var(--text-secondary);
-}
-.me-role-name { flex: 1 1 0; max-width: 260px; min-width: 140px; font-weight: 600; }
-.me-role-desc { flex: 2 1 0; min-width: 160px; }
-.me-count {
-    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
-    padding: 4px 10px; border: 1px solid var(--surface-border); border-radius: 999px;
-    font-size: 11.5px; color: var(--text-secondary); white-space: nowrap;
-}
+.me-rol-fila:hover, .me-rol.abierto > .me-rol-fila { background: var(--surface-elevated); }
+.me-rol-fila--fija, .me-rol-fila--fija:hover { background: none; cursor: default; }
+.me-rol-fila:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.me-rol-chevron { color: var(--text-secondary); transition: transform var(--transition-fast); }
+.me-rol.abierto .me-rol-chevron { transform: rotate(90deg); }
+.me-rol-fila--fija .me-rol-chevron { visibility: hidden; }
+.me-rol-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.me-rol-nombre { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.me-rol-nombre svg { flex-shrink: 0; color: var(--text-muted); }
+.me-rol-cambio { font-size: 11.5px; font-weight: 500; color: var(--accent-text); }
+.me-rol-desc { font-size: 12px; line-height: 18px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-rol.abierto .me-rol-desc { white-space: normal; }
+.me-rol-personas, .me-rol-permisos { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.me-rol-permisos { text-align: right; }
 
-/* Rol Administrador: no hay nada que decidir, así que no se dibujan controles. */
-.me-perms-total {
-    display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--accent) 6%, transparent);
-    border: 1px dashed color-mix(in srgb, var(--accent) 30%, transparent);
-    font-size: 12px; color: var(--accent-text);
-}
-.me-perms-total strong { font-weight: 600; }
+.me-rol-cuerpo { border-top: 1px solid var(--surface-border); }
+.me-rol-datos { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px; padding: 16px 18px; }
+.me-rol-datos .form-group { flex: 0 1 260px; min-width: 0; margin: 0; }
+.me-rol-datos .me-rol-datos-desc { flex: 1 1 280px; }
 
-.me-perms-head { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: -4px; }
-.me-perms-tally { margin-left: 6px; font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
-
-/* Columnas y no grilla: los módulos tienen entre 1 y 8 permisos, y el
-   empaquetado por columnas deja cada uno del alto de su contenido. */
-.me-perms-groups { columns: 300px; column-gap: 28px; }
-.me-mod { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; break-inside: avoid; }
-.me-mod-head { display: flex; align-items: center; gap: 10px; }
-.me-mod-name { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
-.me-mod-tally { font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: auto; }
-.me-mod-all {
-    border: none; background: none; padding: 0; cursor: pointer; font-family: inherit;
-    font-size: 11px; font-weight: 600; color: var(--accent-text);
+/* Consola: índice de módulos y, al lado, solo los permisos del elegido. */
+.me-consola { display: grid; grid-template-columns: 232px minmax(0, 1fr); border-top: 1px solid var(--surface-border); }
+.me-consola-nav { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-right: 1px solid var(--surface-border); background: var(--surface-elevated); }
+.me-consola-mod {
+    display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px;
+    border: none; border-radius: var(--radius-sm); background: none; cursor: pointer;
+    font-family: inherit; font-size: 13px; text-align: left; color: var(--text-secondary); white-space: nowrap;
+    transition: background var(--transition-fast), color var(--transition-fast);
 }
-.me-mod-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.me-consola-mod > svg { flex-shrink: 0; }
+.me-consola-mod:hover { background: var(--surface-hover); color: var(--text-primary); }
+.me-consola-mod[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+.me-consola-mod:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.me-consola-mod-nombre { flex: 1; }
+.me-consola-mod-n { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.me-consola-mod-n.vacio { opacity: .6; }
 
-/* Chip conmutable: activo = relleno con check; inactivo = trazo discontinuo. */
-.me-mod-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.me-chip { display: inline-flex; cursor: pointer; }
-.me-chip input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
-.me-chip span {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 4px 11px; border-radius: 999px; border: 1px dashed var(--gray-500);
-    font-size: 12px; line-height: 1.35; font-weight: 500; color: var(--text-secondary);
-    transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+.me-consola-panel { padding: 10px 12px 14px; min-width: 0; }
+.me-permiso {
+    display: grid; grid-template-columns: 18px minmax(0, 250px) minmax(0, 1fr); align-items: start; gap: 2px 12px;
+    padding: 10px; border-radius: var(--radius-sm); cursor: pointer; transition: background var(--transition-fast);
 }
-.me-chip:hover span { border-color: var(--accent); color: var(--text-primary); }
-.me-chip input:checked + span {
-    border: 1px solid transparent; background: var(--accent-tint); color: var(--accent-text); font-weight: 600;
-}
-.me-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.me-permiso:hover { background: var(--surface-hover); }
+.me-permiso-label { font-size: 13px; line-height: 18px; color: var(--text-primary); }
+.me-permiso-nota { font-size: 12px; line-height: 18px; color: var(--text-secondary); max-width: 62ch; }
+.me-permiso--modulo { margin-bottom: 6px; border-bottom: 1px solid var(--surface-border); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.me-permiso--modulo .me-permiso-label { font-weight: 600; }
 
+@media (max-width: 900px) {
+  .me-permiso { grid-template-columns: 18px minmax(0, 1fr); }
+  .me-permiso-nota { grid-column: 2; }
+}
 @media (max-width: 720px) {
-  .me-role-head { flex-wrap: wrap; }
-  .me-role-name, .me-role-desc { flex: 1 1 100%; max-width: none; }
+  .me-rol-fila { grid-template-columns: 16px minmax(0, 1fr) auto; padding: 12px 14px; }
+  .me-rol-id { grid-column: 2 / -1; }
+  .me-rol-personas { grid-column: 2; }
+  .me-rol-datos { padding: 14px; }
+  .me-rol-datos .form-group, .me-rol-datos .me-rol-datos-desc { flex: 1 1 100%; }
+  .me-consola { grid-template-columns: minmax(0, 1fr); }
+  .me-consola-nav { display: grid; grid-template-columns: 1fr 1fr; border-right: none; border-bottom: 1px solid var(--surface-border); }
+  .me-consola-mod { min-height: 42px; padding: 0 8px; gap: 8px; min-width: 0; }
+  .me-consola-mod-nombre { overflow: hidden; text-overflow: ellipsis; }
+  .me-permiso { padding: 12px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .me-rol-chevron { transition: none; }
 }
 
 /* ── Cargos ────────────────────────────────────────────────────────────────── */
@@ -2206,7 +2252,7 @@ const styles = `
 .me-cargo-row:last-child { border-bottom: none; }
 .me-cargo-row:hover { background: var(--surface-hover); }
 .me-cargo-row-name { flex: 2 1 0; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.me-cargo-row-code { flex: 1 1 0; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.me-cargo-row .me-tipo { flex: 0 0 104px; box-sizing: border-box; text-align: center; }
 .me-cargo-row-meta { flex: 1 1 0; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 .me-cargo-row-chevron { flex-shrink: 0; color: var(--text-muted); }
 
@@ -2222,7 +2268,7 @@ const styles = `
 .me-cargo-card-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
 
 @media (max-width: 720px) {
-  .me-cargo-row-code, .me-cargo-row-kit { display: none; }
+  .me-cargo-row-kit { display: none; }
 }
 
 /* ── Catálogo de EPP ─────────────────────────────────────────────────────── */

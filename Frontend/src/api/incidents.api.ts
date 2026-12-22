@@ -101,7 +101,15 @@ export interface Incident {
     altoPotencial?: boolean;
     triaje?: TriajeDelCaso | null;
     anonimizadoEl?: string | null;
-    cierre?: { comentario: string; cerradoPor: string; cerradoEn: string } | null;
+    cierre?: { comentario: string; cerradoPor: string; cerradoEn: string; causa?: string } | null;
+    reclasificacion?: {
+        tipoOriginal: string;
+        clasificacionOriginal: string;
+        gravedadOriginal: string | null;
+        motivo: string;
+        por: string;
+        en: string;
+    } | null;
     siguientePaso?: SiguientePaso;
     avance?: AvanceDelCaso;
     investigaciones: {
@@ -433,6 +441,12 @@ export const incidentsApi = {
         apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/cerrar`, {
             method: 'PUT',
             body: JSON.stringify({ comentarioCierre }),
+        }),
+
+    reclasificarComoHallazgo: (id: string, tipo: string, motivo: string) =>
+        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/reclasificar-hallazgo`, {
+            method: 'PUT',
+            body: JSON.stringify({ tipo, motivo }),
         }),
 
     reabrirCaso: (id: string, motivo: string) =>

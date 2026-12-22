@@ -23,20 +23,24 @@ export interface BulkRowInput {
 }
 // Fila del preview: los campos + el resultado de validación del backend.
 export interface BulkPreviewRow extends BulkRowInput {
-    estado: 'ok' | 'advertencia' | 'error';
+    estado: 'ok' | 'advertencia' | 'error' | 'omitida';
     errores: string[];
     advertencias: string[];
-    esDuplicado: boolean;
+    omision?: string | null;
+    yaExisteEnEmpresa?: boolean;
     obraIds: string[];
     supervisorRutKey: string | null;
 }
 export interface BulkCatalogos {
     roles: string[];
+    rolesSupervisor?: string[];
     cargos: string[];
+    /** Los mismos cargos con su código, para avisar de uno que no existe. */
+    catalogoCargos?: Array<{ codigo: string; label: string }>;
     obras: Array<{ label: string; codigo: string | null; obraId: string }>;
     supervisores: Array<{ rut: string; nombre: string; enSistema: boolean }>;
 }
-export interface BulkResumen { total: number; ok: number; advertencias: number; errores: number }
+export interface BulkResumen { total: number; ok: number; advertencias: number; errores: number; omitidas?: number }
 
 // Capacitación/actividad a la que asistió la persona (historial cross-obra).
 export interface Capacitacion {
@@ -52,6 +56,16 @@ export interface Capacitacion {
     firmaToken: string | null;
     firmadaEn: string | null;
 }
+export interface FilaEnReintento {
+    fila: number;
+    rut: string | null;
+    intentos: number;
+    maxIntentos: number;
+    explicacion: string;
+    detalle: string | null;
+    reintentandoAhora: boolean;
+    proximoIntentoEn: string | null;
+}
 /** Estado de una carga masiva en cola (D-24): el progreso vive en el servidor. */
 export type EstadoCarga = 'en_proceso' | 'completada' | 'completada_con_errores' | 'encolado_incompleto';
 export interface CargaEstado {
@@ -64,11 +78,16 @@ export interface CargaEstado {
     procesadas: number;
     creadas: number;
     fallidas: number;
+    omitidas?: number;
+    filasOmitidas?: Array<{ fila: number; rut: string | null; motivo: string }>;
     filasFallidas: Array<{ fila: number; rut: string | null; motivo: string; tipoFallo: 'duplicado' | 'error'; reintentable: boolean }>;
+    filasEnReintento?: FilaEnReintento[];
     correosFallidos: Array<{ fila: number; rut: string | null; correo: 'fallido' | 'suprimido' }>;
     avisos: Array<{ fila: number; rut: string | null; aviso: string }>;
+    supervisoresAsignados?: number;
+    sinSupervisor?: Array<{ fila: number; motivo: 'sin_obra' | 'no_encontrado' }>;
 }
-export type CargaResumen = Pick<CargaEstado, 'cargaId' | 'estado' | 'creadaEn' | 'total' | 'procesadas' | 'creadas' | 'fallidas' | 'iniciadaPor'>;
+export type CargaResumen = Pick<CargaEstado, 'cargaId' | 'estado' | 'creadaEn' | 'total' | 'procesadas' | 'creadas' | 'fallidas' | 'omitidas' | 'iniciadaPor'>;
 
 // ========================================
 // PERSONAS API (Multi-tenant)
@@ -80,6 +99,9 @@ export interface ResumenReactivacion {
     restantes: number;
     vence: string;
 }
+
+/** Cómo salió una persona de una obra: 'obra' = la quitaron de ella; 'empresa' = la desvincularon. */
+export interface SalidaDeObra { tipo: 'obra' | 'empresa'; fecha: string | null; motivo: string }
 
 export const personasApi = {
     create: (tenantId: string, data: {
@@ -115,6 +137,12 @@ export const personasApi = {
         if (filters?.obraId) params.append('obraId', filters.obraId);
         return apiRequest<{ total: number; personas: PersonaResponse[] }>(`/personas?${params}`);
     },
+
+    /** Quienes trabajaron en la obra y ya no están: quitadas de ella o
+     *  desvinculadas de la empresa. Su ficha se conserva; `salida` dice cómo y cuándo. */
+    listExDeObra: (tenantId: string, obraId: string) =>
+        apiRequest<{ total: number; personas: Array<PersonaResponse & { salida: SalidaDeObra }> }>(
+            `/personas?${new URLSearchParams({ tenantId, exDeObra: obraId })}`),
 
     get: (id: string) =>
         apiRequest<PersonaResponse>(`/personas/${id}`),

@@ -181,7 +181,7 @@ test('el alta individual con correo manda el enlace, nunca una contraseña', asy
     assert.equal(correos[0].email, 'luis@ejemplo.cl');
 });
 
-test('la carga masiva con correo manda enlaces de activación, y todas quedan con la contraseña inicial que vence en 7 días', async () => {
+test(`la carga masiva con correo manda enlaces de activación, y todas quedan con la contraseña inicial que vence en ${credenciales.DIAS_INICIAL} días`, async () => {
     const cola = require('./doble-cola').crearDobleCola();
     try {
         const s = SESIONES.admin();
@@ -201,10 +201,10 @@ test('la carga masiva con correo manda enlaces de activación, y todas quedan co
         assert.equal(correos.length, 1);
         assert.equal(correos[0].email, 'ana@ejemplo.cl');
         assert.match(correos[0].enlace, /activar=1/);
-        const nuevas = (await filas('PERSONAS_TABLE')).filter((i) => i.rol === 'Persona trabajadora');
+        const nuevas = (await filas('PERSONAS_TABLE')).filter((i) => i.rol === 'trabajador' && i.apellidoPaterno === 'Paz');
         assert.equal(nuevas.length, 2);
         assert.ok(nuevas.every((i) => i.activacionPendiente === true && i.credencialInicial === true && i.passwordTemporal === true));
-        assert.ok(nuevas.every((i) => Math.abs(Date.parse(i.passwordTemporalVence) - (Date.now() + 7 * 24 * 3600e3)) < 60e3));
+        assert.ok(nuevas.every((i) => Math.abs(Date.parse(i.passwordTemporalVence) - (Date.now() + credenciales.DIAS_INICIAL * 24 * 3600e3)) < 60e3));
         assert.ok(correos.every((c) => !/\b1717\b/.test(JSON.stringify(c))));
     } finally {
         cola.restaurar();

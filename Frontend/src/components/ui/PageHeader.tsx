@@ -13,6 +13,8 @@ export interface PageHeaderTab {
 
 export interface PageHeaderProps {
   title: string;
+  /** Reemplaza el texto del h1, p. ej. por un campo para escribir el nombre de lo que se crea. `title` sigue en las migas. */
+  heading?: React.ReactNode;
   description?: React.ReactNode;
   scope?: { label: string };
   /** Optional breadcrumb segments shown before the title */
@@ -36,7 +38,7 @@ export interface PageHeaderProps {
 }
 
 export default function PageHeader({
-  title, description, scope, breadcrumb, actions,
+  title, heading, description, scope, breadcrumb, actions,
   tabs, activeTab, onTabChange, tabsLabel, tabsAncla, banner,
 }: PageHeaderProps) {
   const conTabs = Boolean(tabs && tabs.length > 0);
@@ -56,7 +58,7 @@ export default function PageHeader({
       <div className="ui-page-header-main">
         <div className="ui-page-header-info">
           {scope && <span className="ui-page-header-scope">{scope.label}</span>}
-          <h1 className="ui-page-header-title">{title}</h1>
+          <h1 className="ui-page-header-title">{heading ?? title}</h1>
           {description && <div className="ui-page-header-description">{description}</div>}
         </div>
         {actions && <div className="ui-page-header-actions">{actions}</div>}
