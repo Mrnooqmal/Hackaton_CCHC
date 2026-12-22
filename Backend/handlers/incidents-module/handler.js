@@ -2,7 +2,7 @@ const { Router } = require('itty-router');
 const { sinCache } = require('../../lib/utils/response');
 const { vigente } = require('../../lib/incidentes-lectura');
 const { IncidentsRepository } = require('./incidents.repository');
-const { crearPapelera, puedeUsarPapelera } = require('./papelera');
+const { crearPapelera, puedeUsarPapelera, motivoDeReserva } = require('./papelera');
 const { PERMISSIONS, personaPuede } = require('../../lib/permissions');
 const { tenantParaPermisosEstricto } = require('../../lib/auth/permisos-empresa');
 const { verificarEntrega } = require('../../lib/huellaArchivo');
@@ -337,7 +337,7 @@ async function get(request) {
         if (!puedeLeer(item, ses.sesion)) return noEncontrado();
         const result = await incidentsRepo.get(request.params.id, item);
         const visible = veHistorial(ses.sesion) ? result : sinAfectado(result);
-        return jsonResponse({ ...visible, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result) });
+        return jsonResponse({ ...visible, siguientePaso: siguientePaso(result), avance: avanceDelCaso(result), eliminacionReservada: Boolean(motivoDeReserva(result)) });
     } catch (err) {
         return errorResponse(err);
     }

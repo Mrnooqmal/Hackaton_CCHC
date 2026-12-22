@@ -18,8 +18,7 @@ import {
     FiShield,
     FiMapPin,
     FiRepeat,
-    FiMoreHorizontal,
-    FiTrash2
+    FiMoreHorizontal
 } from 'react-icons/fi';
 import { LuBuilding2 } from 'react-icons/lu';
 import { surveysApi } from '../api/client';
@@ -96,7 +95,7 @@ const NAV_EMPRESA: NavSection[] = [
  * alguien sin obras asignadas entra igual a la plataforma; ahí el primer ítem
  * cae al listado y el permiso lo oculta si no corresponde.
  */
-const navObra = (obraId: string | null, conPapelera: boolean): NavSection[] => [
+const navObra = (obraId: string | null): NavSection[] => [
     {
         section: 'Principal',
         items: [
@@ -122,7 +121,6 @@ const navObra = (obraId: string | null, conPapelera: boolean): NavSection[] => [
             { path: '/firmas/revision', icon: FiCheckSquare, label: 'Firmas en revisión', permission: PERMISSIONS.FIRMAS_CREAR },
             { path: '/incidents', icon: FiAlertTriangle, label: 'Incidentes' },
             { path: '/prescripciones', icon: FiShield, label: 'Prescripciones', permission: PERMISSIONS.REPOSITORIO_VER },
-            ...(conPapelera ? [{ path: '/mi-empresa?tab=papelera', icon: FiTrash2, label: 'Papelera', permission: PERMISSIONS.INCIDENTES_ELIMINAR }] : []),
         ]
     },
 ];
@@ -224,7 +222,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
     // sin obras asignadas también queda sin obra activa, y ahí lo que necesita
     // es su operación (firmas, encuestas), no la administración.
     const navSections = useMemo(
-        () => (modoEmpresa && puedeGestionarEmpresa ? NAV_EMPRESA : navObra(selectedObraId, !puedeGestionarEmpresa)),
+        () => (modoEmpresa && puedeGestionarEmpresa ? NAV_EMPRESA : navObra(selectedObraId)),
         [modoEmpresa, puedeGestionarEmpresa, selectedObraId]
     );
 
@@ -327,7 +325,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps = {}) 
                                 <div className="nav-section-title">{section.section}</div>
                                 {visibleItems.map((item: NavItem) => {
                                     const Icon = item.icon;
-                                    const isActive = item.path.includes('?') ? `${location.pathname}${location.search}` === item.path : location.pathname === item.path;
+                                    const isActive = location.pathname === item.path;
                                     const showSurveyBadge = item.path === '/surveys' && !!personaId && pendingSurveyCount > 0;
                                     const showFirmasBadge = item.path === '/my-signatures' && !!personaId && pendingFirmasCount > 0;
                                     const showStaticBadge = !showSurveyBadge && !showFirmasBadge && typeof item.badge === 'number' && item.badge > 0;

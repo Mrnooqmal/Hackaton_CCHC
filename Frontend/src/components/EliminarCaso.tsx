@@ -4,7 +4,7 @@ import { FiTrash2 } from 'react-icons/fi';
 import { incidentsApi, type Incident } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { MAX_MOTIVO_RECLASIFICACION, MIN_MOTIVO_RECLASIFICACION, reservadoAlAdministrador } from '../utils/casos';
+import { MAX_MOTIVO_RECLASIFICACION, MIN_MOTIVO_RECLASIFICACION } from '../utils/casos';
 
 export default function EliminarCaso({ incidente }: { incidente: Incident }) {
     const { user } = useAuth();
@@ -16,7 +16,7 @@ export default function EliminarCaso({ incidente }: { incidente: Incident }) {
     const [trabajando, setTrabajando] = useState(false);
     const [error, setError] = useState('');
 
-    const bloqueado = Boolean(reservadoAlAdministrador(incidente)) && user?.rol !== 'admin';
+    const bloqueado = Boolean(incidente.eliminacionReservada) && user?.rol !== 'admin';
 
     const enviar = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -52,7 +52,7 @@ export default function EliminarCaso({ incidente }: { incidente: Incident }) {
                 </p>
             </div>
             {bloqueado ? (
-                <p className="inc-ficha-texto" role="note">Es un accidente grave o fatal, o tiene DIAT: solo el administrador de la empresa lo puede eliminar.</p>
+                <p className="inc-ficha-texto" role="note">Es o fue un accidente grave o fatal, o tuvo DIAT: solo el administrador de la empresa lo puede eliminar.</p>
             ) : !abierto ? (
                 <div>
                     <button type="button" className="btn btn-secondary" onClick={() => setAbierto(true)}>
@@ -65,6 +65,7 @@ export default function EliminarCaso({ incidente }: { incidente: Incident }) {
                         <label className="form-label" htmlFor="eliminar-motivo">Motivo de la eliminación</label>
                         <textarea
                             id="eliminar-motivo"
+                            autoFocus
                             className="form-input"
                             rows={3}
                             maxLength={MAX_MOTIVO_RECLASIFICACION}

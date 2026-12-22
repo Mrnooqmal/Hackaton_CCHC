@@ -19,15 +19,16 @@ export default function PapeleraIncidentes({ personas }: { personas: PersonaResp
     const { obras } = useObraContext();
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState('');
+    const [errorDeCarga, setErrorDeCarga] = useState('');
     const [restaurando, setRestaurando] = useState('');
 
     const cargar = useCallback(async () => {
         try {
             const res = await incidentsApi.getPapelera();
-            if (res.success && res.data) setCasos(res.data.incidents);
-            else setError(res.error || 'No se pudo cargar la papelera.');
+            if (res.success && res.data) { setCasos(res.data.incidents); setErrorDeCarga(''); }
+            else setErrorDeCarga(res.error || 'No se pudo cargar la papelera.');
         } catch (err) {
-            setError(mensajeDeError(err, 'No se pudo cargar la papelera.'));
+            setErrorDeCarga(mensajeDeError(err, 'No se pudo cargar la papelera.'));
         } finally {
             setCargando(false);
         }
@@ -44,7 +45,7 @@ export default function PapeleraIncidentes({ personas }: { personas: PersonaResp
         setError('');
         try {
             const res = await incidentsApi.restaurar(id);
-            if (!res.success) { setError(res.error || 'No se pudo restaurar el caso.'); return; }
+            if (!res.success) { setError(res.error || 'No se pudo restaurar el caso.'); await cargar(); return; }
             toast.success('Caso restaurado');
             await cargar();
         } catch (err) {
@@ -67,7 +68,12 @@ export default function PapeleraIncidentes({ personas }: { personas: PersonaResp
                 <div className="me-section-body">
                     {cargando ? (
                         <p className="me-field-hint">Cargando…</p>
-                    ) : casos.length === 0 ? !error && (
+                    ) : errorDeCarga ? (
+                        <div className="alert alert-danger" role="alert">
+                            <div>{errorDeCarga}</div>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCargando(true); cargar(); }}>Reintentar</button>
+                        </div>
+                    ) : casos.length === 0 ? (
                         <p className="me-field-hint">La papelera está vacía.</p>
                     ) : (
                         <ul className="pi-lista">
@@ -82,12 +88,12 @@ export default function PapeleraIncidentes({ personas }: { personas: PersonaResp
                                         </span>
                                     </div>
                                     <div className="pi-acciones">
-                                    <Link to={`/incidents/${c.incidentId}`} className="btn btn-ghost btn-sm">
+                                    <Link to={`/incidents/${c.incidentId}`} className="btn btn-ghost btn-sm" aria-label={`Ver caso: ${c.descripcion || c.incidentId}`}>
                                         <FiEye size={14} /> Ver caso
                                     </Link>
                                     {c.restriccion ? (
                                         <span className="me-field-hint">{c.restriccion === 'reservado' ? 'Solo el administrador lo puede restaurar' : 'Anonimizado: no se restaura'}</span>
-                                    ) : <button type="button" className="btn btn-secondary btn-sm" disabled={Boolean(restaurando)} onClick={() => restaurar(c.incidentId)}>
+                                    ) : <button type="button" className="btn btn-secondary btn-sm" aria-label={`Restaurar caso: ${c.descripcion || c.incidentId}`} disabled={Boolean(restaurando)} onClick={() => restaurar(c.incidentId)}>
                                         <FiRotateCcw size={14} /> {restaurando === c.incidentId ? 'Restaurando…' : 'Restaurar'}
                                     </button>}
                                     </div>

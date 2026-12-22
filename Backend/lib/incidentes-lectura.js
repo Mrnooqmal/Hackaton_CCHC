@@ -5,6 +5,11 @@ const leido = (item) => conVistoPor(conMedidasNumeradas(item));
 
 const vigente = (item) => !item.eliminado;
 
+// Documento de un caso eliminado (su informe de investigación): se oculta con él.
+const documentoVisible = (doc) => !doc.casoEliminado;
+// Lo que muestran las firmas ya estampadas en ese documento.
+const TITULO_DE_CASO_ELIMINADO = 'Informe de un caso eliminado';
+
 async function casosDeLaEmpresa(dynamo, tabla, tenantId, { eliminados = false } = {}) {
     const items = [];
     let desde;
@@ -22,4 +27,4 @@ async function casosDeLaEmpresa(dynamo, tabla, tenantId, { eliminados = false } 
     return items;
 }
 
-module.exports = { leido, vigente, casosDeLaEmpresa };
+module.exports = { leido, vigente, documentoVisible, TITULO_DE_CASO_ELIMINADO, casosDeLaEmpresa };

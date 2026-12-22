@@ -15,6 +15,7 @@ const { PersonaService } = require('../../lib/services/PersonaService');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { PERMISSIONS } = require('../../lib/permissions');
 const { normalizeRol } = require('../../lib/utils/validation');
+const { documentoVisible, TITULO_DE_CASO_ELIMINADO } = require('../../lib/incidentes-lectura');
 
 /**
  * Las firmas hechas con `FirmaService.crear` (documentos, actividades,
@@ -46,7 +47,7 @@ const conTituloDeReferencia = async (firmas, tenantId) => {
             let pedido = {
                 [tabla()]: {
                     Keys: lista.slice(i, i + 100).map((id) => ({ [clave]: id })),
-                    ProjectionExpression: '#k, titulo, tenantId',
+                    ProjectionExpression: '#k, titulo, tenantId, casoEliminado',
                     ExpressionAttributeNames: { '#k': clave },
                 },
             };
@@ -57,7 +58,8 @@ const conTituloDeReferencia = async (firmas, tenantId) => {
                 for (const item of r.Responses?.[tabla()] || []) {
                     // Solo títulos de la empresa de la sesión.
                     if (item.tenantId && tenantId && item.tenantId !== tenantId) continue;
-                    if (item.titulo) titulos[`${tipo}#${item[clave]}`] = item.titulo;
+                    const titulo = documentoVisible(item) ? item.titulo : TITULO_DE_CASO_ELIMINADO;
+                    if (titulo) titulos[`${tipo}#${item[clave]}`] = titulo;
                 }
                 pedido = r.UnprocessedKeys;
             }

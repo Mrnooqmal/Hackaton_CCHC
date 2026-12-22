@@ -27,7 +27,7 @@ const { FirmaService } = require('./FirmaService');
 const { PersonaService } = require('./PersonaService');
 
 const DOCUMENTS_TABLE = process.env.DOCUMENTS_TABLE || 'Documents';
-const { vigente } = require('../incidentes-lectura');
+const { vigente, documentoVisible } = require('../incidentes-lectura');
 const INCIDENTS_TABLE = process.env.INCIDENTS_TABLE || 'Incidents';
 const ACTIVITIES_TABLE = process.env.ACTIVITIES_TABLE || 'Activities';
 const almacenamiento = require('../almacenamiento');
@@ -250,7 +250,7 @@ class RegistroService {
         }
         return items.filter(d =>
             (!obraId || d.obraId === obraId || d.clasificacion === 'corporativo') &&
-            d.estado !== 'anulado'
+            d.estado !== 'anulado' && documentoVisible(d)
         );
     }
 
@@ -681,6 +681,7 @@ ${filasMed || '<tr><td colspan="5" class="muted">Sin medidas correctivas.</td></
             clasificacion: 'obra',
             fase: 'hacer',
             tipo: 'INVESTIGACION_ACCIDENTE',
+            incidentId: incident.incidentId,
             tipoDescripcion: 'Investigación de Accidente / EP (Art. 71)',
             obligatorio: true,
             titulo: `Informe investigación AT/EP — ${(incident.descripcion || incident.incidentId || '').slice(0, 60)}`,

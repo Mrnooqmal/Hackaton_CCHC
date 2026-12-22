@@ -113,7 +113,7 @@ export default function MiEmpresa() {
         datos: hasPermission(PERMISSIONS.EMPRESA_DERECHOS_TITULARES),
         supresiones: hasPermission(PERMISSIONS.EMPRESA_SUPRESION_DATOS),
         auditoria: hasPermission(PERMISSIONS.EMPRESA_AUDITORIA),
-        papelera: hasPermission(PERMISSIONS.INCIDENTES_ELIMINAR) && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL),
+        papelera: [PERMISSIONS.EMPRESA_VER, PERMISSIONS.INCIDENTES_ELIMINAR, PERMISSIONS.INCIDENTES_HISTORIAL].every((p) => hasPermission(p)),
     };
     const tabs: { key: TabKey; label: string; icon: any }[] = [
         ...(can.identidad ? [{ key: 'identidad' as const, label: 'Identidad', icon: FiBriefcase }] : []),
@@ -129,7 +129,7 @@ export default function MiEmpresa() {
         ...(can.papelera ? [{ key: 'papelera' as const, label: 'Papelera', icon: FiTrash2 }] : []),
     ];
     // `?tab=ds44` deja enlazar directo a una pestaña (p. ej. desde el repositorio DS 44).
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const tabPedida = searchParams.get('tab');
     const [tab, setTab] = useState<TabKey>(
         tabs.find((t) => t.key === tabPedida)?.key ?? tabs[0]?.key ?? 'identidad');
@@ -173,7 +173,7 @@ export default function MiEmpresa() {
                     return { id: t.key, label: t.label, icon: <Icon size={15} /> };
                 })}
                 activeTab={tab}
-                onTabChange={(id) => setTab(id as TabKey)}
+                onTabChange={(id) => { setTab(id as TabKey); setSearchParams({ tab: id }, { replace: true }); }}
                 tabsLabel="Secciones de la empresa"
                 actions={
                     tab === 'cargos' && can.cargos ? (

@@ -18,6 +18,7 @@ const isOffline = process.env.IS_OFFLINE === 'true';
 // Configuración del cliente S3
 const { s3Client, HUELLA_SHA256, urlDeSubida } = require("../../lib/clients/s3");
 const { leerHuellaArchivo, verificarEntrega } = require('../../lib/huellaArchivo');
+const { documentoVisible } = require('../../lib/incidentes-lectura');
 
 /**
  * Antes de entregar un archivo, ¿sigue siendo el que se registró? (H-7)
@@ -121,6 +122,7 @@ const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL)) return false;
 
     const doc = mapaDocs.get(clave) || null;
+    if (doc && !documentoVisible(doc)) return false;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));
 
     // Heredado (`general/...`): solo si un documento de la empresa lo referencia.

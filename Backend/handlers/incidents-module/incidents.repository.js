@@ -14,7 +14,7 @@ const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
 const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
-const { hmacRut } = require('../../lib/cifradoCampo');
+const { hmacRut, descifrarSobre } = require('../../lib/cifradoCampo');
 const { validateRut, normalizeRol } = require('../../lib/utils/validation');
 const { construirMensaje } = require('../../lib/bandeja');
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
@@ -513,6 +513,7 @@ class IncidentsRepository {
         const campos = {};
         if (data.descripcion) campos.descripcion = data.descripcion;
         if (data.gravedad) campos.gravedad = data.gravedad;
+        if (data.gravedad && ['grave', 'fatal'].includes(incidente.gravedad)) campos.fueGrave = true;
         if (data.diasPerdidos !== undefined) campos.diasPerdidos = data.diasPerdidos;
         const trabajador = data.trabajador || completo.trabajador || null;
         if (data.trabajador) {
@@ -969,14 +970,60 @@ class IncidentsRepository {
         return items.sort((a, b) => String(b.eliminado.en).localeCompare(String(a.eliminado.en)));
     }
 
+    // Los informes del caso están en el repositorio de documentos, con su relato en el título.
+    async ocultarInformes(incidente, ocultar) {
+        const TableName = process.env.DOCUMENTS_TABLE || 'Documents';
+        const ids = new Set(incidente.informeDocumentId ? [incidente.informeDocumentId] : []);
+        let desde;
+        do {
+            const res = await this.dynamo.send(new QueryCommand({
+                TableName,
+                IndexName: 'tenantId-index',
+                KeyConditionExpression: 'tenantId = :t',
+                ExpressionAttributeValues: { ':t': incidente.tenantId },
+                ...(desde ? { ExclusiveStartKey: desde } : {}),
+            }));
+            for (const doc of res.Items || []) {
+                if (doc.tipo !== 'INVESTIGACION_ACCIDENTE') continue;
+                if (await this.casoDelInforme(doc) === incidente.incidentId) ids.add(doc.documentId);
+            }
+            desde = res.LastEvaluatedKey;
+        } while (desde);
+        for (const documentId of ids) await this.marcarInforme(documentId, incidente.tenantId, ocultar);
+    }
+
+    // Los informes anteriores a la papelera solo dicen su caso dentro del contenido firmado.
+    async casoDelInforme(doc) {
+        if (doc.incidentId) return doc.incidentId;
+        if (!doc.snapshotCifrado) return doc.snapshot?.incidentId || null;
+        try {
+            return (await descifrarSobre(doc.snapshotCifrado))?.incidentId || null;
+        } catch (err) {
+            registrarFallo('incidente.informe_ilegible', err, { documentId: doc.documentId });
+            return null;
+        }
+    }
+
+    async marcarInforme(documentId, tenantId, ocultar) {
+        await this.dynamo.send(new UpdateCommand({
+            TableName: process.env.DOCUMENTS_TABLE || 'Documents',
+            Key: { documentId },
+            ConditionExpression: 'tenantId = :t',
+            UpdateExpression: ocultar ? 'SET casoEliminado = :si' : 'REMOVE casoEliminado',
+            ExpressionAttributeValues: { ':t': tenantId, ...(ocultar ? { ':si': true } : {}) },
+        })).catch((err) => { if (err.name !== 'ConditionalCheckFailedException') throw err; });
+    }
+
     async eliminar(incidente, motivo, personaId) {
         console.log('[PAPELERA] eliminado | incidente', incidente.incidentId, '| por', personaId);
         return this.actualizarCaso(incidente, { eliminado: { en: new Date().toISOString(), por: personaId }, motivoEliminacion: motivo });
     }
 
-    async restaurar(incidente) {
-        console.log('[PAPELERA] restaurado | incidente', incidente.incidentId);
-        return this.actualizarCaso(incidente, {}, ['eliminado', 'motivoEliminacion']);
+    async restaurar(incidente, personaId) {
+        console.log('[PAPELERA] restaurado | incidente', incidente.incidentId, '| por', personaId);
+        const paso = { ...incidente.eliminado, motivo: incidente.motivoEliminacion, restauradoEn: new Date().toISOString(), restauradoPor: personaId };
+        const historialPapelera = [...(incidente.historialPapelera || []), paso].slice(-20);
+        return this.actualizarCaso(incidente, { historialPapelera }, ['eliminado', 'motivoEliminacion']);
     }
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {

@@ -35,7 +35,8 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 | **Consultar la auditoría** | Muestra la actividad de todo el personal. |
 
 **Eliminar y restaurar** incidentes lo traen el administrador y el prevencionista. En las
-empresas creadas antes de este permiso hay que marcarlo en el rol del prevencionista.
+empresas creadas antes de este permiso hay que marcarlo en el rol del prevencionista. La
+**Papelera**, donde se ven y restauran, está en Mi Empresa y pide además **Ver Mi Empresa** y **Ver historial**.
 
 ## Los permisos son configurables
 
@@ -101,8 +102,7 @@ configuración.
 **Onboarding** y **Catálogos** están en la **vista de empresa**, y para entrar a ella se necesita
 el permiso **Ver Mi Empresa**. Si un rol tiene, por ejemplo, *Crear obra* o *Gestionar catálogo
 de EPP* pero no *Ver Mi Empresa*, no llegará a esas pantallas: el administrador debe darle
-también ese permiso. La excepción es la **Papelera** de incidentes: quien tiene *Eliminar y
-restaurar* la encuentra en el menú de la obra.
+también ese permiso.
 
 ## Rol y cargo no son lo mismo
 

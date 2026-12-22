@@ -103,6 +103,7 @@ export interface Incident {
     anonimizadoEl?: string | null;
     eliminado?: { en: string; por: string };
     motivoEliminacion?: string;
+    eliminacionReservada?: boolean;
     cierre?: { comentario: string; cerradoPor: string; cerradoEn: string; causa?: string } | null;
     reclasificacion?: {
         tipoOriginal: string;

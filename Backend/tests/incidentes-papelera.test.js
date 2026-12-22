@@ -102,7 +102,7 @@ const papel = (tipo) => ({ papelId: `p-${tipo}`, tipo, nombreArchivo: `${tipo}.p
 
 const { hashPassword } = require('../lib/utils/validation');
 const MOTIVO = 'Reporte de prueba creado por error';
-const PAPELERA = PREVENCION + ',incidentes.eliminar';
+const PAPELERA = PREVENCION + ',incidentes.eliminar,empresa.ver';
 const quitador = () => como(prevencionista, PAPELERA);
 const CLAVE = 'Clave.Prueba.2026';
 const eliminar = async (id, quien = quitador(), motivo = MOTIVO, password = CLAVE) => {
@@ -199,7 +199,7 @@ test('un caso en la papelera se lee completo solo con el permiso, y no se puede 
 test('sin ver el historial no se usa la papelera ni se lee lo eliminado', async () => {
     const id = await leve();
     await eliminar(id);
-    const sinHistorial = como(prevencionista, 'incidentes.eliminar');
+    const sinHistorial = como(prevencionista, 'incidentes.eliminar,empresa.ver');
     assert.equal((await papelera(sinHistorial)).statusCode, 403);
     assert.equal((await restaurar(id, sinHistorial)).statusCode, 403);
     assert.equal((await pedir(sinHistorial, 'GET', `/incidents/${id}`)).statusCode, 404);
@@ -213,4 +213,89 @@ test('un accidente grave eliminado solo lo restaura el administrador', async () 
     assert.equal((await restaurar(id)).statusCode, 403);
     assert.equal(datos(await papelera(admin)).incidents[0].restriccion, null);
     assert.equal((await restaurar(id, admin)).statusCode, 200);
+});
+
+test('sin Ver Mi Empresa se puede eliminar, pero no ver ni restaurar la papelera', async () => {
+    const id = await leve();
+    const sinEmpresa = como(prevencionista, PREVENCION + ',incidentes.eliminar');
+    assert.equal((await eliminar(id, sinEmpresa)).statusCode, 200);
+    assert.equal((await papelera(sinEmpresa)).statusCode, 403);
+    assert.equal((await restaurar(id, sinEmpresa)).statusCode, 403);
+    assert.equal((await pedir(sinEmpresa, 'GET', `/incidents/${id}`)).statusCode, 404);
+    assert.equal((await restaurar(id)).statusCode, 200);
+});
+
+test('bajar la gravedad no levanta la reserva al administrador', async () => {
+    const id = await crear();
+    const res = await pedir(quitador(), 'PUT', `/incidents/${id}/triaje`, { tipo: 'accidente', gravedad: 'leve', danoMayor: false, granSusto: false });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal((await eliminar(id)).statusCode, 403);
+});
+
+test('anular la DIAT no levanta la reserva al administrador', async () => {
+    const id = await leve();
+    guardado(id).papeles = [{ ...papel('diat'), anulado: { anuladoEn: new Date().toISOString(), anuladoPor: gestora, motivo: 'x' } }];
+    assert.equal((await eliminar(id)).statusCode, 403);
+});
+
+test('restaurar conserva quién eliminó, cuándo y por qué', async () => {
+    const id = await leve();
+    await eliminar(id);
+    await restaurar(id);
+    const [paso] = guardado(id).historialPapelera;
+    assert.deepEqual([paso.por, paso.motivo, paso.restauradoPor], [prevencionista, MOTIVO, prevencionista]);
+    assert.ok(paso.en && paso.restauradoEn);
+});
+
+const { PutCommand } = require('@aws-sdk/lib-dynamodb');
+const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
+const repositorio = require('../handlers/documents/handler');
+
+const informeDe = async (id) => {
+    const documentId = `informe-${id}`;
+    await DynamoDBDocumentClient.from(new DynamoDBClient({})).send(new PutCommand({
+        TableName: process.env.DOCUMENTS_TABLE,
+        Item: { documentId, tenantId: A, tipo: 'INVESTIGACION_ACCIDENTE', incidentId: id, titulo: 'Informe', estado: 'activo' },
+    }));
+    return documentId;
+};
+const documento = (documentId) => doble.items('DOCUMENTS_TABLE').find((d) => d.documentId === documentId);
+const enRepositorio = async (documentId) => (await repositorio.list({
+    queryStringParameters: null, headers: {},
+    requestContext: { authorizer: { lambda: { personaId: prevencionista, tenantId: A, rol: 'x', permisos: 'repositorio.ver,incidentes.historial', credencialProvisional: 'false' } } },
+})).body.includes(documentId);
+
+test('el informe de investigación se oculta con su caso y vuelve al restaurarlo', async () => {
+    const id = await leve();
+    const informe = await informeDe(id);
+    const ajeno = await informeDe('otro-caso');
+    assert.equal(await enRepositorio(informe), true);
+
+    assert.equal((await eliminar(id)).statusCode, 200);
+    assert.equal(documento(informe).casoEliminado, true);
+    assert.equal(documento(ajeno).casoEliminado, undefined);
+    assert.equal(await enRepositorio(informe), false);
+
+    assert.equal((await restaurar(id)).statusCode, 200);
+    assert.equal(documento(informe).casoEliminado, undefined);
+    assert.equal(await enRepositorio(informe), true);
+});
+
+const { cifrarSobre } = require('../lib/cifradoCampo');
+const { IncidentsRepository } = require('../handlers/incidents-module/incidents.repository');
+
+test('también se oculta un informe antiguo, que solo nombra su caso en el contenido firmado', async () => {
+    const id = await leve();
+    const informe = await informeDe('antiguo');
+    Object.assign(documento(informe), { incidentId: undefined, snapshotCifrado: await cifrarSobre({ incidentId: id }) });
+    await eliminar(id);
+    assert.equal(documento(informe).casoEliminado, true);
+});
+
+test('si la eliminación no se llega a guardar, el informe vuelve a la vista', async (t) => {
+    const id = await leve();
+    const informe = await informeDe(id);
+    t.mock.method(IncidentsRepository.prototype, 'eliminar', async () => { throw Object.assign(new Error('cambió'), { statusCode: 409 }); });
+    assert.equal((await eliminar(id)).statusCode, 409);
+    assert.equal(documento(informe).casoEliminado, undefined);
 });

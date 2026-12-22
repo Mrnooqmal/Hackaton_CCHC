@@ -68,7 +68,7 @@ export const PERMISSIONS = {
 
 export type PermissionKey = typeof PERMISSIONS[keyof typeof PERMISSIONS];
 
-export const PERMISOS_MI_EMPRESA: readonly PermissionKey[] = [PERMISSIONS.EMPRESA_VER, PERMISSIONS.CARGOS_GESTIONAR, PERMISSIONS.INCIDENTES_ELIMINAR];
+export const PERMISOS_MI_EMPRESA: readonly PermissionKey[] = [PERMISSIONS.EMPRESA_VER, PERMISSIONS.CARGOS_GESTIONAR];
 
 /**
  * Grupos de permisos con etiquetas legibles (selector del onboarding y de
@@ -130,7 +130,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
             { key: PERMISSIONS.INCIDENTES_HISTORIAL, label: 'Ver historial' },
             { key: PERMISSIONS.INCIDENTES_REPORTAR, label: 'Reportar incidente', nota: 'Reportar un hallazgo está siempre permitido.' },
             { key: PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, label: 'Calificar accidente' },
-            { key: PERMISSIONS.INCIDENTES_ELIMINAR, label: 'Eliminar y restaurar', nota: 'Los casos eliminados quedan en la papelera de Mi Empresa. Nada se borra.' },
+            { key: PERMISSIONS.INCIDENTES_ELIMINAR, label: 'Eliminar y restaurar', nota: 'Nada se borra: los casos quedan en la papelera de Mi Empresa, que solo ve quien además tiene «Ver Mi Empresa». Requiere «Ver historial».' },
         ],
     },
     {

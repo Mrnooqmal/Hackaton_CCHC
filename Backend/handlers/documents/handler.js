@@ -53,6 +53,7 @@ const MEDIOS_VALIDOS = new Set(Object.values(MEDIO));
 const { eventBus } = require('../../lib/events/EventBus');
 const { FirmaRepresentanteService, requiereFirmaRepresentante, ROL_REPRESENTANTE } = require('../../lib/services/FirmaRepresentanteService');
 const { esEvidenciaReutilizable } = require('../../lib/ds44');
+const { documentoVisible } = require('../../lib/incidentes-lectura');
 
 /**
  * Si el documento lo firma el representante legal (el Programa de Trabajo
@@ -141,7 +142,7 @@ const documentoDelTenant = async (documentId, sesion) => {
         Key: { documentId },
     }));
     const doc = res.Item;
-    return doc && doc.tenantId === sesion.tenantId ? doc : null;
+    return doc && doc.tenantId === sesion.tenantId && documentoVisible(doc) ? doc : null;
 };
 
 /**
@@ -438,7 +439,7 @@ module.exports.list = conAuditoriaSalud(async (event) => {
         }
 
         const result = await docClient.send(new QueryCommand(params));
-        let documents = result.Items || [];
+        let documents = (result.Items || []).filter(documentoVisible);
 
         // Por defecto se ocultan los archivados (soft-delete al desasignar de la
         // obra). Solo aparecen si se piden explícitamente con estado=archivado.

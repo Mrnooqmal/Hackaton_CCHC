@@ -13,6 +13,7 @@ const { PERMISSIONS } = require('../../lib/permissions');
 const { conSesion, sesionPuede, esDeLaEmpresa } = require('../../lib/auth/sesion');
 const { personaDeLaEmpresa, obraDeLaEmpresa } = require('../../lib/auth/pertenencia');
 const { cifrarConLlaveDatos } = require('../../lib/cifradoCampo');
+const { documentoVisible, TITULO_DE_CASO_ELIMINADO } = require('../../lib/incidentes-lectura');
 const {
     llaveDe: llaveDeArreglos,
     descifrarSolicitudDeTenant,
@@ -414,7 +415,7 @@ function resolutorDeReferencias(sesion) {
 
         if (firma.referenciaTipo === 'document') {
             return {
-                titulo: item.titulo || item.tipoDescripcion || item.archivoNombre || null,
+                titulo: documentoVisible(item) ? item.titulo || item.tipoDescripcion || item.archivoNombre || null : TITULO_DE_CASO_ELIMINADO,
                 tipo: 'DOCUMENTO',
                 tipoLabel: item.tipoDescripcion || 'Documento',
                 solicitanteNombre: item.ultimaPublicacionNombre || item.creatorName || await nombreDePersona(item.createdBy),
