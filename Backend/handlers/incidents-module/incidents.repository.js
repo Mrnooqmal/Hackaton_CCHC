@@ -9,8 +9,7 @@ const {
     tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
-const { tipoDeRol, enAlcance } = require('../../lib/alcance-obras');
-const { leido, vigente, contable, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { leido, vigente, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
 const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
@@ -62,6 +61,17 @@ async function enParalelo(lista, limite, tarea) {
 const PERMISO_AVISO_REPORTE = PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE;
 
 const ROL_AVISO_SIEMPRE = 'prevencionista';
+const TIPOS_DE_ROL = new Set(['admin', 'jefe_obra', 'prevencionista', 'supervisor', 'trabajador']);
+
+const tipoDeRol = (item, tenant) => {
+    const rol = normalizeRol(item.rol);
+    if (rol === 'admin') return 'admin';
+    const roles = Array.isArray(tenant?.roles) ? tenant.roles : [];
+    const def = roles.find((r) => r.id === item.rol || r.id === rol || normalizeRol(r.nombre) === rol);
+    if (def?.tipo) return def.tipo;
+    return TIPOS_DE_ROL.has(rol) ? rol : null;
+};
+
 const estaEnLaObra = (item, obraId) => {
     if (!obraId || !item.obraIds) return false;
     return [...item.obraIds].includes(obraId);
@@ -178,7 +188,7 @@ class IncidentsRepository {
         const prevencionDeLaObra = prevencion.filter(enObra);
         const tiposEnObra = clasificacion === 'hallazgo' ? ['supervisor'] : ['supervisor', 'jefe_obra'];
         const elegidos = [
-            ...(prevencionDeLaObra.length ? prevencionDeLaObra : activos.filter((item) => tipo(item) === 'admin')),
+            ...(prevencionDeLaObra.length ? prevencionDeLaObra : prevencion),
             ...activos.filter((item) => enObra(item) && tiposEnObra.includes(tipo(item))),
         ];
         const ids = [...new Set(elegidos.map((item) => item.personaId))];
@@ -419,7 +429,7 @@ class IncidentsRepository {
     // Insumo directo de la Fase ACT (seguimiento) y de CHECK (consolidado).
     async getMedidasByObra(tenantId, obraId, estadoFilter) {
         const { items } = await this.list({ tenantId });
-        const incidentes = items.filter((i) => contable(i) && (!obraId || i.obraId === obraId));
+        const incidentes = items.filter((i) => !obraId || i.obraId === obraId);
         const hoy = fechaHoraChile(Date.now()).fecha;
 
         const medidas = [];
@@ -712,11 +722,11 @@ class IncidentsRepository {
     }
 
     // GET STATS
-    async getStats({ obras = null, tenantId, obraId, mes, masaLaboral }) {
+    async getStats({ tenantId, obraId, mes, masaLaboral }) {
         mes = mes || new Date().toISOString().slice(0, 7);
         masaLaboral = parseInt(masaLaboral) || 100;
 
-        let items = (await this.itemsDeLaEmpresa(tenantId)).filter((i) => contable(i) && enAlcance(obras, i.obraId));
+        let items = await this.itemsDeLaEmpresa(tenantId);
         if (obraId) items = items.filter(item => item.obraId === obraId);
         items = items.filter(item => item.fecha && item.fecha.startsWith(mes));
 
@@ -901,7 +911,7 @@ class IncidentsRepository {
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {
         const ahora = new Date().toISOString();
-        const campos = { ...camposExtra, cierre: { comentario: comentarioCierre, cerradoPor: personaId, cerradoEn: ahora, ...(camposExtra.noCorrespondeEl ? { noCorresponde: true } : {}) } };
+        const campos = { ...camposExtra, cierre: { comentario: comentarioCierre, cerradoPor: personaId, cerradoEn: ahora } };
         if (esHallazgo(incidente)) {
             campos.gobernanza = {
                 ...(incidente.gobernanza || {}),
@@ -935,11 +945,7 @@ class IncidentsRepository {
             campos.estado = 'en_investigacion';
         }
         console.log('[REAPERTURA] incidente', incidente.incidentId, '| por', personaId);
-        return this.actualizarCaso(incidente, campos, incidente.noCorrespondeEl ? ['noCorrespondeEl'] : []);
-    }
-
-    async marcarNoCorresponde(incidente, motivo, personaId) {
-        return this.cerrar(incidente, motivo, personaId, {}, { noCorrespondeEl: new Date().toISOString() });
+        return this.actualizarCaso(incidente, campos);
     }
 
     async anular(incidente, motivo, personaId) {
@@ -948,13 +954,6 @@ class IncidentsRepository {
             anulacion: { motivo, anuladoPor: personaId },
         });
         console.log('[ANULACION] incidente', incidente.incidentId, '| por', personaId);
-    }
-
-    async listarAnulados(tenantId, obraId) {
-        const items = await casosDeLaEmpresa(this.dynamo, this.incidentsTable, tenantId, (i) => !vigente(i));
-        return items
-            .filter((i) => !obraId || i.obraId === obraId)
-            .sort((a, b) => String(b.anuladoEl).localeCompare(String(a.anuladoEl)));
     }
 
     prefijoPapeles(tenantId, incidentId) {
@@ -1107,9 +1106,9 @@ class IncidentsRepository {
     }
 
     // GET ANALYTICS
-    async getAnalytics({ tenantId, obraId, fechaInicio, fechaFin, obras = null }) {
+    async getAnalytics({ tenantId, obraId, fechaInicio, fechaFin }) {
         fechaFin = fechaFin || new Date().toISOString().split('T')[0];
-        let items = (await this.itemsDeLaEmpresa(tenantId)).filter((i) => contable(i) && enAlcance(obras, i.obraId));
+        let items = await this.itemsDeLaEmpresa(tenantId);
 
         if (obraId) items = items.filter(item => item.obraId === obraId);
         if (fechaInicio) items = items.filter(item => item.fecha >= fechaInicio);

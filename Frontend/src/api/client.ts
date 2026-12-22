@@ -40,7 +40,6 @@ interface ApiResponse<T> {
     /** Motivo del rechazo para que la pantalla actúe, p. ej. `SIN_CONSENTIMIENTO`. */
     codigo?: string;
     pendientes?: string[];
-    obraAjena?: boolean;
 }
 
 /** Lo que se le dice a una persona cuando no hay señal. */

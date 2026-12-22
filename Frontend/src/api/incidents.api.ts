@@ -100,10 +100,6 @@ export interface Incident {
     medidasCorrectivas?: MedidaCorrectiva[];
     altoPotencial?: boolean;
     triaje?: TriajeDelCaso | null;
-    anuladoEl?: string | null;
-    anulacion?: { motivo: string; anuladoPorNombre: string };
-    noCorrespondeEl?: string | null;
-    historial?: HechoDelCaso[];
     anonimizadoEl?: string | null;
     cierre?: { comentario: string; cerradoPor: string; cerradoEn: string } | null;
     siguientePaso?: SiguientePaso;
@@ -321,24 +317,6 @@ export interface IncidentStatsParams {
     masaLaboral?: number;
 }
 
-export interface HechoDelCaso {
-    accion: 'reportado' | 'clasificado' | 'cerrado' | 'no_corresponde' | 'reabierto' | 'anulado';
-    el: string;
-    porNombre: string;
-    detalle: string;
-}
-
-export interface CasoAnulado {
-    incidentId: string;
-    tipo: Incident['tipo'];
-    clasificacion: string | null;
-    fecha: string;
-    descripcion: string;
-    anuladoEl: string;
-    motivo: string;
-    anuladoPorNombre: string;
-}
-
 export const incidentsApi = {
     create: (data: CreateIncidentData) =>
         apiRequest<Incident>('/incidents', {
@@ -455,15 +433,6 @@ export const incidentsApi = {
         apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/cerrar`, {
             method: 'PUT',
             body: JSON.stringify({ comentarioCierre }),
-        }),
-
-    listarAnulados: (obraId: string) =>
-        apiRequest<CasoAnulado[]>(`/incidents/anulados?obraId=${encodeURIComponent(obraId)}`),
-
-    marcarNoCorresponde: (id: string, motivo: string) =>
-        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/no-corresponde`, {
-            method: 'PUT',
-            body: JSON.stringify({ motivo }),
         }),
 
     anularCaso: (id: string, motivo: string) =>
