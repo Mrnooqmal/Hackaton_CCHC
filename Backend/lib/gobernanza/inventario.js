@@ -71,7 +71,6 @@ const personasDeIncidente = (it, ctx = {}) => [
         it.gobernanza?.verificadoPor,
         it.triaje?.clasificadoPor, ...ids(it.triaje?.anteriores, 'clasificadoPor'),
         it.cierre?.cerradoPor,
-        it.anulacion?.anuladoPor,
         ...ids(it.reaperturas, 'reabiertoPor'),
         ...(Array.isArray(it.reaperturas) ? it.reaperturas.map((r) => r?.cierreAnterior?.cerradoPor) : []),
         ...ids(it.medidasCorrectivas, 'creadaPor'), ...ids(it.medidasCorrectivas, 'editadaPor'),
@@ -177,7 +176,7 @@ const FUENTES = [
         camposPersonales: [
             'cifrado', 'trabajadorNombre', 'trabajador', 'realizadoPor', 'reportadoPor', 'viewedBy', 'investigaciones',
             'descripcion', 'evidencias', 'documentos', 'papeles', 'firmaConfirmacion', 'reporteFlash',
-            'medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas', 'anulacion',
+            'medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas',
         ],
         marcadoresAlAnonimizar: (it) => ({
             ...(estaCerrado(it) ? { estado: 'cerrado' } : {}),

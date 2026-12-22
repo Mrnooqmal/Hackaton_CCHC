@@ -10,7 +10,6 @@ import PapelesDelCaso from '../components/PapelesDelCaso';
 import ClasificacionDelCaso from '../components/ClasificacionDelCaso';
 import MedidasAnteriores from '../components/MedidasAnteriores';
 import CierreDelCaso from '../components/CierreDelCaso';
-import AnularCaso from '../components/AnularCaso';
 import AgregarFotosAlCaso from '../components/AgregarFotosAlCaso';
 import {
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
@@ -274,10 +273,6 @@ export default function IncidentDetalle() {
 
                 {verPapeles && !anonimizado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
-                )}
-
-                {verPapeles && !anonimizado && hasPermission(PERMISSIONS.INCIDENTES_ANULAR) && (
-                    <AnularCaso incidentId={incidente.incidentId} nombre={nombreDelCaso.toLowerCase()} />
                 )}
             </div>
         </div>

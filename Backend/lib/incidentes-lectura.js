@@ -3,8 +3,6 @@ const { conMedidasNumeradas, conVistoPor } = require('./casos-servidor');
 
 const leido = (item) => conVistoPor(conMedidasNumeradas(item));
 
-const vigente = (item) => !item?.anuladoEl;
-
 async function casosDeLaEmpresa(dynamo, tabla, tenantId) {
     const items = [];
     let desde;
@@ -16,10 +14,10 @@ async function casosDeLaEmpresa(dynamo, tabla, tenantId) {
             ExpressionAttributeValues: { ':tenantId': tenantId },
             ...(desde ? { ExclusiveStartKey: desde } : {})
         }));
-        items.push(...(result.Items || []).filter(vigente).map(leido));
+        items.push(...(result.Items || []).map(leido));
         desde = result.LastEvaluatedKey;
     } while (desde);
     return items;
 }
 
-module.exports = { leido, vigente, casosDeLaEmpresa };
+module.exports = { leido, casosDeLaEmpresa };
