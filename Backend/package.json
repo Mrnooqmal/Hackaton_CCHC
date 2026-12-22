@@ -35,7 +35,7 @@
         "xlsx": "^0.18.5"
     },
     "devDependencies": {
-        "serverless": "^4.0.0",
+        "serverless": "^4.50.0",
         "serverless-offline": "^14.0.0",
         "serverless-prune-plugin": "^2.1.0"
     }
