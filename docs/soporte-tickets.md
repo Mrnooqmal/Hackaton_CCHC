@@ -176,6 +176,75 @@ segundo se resuelve leyéndolo.
 Todos los campos van acotados: son datos de diagnóstico, no un lugar donde quepa
 un relato.
 
+### La captura de pantalla
+
+Desde el 18 de diciembre de 2026 se puede adjuntar **una** imagen: pegándola con
+Ctrl+V sobre el cuadro de texto, arrastrándola al recuadro o eligiendo el archivo.
+Las tres puertas validan con las mismas dos funciones (`src/utils/capturaSoporte.ts`),
+porque con la regla escrita en cada manejador una puerta se queda atrás al primer
+cambio. PNG, JPG, WEBP o GIF, hasta 10 MB, y no vacía: un archivo de cero bytes
+pasa el tipo y el tamaño, lo acepta S3 y la captura rota se descubriría recién al
+abrir el ticket, cuando ya no se le puede preguntar a nadie.
+
+**La imagen no viaja en el ticket, solo su clave en S3.** El navegador la sube
+antes con una URL prefirmada y en el cuerpo de la petición manda la ruta. Eso
+obliga a una comprobación que no es evidente: el servidor exige que la clave sea
+`tenants/<empresa de la sesión>/soporte/<archivo>`. Con solo el prefijo de la
+empresa —que es lo que valida `esDeLaEmpresa`— alguien podría mandar la clave de
+un contrato o de una ficha de salud suya y hacer que el sistema se la mostrara al
+operador de la consola. Una clave que no calza se **rechaza con 400**, no se
+ignora: nuestro propio formulario no puede producirla, así que o es un error del
+cliente o es alguien pidiendo un archivo ajeno.
+
+Si la subida falla, **el reporte se envía igual sin imagen**. Es el mismo criterio
+que rige para guardar y avisar (§8): perder el aviso por una captura sería peor
+que atenderlo sin ella.
+
+#### Dónde se mira, y por qué no en el correo
+
+La captura se ve **en la consola**, no adjunta al correo. Se evaluaron las tres
+opciones:
+
+- *Adjuntarla al correo* obliga a enseñarle correo MIME crudo a `lib/correo.js`,
+  que es el único punto por el que la plataforma escribe a alguien, y queda atada
+  al tope de 10 MB por mensaje de SES.
+- *Un enlace prefirmado en el correo* se descartó porque **vence**: una URL
+  firmada con las credenciales temporales de la función dura horas, no días, y un
+  ticket leído al día siguiente traería un enlace muerto.
+- *Verla en la consola*, que la firma en el momento, por cinco minutos, dentro de
+  la misma llamada de detalle que ya queda registrada en la auditoría. Mirar la
+  pantalla de quien reporta deja la misma traza que leer su texto.
+
+El costo de esa decisión es explícito: `RolConsolaApi` decía *«ni las tablas de la
+aplicación ni S3»*, y ahora tiene `s3:GetObject` sobre
+`tenants/*/soporte/*` del bucket de trabajo, y nada más. Sin `PutObject` ni
+`DeleteObject`: la consola mira, no escribe. El resto del bucket —logos,
+plantillas, estampados, fotos de perfil— sigue fuera de su alcance. El correo solo
+dice que hay captura y dónde se mira.
+
+La consola vuelve a validar la clave antes de firmarla, aunque el handler de
+soporte ya la haya rechazado al crear: si una clave rara entrara por otra vía —un
+ticket viejo, una escritura a mano— el panel no debe convertirla en una URL de
+descarga.
+
+#### Qué pasa con la imagen cuando vence el ticket
+
+Se borra con él. La entrada del inventario de retención declara
+`archivosDe: (it) => (it.capturaClave ? [it.capturaClave] : [])`. Sin esa línea el
+ticket se borraría a los 12 meses y la imagen quedaría en el bucket para siempre,
+que es el mismo dato por otra puerta.
+
+Por eso las capturas van al bucket de **trabajo** y no al de evidencia: ahí el
+bloqueo de objetos las inmovilizaría cinco años, en contradicción directa con el
+plazo de 12 meses que este módulo se fijó. Y por eso la subida **no** llama a
+`confirmUpload`: eso daría de alta un documento en la tabla de la empresa, y una
+captura de soporte no es documentación de la obra.
+
+Una advertencia que el formulario dice en voz alta antes de adjuntar: una captura
+de este sistema casi siempre muestra **nombres y RUT de otras personas**. El
+inventario ya marcaba estos tickets con `contieneSalud` por el texto libre; ahora
+su campo `datos` nombra también las imágenes.
+
 ### Por qué el formulario se monta sobre el layout
 
 El formulario captura `window.location.pathname`, la pantalla donde está el
@@ -202,6 +271,30 @@ página, así que no puede avisarle de otra forma.
 
 Prioridad, empresa y obra. **Las reglas del buzón reparten, y cambiar quién
 atiende qué no toca el código ni exige desplegar nada.**
+
+**Esto estuvo roto desde el primer día y nadie lo vio hasta el 15 de diciembre
+de 2026.** El nombre de la empresa se esperaba del cuerpo de la petición
+(`empresaNombre`), y el formulario nunca lo mandaba: el asunto salía sin empresa
+—`[P2] Obra Los Pinos · …`, o directamente `[P2] …`— y la fila «Empresa» del
+cuerpo del correo caía al `tenantId`, un UUID. Los cinco tickets de la marcha
+blanca llegaron así. Quien los atendía tenía que cruzar el identificador a mano
+para saber a quién contestarle.
+
+Desde el arreglo, **el nombre lo resuelve el servidor** desde la tabla de
+empresas (`lib/soporte/empresa.js`), no el cliente. No es un detalle de comodidad:
+el nombre termina en el asunto de un correo, y el asunto es lo que usan las reglas
+del buzón para repartir. Si lo pusiera el navegador, bastaría con editar la
+petición para que un ticket se ruteara como si fuera de otra constructora. Lo que
+venga como `empresaNombre` en el cuerpo se ignora, igual que la prioridad (§3).
+
+El nombre además **queda guardado en el ticket**. No es redundancia: la consola
+lo necesita para su pantalla de soporte y su rol no alcanza las tablas de la
+aplicación a propósito (`RolConsolaApi` en `serverless.yml`: «si esta función se
+compromete, lo que entrega son números»). Resolverlo una vez al crear el ticket
+evita darle a esa función una llave que no debería tener.
+
+Si la lectura del nombre falla, el ticket se guarda y el correo sale igual, con
+el identificador: avisar importa más que el nombre (§8).
 
 Una tabla obra→responsable dentro del sistema sería adelantarse: todavía no se
 sabe cuántos tickets llegan ni cómo se van a repartir. Cuando se sepa, se agrega

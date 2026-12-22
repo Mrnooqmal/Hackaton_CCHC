@@ -8,8 +8,9 @@
 // correo, que es media obra en terreno.
 //
 // Condiciones y actualizaciones se evalúan con `expresiones-dynamo.js`. Las
-// consultas soportan `a = :v` y `begins_with(a, :v)` unidos por AND, sobre la
-// tabla o sobre un índice (que es disperso: el ítem sin la clave no aparece).
+// consultas soportan `a = :v`, `begins_with(a, :v)` y `a BETWEEN :x AND :y`
+// unidos por AND, sobre la tabla o sobre un índice (que es disperso: el ítem sin
+// la clave no aparece).
 //
 // Proyecciones: solo con `{ proyecciones: true }`. Sin la opción, consultar un
 // índice devuelve el ítem completo, y así pasó inadvertido que el listado de
@@ -110,11 +111,31 @@ function crearDobleTablas(docClient, esquemas, { proyecciones = false } = {}) {
         if (!ks) throw errorValidacion(`índice ${input.IndexName} no existe en ${tabla}`);
         const nombres = input.ExpressionAttributeNames || {};
         const valores = input.ExpressionAttributeValues || {};
-        const partes = input.KeyConditionExpression.split(/\s+AND\s+/i).map((p) => {
+        // El AND de `BETWEEN :x AND :y` NO separa condiciones: si se partiera ahí,
+        // la condición quedaría en dos pedazos que no significan nada.
+        const trozos = input.KeyConditionExpression.split(/\s+AND\s+/i).reduce((acc, t) => {
+            const previo = acc[acc.length - 1];
+            if (previo !== undefined && /\bBETWEEN\s+:\w+\s*$/i.test(previo)) acc[acc.length - 1] = `${previo} AND ${t}`;
+            else acc.push(t);
+            return acc;
+        }, []);
+        const partes = trozos.map((p) => {
             let m = /^\s*([#\w]+)\s*=\s*(:\w+)\s*$/.exec(p);
             if (m) return (it) => it[nombres[m[1]] || m[1]] === valores[m[2]];
             m = /^\s*begins_with\(\s*([#\w]+)\s*,\s*(:\w+)\s*\)\s*$/.exec(p);
             if (m) return (it) => typeof it[nombres[m[1]] || m[1]] === 'string' && it[nombres[m[1]] || m[1]].startsWith(valores[m[2]]);
+            // BETWEEN sobre la clave de rango: inclusivo en los dos extremos, como
+            // DynamoDB. Lo usa el agregador para acotar la ventana de auditoría en
+            // la CLAVE y no con un filtro, que es la diferencia entre leer tres
+            // meses y leer la historia entera de una empresa.
+            m = /^\s*([#\w]+)\s+BETWEEN\s+(:\w+)\s+AND\s+(:\w+)\s*$/i.exec(p);
+            if (m) {
+                const [, campo, desde, hasta] = m;
+                return (it) => {
+                    const v = it[nombres[campo] || campo];
+                    return typeof v === 'string' && v >= valores[desde] && v <= valores[hasta];
+                };
+            }
             throw new Error(`doble-dynamo-tablas: condición de clave no soportada: ${p}`);
         });
         // Como DynamoDB: ordenado por la clave de rango (ScanIndexForward), y

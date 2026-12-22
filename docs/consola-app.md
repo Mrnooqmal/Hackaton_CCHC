@@ -1,7 +1,7 @@
 # La consola de administración
 
-Aplicación interna con tres pantallas: **Salud**, **Empresas** y **Uso**. Vive en
-`Consola/`, aparte del frontend de la aplicación.
+Aplicación interna con cuatro pantallas: **Salud**, **Empresas**, **Uso** y
+**Soporte**. Vive en `Consola/`, aparte del frontend de la aplicación.
 
 | | |
 |---|---|
@@ -127,6 +127,88 @@ node Consola/servidor-local.mjs --datos /tmp/datos
 Tres pantallas y un `useState`. Una librería de rutas sería más código que el que
 ahorra; si crece, se agrega. La consecuencia conocida es que no hay enlace directo
 a una pantalla, y con tres se vive bien.
+
+## 5b. El detalle de cada empresa
+
+La fila de una empresa dice **cuánto**: personas y registros. Eso no alcanza para
+saber qué hacer con ella. Una empresa con 142 personas que son 133 trabajadores y
+ningún prevencionista no está en el mismo problema que una con 5 prevencionistas;
+y 333 registros que son 129 documentos y 115 actividades cuentan una historia
+distinta que 333 registros de estructura.
+
+El botón **Detalle** de cada fila abre dos desgloses que los agregados ya traían
+y que hasta el 15 de diciembre de 2026 solo se podían leer entrando al JSON a
+mano: `personas.porRol` y `registros.porTabla`. Se abre una empresa a la vez: la
+tabla ya es ancha, y lo que se compara entre empresas son las columnas.
+
+Los nombres de los módulos se traducen en `ETIQUETA_TABLA` (`src/datos.ts`), que
+la pantalla de Uso también usa. Las claves son nombres de variables de entorno
+—`ACTIVITIES_TABLE`— y no se leen. Una tabla que no esté en el mapa sale con su
+clave en minúsculas: feo, pero **visible**. Si mañana el agregador cuenta una
+tabla nueva, el panel la muestra en vez de esconderla.
+
+## 5c. La captura de un ticket
+
+La pantalla de Soporte muestra la imagen que adjuntó quien reporta, cuando la hay.
+La lista solo lo **marca** («con captura»); la imagen se pide con el detalle,
+porque abrir un ticket es la lectura que queda registrada en la auditoría y mirar
+la pantalla de alguien es leer sus datos igual que leer su texto.
+
+La API no entrega la ruta del archivo, sino una **URL firmada que dura cinco
+minutos**. Al recargar el ticket se firma otra y se audita otra vez. La imagen se
+ve acotada a 320 px de alto, y al pulsarla se abre entera en otra pestaña: una
+captura de escritorio en tamaño real empujaría los botones de estado fuera de la
+pantalla.
+
+Si el ticket trae captura y la firma falló, la pantalla lo **dice** en vez de
+dejar un hueco. El porqué de todo esto, incluido el permiso de S3 que esto le
+agregó al rol de la consola, está en `docs/soporte-tickets.md` §5.
+
+## 5d. Lo que se sumó el 18 de diciembre de 2026
+
+Tres cosas que esta semana hubo que averiguar abriendo tablas de producción a
+mano, y que ahora están en la pantalla.
+
+**La columna «Sin activar»**, en Empresas. Dice cuántas personas siguen sin
+elegir contraseña, y debajo lo único que cambia qué hacer: si hay claves
+iniciales **vencidas**, cuántas no tienen correo, o cuándo vence la primera.
+`personas.nuncaAccedieron` ya decía cuántas eran; esto dice qué hacer con ellas.
+
+**Dos tarjetas más en el detalle de cada empresa.** «Accesos sin activar» separa
+a quién se le puede mandar el enlace de 72 horas, a quién hay que activar en
+terreno y a cuántas el reenvío les va a fallar siempre porque su dirección
+rebotó. «Cargas masivas y correos» muestra cómo le fue cargando la nómina y
+cuántos enlaces salieron de verdad, con un aviso cuando hay gente pendiente y
+**cero** envíos: eso es una nómina cargada y muda.
+
+**Las licencias de enrolamiento**, en Uso: emitidas, vigentes, usadas, revocadas
+y vencidas sin usar. Se emiten por script y hasta ahora no se veían en ninguna
+parte.
+
+### Dos avisos que no pueden quedar en una celda
+
+En Empresas, cuando hay obras **sin dotación declarada**, un recuadro lo dice
+arriba: el cumplimiento y las tasas de siniestralidad de esas obras se calculan
+sobre una masa laboral supuesta, así que no son comparables con las de una obra
+que sí la declaró. En producción son **todas** las obras, de modo que es una
+advertencia sobre casi cada número del panel.
+
+En Soporte, cuando hay tickets con el plazo de respuesta vencido, un recuadro
+nombra **el más antiguo**: su empresa, su prioridad y cuántos días lleva. El
+contador del subtítulo ya decía cuántos eran y durante dos semanas nadie lo miró
+—cinco tickets de producción llegaron a tener el plazo vencido, uno real con
+catorce días—. Un número no alcanza cuando hay que actuar.
+
+### Lo que sigue faltando
+
+La pantalla de **Salud** no sale de la API: lee `datos/salud.json`, un archivo que
+alguien tiene que generar a mano corriendo `salud-sistema.js`. Si nadie lo corre,
+muestra lo mismo para siempre. Hacerla en vivo exige que la función lea
+CloudWatch y CloudFormation, o sea permisos nuevos y otro proceso: es trabajo
+aparte, no un campo más en el agregado.
+
+Tampoco hay **tendencia**: la tabla guarda una corrida por noche y la consola se
+queda solo con la última, así que no se ve si una empresa mejora o está plana.
 
 ## 6. La guarda que ata la consola al agregador
 

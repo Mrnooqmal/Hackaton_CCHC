@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { traerDeApi, type Agregados, type Carga, type PropsPantalla } from '../datos';
+import { traerDeApi, etiquetaTabla, fechaCorta, type Agregados, type Carga, type PropsPantalla } from '../datos';
 import { Barras, Estado404, Frescura, Kpi } from '../ui';
 
 const FRANJAS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-const tabla = (t: string) => t.replace('_TABLE', '').toLowerCase();
 
 export default function Uso({ sesion, alCaducar }: PropsPantalla) {
     const [carga, setCarga] = useState<Carga<Agregados>>({ estado: 'cargando' });
@@ -29,7 +28,7 @@ export default function Uso({ sesion, alCaducar }: PropsPantalla) {
     const porTabla = Object.entries(g.registros.porTabla)
         .filter(([, n]) => n > 0)
         .sort((a, b) => b[1] - a[1])
-        .map(([t, n]) => [tabla(t), n] as [string, number]);
+        .map(([t, n]) => [etiquetaTabla(t), n] as [string, number]);
 
     // Los meses se suman entre empresas: la pregunta es cuánto se usa la
     // plataforma, no cuánto la usa cada una (eso está en Empresas).
@@ -91,6 +90,43 @@ export default function Uso({ sesion, alCaducar }: PropsPantalla) {
                     ))}
                 </div>
                 <div className="cs-horas-et">{FRANJAS.map((h) => <span key={h}>{h}</span>)}</div>
+            </article>
+
+            <article className="cs-tarjeta" style={{ marginTop: 12 }}>
+                <header><h3>Licencias de enrolamiento</h3></header>
+                <p className="cs-det">
+                    Se emiten por script, una por constructora que va a entrar, y el enlace sirve
+                    una sola vez. Hasta ahora saber cuántas había vivas obligaba a abrir la tabla.
+                </p>
+                {g.licencias === null ? (
+                    <p className="cs-nd">
+                        El proceso nocturno no pudo leer la tabla de licencias. No es que no haya
+                        ninguna: es que no se sabe.
+                    </p>
+                ) : (
+                    <table className="cs-pares">
+                        <tbody>
+                            <tr><th>Emitidas</th><td>{g.licencias.total}</td></tr>
+                            <tr><th>Vigentes</th><td>{g.licencias.vigentes}</td></tr>
+                            <tr><th>Usadas</th><td>{g.licencias.usadas} · son las empresas que entraron</td></tr>
+                            <tr><th>Revocadas</th><td>{g.licencias.revocadas}</td></tr>
+                            <tr>
+                                <th>Vencidas sin usar</th>
+                                <td className={g.licencias.vencidas > 0 ? 'aviso' : undefined}>
+                                    {g.licencias.vencidas === 0
+                                        ? 'ninguna'
+                                        : `${g.licencias.vencidas} · o se perdió el correo, o cambiaron de idea`}
+                                </td>
+                            </tr>
+                            {g.licencias.proximoVencimiento && (
+                                <tr>
+                                    <th>Próxima en vencer</th>
+                                    <td>{fechaCorta(g.licencias.proximoVencimiento)}</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                )}
             </article>
 
             <footer className="cs-pie">

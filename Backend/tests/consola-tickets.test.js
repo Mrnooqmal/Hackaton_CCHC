@@ -16,6 +16,12 @@
 //      de esa fecha cuelga el plazo de conservacion de 12 meses.
 
 process.env.CAMPO_HMAC_KEY = 'clave-de-prueba-hmac';
+// Para firmar la URL de una captura. Firmar es puro cálculo local: no sale una
+// sola petición a AWS, pero el SDK no firma sin credenciales ni sin bucket.
+process.env.TRABAJO_BUCKET = 'buildandserve-trabajo-pruebas';
+process.env.AWS_REGION = process.env.AWS_REGION || 'us-east-1';
+process.env.AWS_ACCESS_KEY_ID = process.env.AWS_ACCESS_KEY_ID || 'prueba';
+process.env.AWS_SECRET_ACCESS_KEY = process.env.AWS_SECRET_ACCESS_KEY || 'prueba';
 
 const { prepararEntorno, crearDobleTablas } = require('./doble-dynamo-tablas');
 const esquemas = prepararEntorno();
@@ -278,4 +284,103 @@ test('sin sesion no se lista, no se ve y no se cambia nada', async () => {
     }
     assert.equal(doble.tablas[TABLA].get(JSON.stringify(['tk-1'])).estado, ESTADOS.RECIBIDO);
     assert.equal(anotado.length, 0);
+});
+
+/* ─── El nombre de la empresa llega a la pantalla ────────────────────────── */
+//
+// Quien atiende soporte necesita saber qué constructora reportó. El rol de esta
+// función NO alcanza la tabla de empresas, a propósito (RolConsolaApi: «si esta
+// función se compromete, lo que entrega son números»), así que el nombre no se
+// puede resolver acá: viene guardado en el ticket desde que lo creó el handler
+// de soporte. Si la consulta dejara de proyectarlo, la pantalla volvería a
+// mostrar el UUID sin que nada fallara.
+
+test('la lista trae el nombre de la empresa', async () => {
+    await sembrar(ticket('tk-1', { empresa: 'Constructora Vilicic SA' }));
+    const r = await pedir('GET', '/consola/tickets');
+
+    const [t] = cuerpoDe(r).tickets;
+    assert.equal(t.empresa, 'Constructora Vilicic SA', 'la lista no trae el nombre: la pantalla mostraría el UUID');
+    assert.equal(t.tenantId, 't-1', 'el identificador tiene que seguir estando');
+
+    // Sobre la proyección misma, y no solo sobre lo que vuelve: el doble no
+    // recorta los atributos en un Scan de tabla, así que si `empresa` saliera de
+    // la ProjectionExpression el ítem sembrado la traería igual y esta prueba
+    // pasaría con la consulta rota. Contra DynamoDB de verdad volvería vacía.
+    const scan = consultas.find((c) => c.tabla === TABLA && c.tipo === 'ScanCommand');
+    assert.ok(/\bempresa\b/.test(scan.proyeccion), 'el Scan dejó de proyectar el nombre: la pantalla volvería al UUID');
+});
+
+test('un ticket anterior al cambio no trae nombre, y eso se distingue', async () => {
+    // Los cinco tickets que ya existían en producción no lo tienen. La pantalla
+    // cae al nombre que saca de los agregados, así que acá el campo tiene que
+    // llegar como null y no desaparecer del objeto.
+    await sembrar(ticket('tk-viejo'));
+    const r = await pedir('GET', '/consola/tickets');
+
+    const [t] = cuerpoDe(r).tickets;
+    assert.ok('empresa' in t, 'el campo no viene: la pantalla no puede distinguir «sin nombre» de «no se pidió»');
+    assert.equal(t.empresa, null);
+});
+
+test('el detalle también trae el nombre', async () => {
+    await sembrar(ticket('tk-1', { empresa: 'Concremag SA' }));
+    const r = await pedir('GET', '/consola/tickets/tk-1');
+    assert.equal(cuerpoDe(r).ticket.empresa, 'Concremag SA');
+});
+
+/* ─── 4. La captura: se mira en la consola, y mirarla deja traza ─────────── */
+
+const CLAVE = 'tenants/t-1/soporte/1765000000000-abcd1234-captura.png';
+
+test('la lista avisa que hay captura, sin entregar la clave', async () => {
+    await sembrar(ticket('tk-1', { capturaClave: CLAVE }), ticket('tk-2'));
+    const { tickets } = cuerpoDe(await pedir('GET', '/consola/tickets'));
+
+    const con = tickets.find((t) => t.ticketId === 'tk-1');
+    const sin = tickets.find((t) => t.ticketId === 'tk-2');
+    assert.equal(con.conCaptura, true, 'la lista no marca el ticket que trae captura');
+    assert.equal(sin.conCaptura, false, 'marca como con captura un ticket que no tiene');
+    assert.equal(con.capturaClave, undefined, 'la lista entrega la ruta del archivo');
+    assert.equal(con.capturaUrl, undefined, 'la lista firma la imagen: eso es del detalle, que se audita');
+
+    // Sin el campo en la proyección, el Scan vuelve sin él y la marca sería
+    // siempre falsa contra DynamoDB de verdad.
+    const scan = consultas.find((c) => c.tabla === TABLA && c.tipo === 'ScanCommand');
+    assert.ok(/\bcapturaClave\b/.test(scan.proyeccion), `la proyección no pide capturaClave: ${scan.proyeccion}`);
+});
+
+test('el detalle firma la captura y no devuelve su ruta', async () => {
+    await sembrar(ticket('tk-1', { capturaClave: CLAVE }));
+    const { ticket: t } = cuerpoDe(await pedir('GET', '/consola/tickets/tk-1'));
+
+    assert.equal(t.conCaptura, true);
+    assert.equal(t.capturaClave, undefined, 'el detalle entrega la ruta del archivo en el bucket');
+    assert.ok(t.capturaUrl, 'el detalle no trae la imagen firmada: la consola no podría mostrarla');
+    assert.ok(t.capturaUrl.includes(encodeURI(CLAVE)) || t.capturaUrl.includes(CLAVE), 'la URL no apunta a la captura');
+    assert.ok(/X-Amz-Signature=/.test(t.capturaUrl), 'la URL no viene firmada');
+    assert.ok(/X-Amz-Expires=300\b/.test(t.capturaUrl), 'la URL no dura cinco minutos');
+
+    // Mirar la captura es leer datos de la pantalla de quien reporta: tiene que
+    // quedar la misma traza que leer el texto.
+    assert.equal(anotado.length, 1, 'la lectura del detalle con captura no quedó auditada');
+    assert.equal(anotado[0].operacion, 'consola.ticket.leer');
+});
+
+test('un ticket sin captura no trae imagen', async () => {
+    await sembrar(ticket('tk-1'));
+    const { ticket: t } = cuerpoDe(await pedir('GET', '/consola/tickets/tk-1'));
+
+    assert.equal(t.conCaptura, false);
+    assert.equal(t.capturaUrl, null, 'inventa una URL para un ticket sin captura');
+});
+
+test('una clave que no es una captura de esa empresa no se firma', async () => {
+    // Defensa en profundidad: el handler de soporte ya rechaza estas claves al
+    // crear, pero si alguna entrara por otra vía —un ticket viejo, una escritura
+    // a mano— la consola no debe convertirla en una URL de descarga.
+    await sembrar(ticket('tk-1', { capturaClave: 'tenants/t-1/documentos/contrato.pdf' }));
+    const { ticket: t } = cuerpoDe(await pedir('GET', '/consola/tickets/tk-1'));
+
+    assert.equal(t.capturaUrl, null, 'la consola firmó un documento de la empresa como si fuera una captura');
 });
