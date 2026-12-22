@@ -28,5 +28,6 @@ documentos, las capacitaciones, el EPP y los incidentes.
 ## Tus permisos
 
 Por defecto el prevencionista **no** crea obras ni da de alta personas (eso es de la jefatura de
-obra y la administración), y no entra a la vista de empresa. Ver los permisos por defecto en
+obra y la administración), y no administra la empresa: de Mi Empresa solo usa el catálogo de EPP y la
+**Papelera** de incidentes, desde el menú de la obra. Ver los permisos por defecto en
 [Roles y permisos](/empresa/roles#los-permisos-son-configurables).

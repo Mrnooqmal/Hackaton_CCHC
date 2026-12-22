@@ -50,6 +50,8 @@ const OPERACION_LABEL: Record<string, string> = {
     'derechos.supresion_ejecutada': 'Supresión ejecutada',
     'datos.modificacion': 'Modificación de una ficha',
     'caso.reclasificacion': 'Incidente reclasificado como hallazgo',
+    'caso.eliminacion': 'Caso enviado a la papelera',
+    'caso.restauracion': 'Caso restaurado desde la papelera',
     'datos.lectura_directorio': 'Consulta del listado de personal',
     'datos.lectura_ficha': 'Consulta de la ficha de otra persona',
     'datos.descarga_documento': 'Descarga de un documento firmado',

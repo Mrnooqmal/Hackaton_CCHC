@@ -151,6 +151,22 @@ en las estadísticas. Los avisos que ya se enviaron y los registros ya firmados 
 Exige **Calificar accidente**. Un **accidente grave o fatal**, o un caso con una **DIAT**
 subida, solo lo puede reclasificar el **administrador**.
 
+### Eliminar un caso
+
+Sirve para un reporte de prueba o creado por error. Requiere el permiso de
+eliminar incidentes y el de ver el historial, que traen el administrador y el
+prevencionista. En empresas creadas antes, hay que marcarlo en
+[Roles y permisos](/empresa/roles).
+
+Al final de la página del caso, pulsa **Eliminar caso**, escribe el motivo y tu
+contraseña, y pulsa **Enviar a la papelera**. El caso deja de verse y de contar en las
+estadísticas, pero no se borra. Un accidente grave o fatal, o con DIAT, solo lo
+puede eliminar o restaurar el **administrador**.
+
+Desde la papelera, **Ver caso** abre la ficha completa en solo lectura, con sus
+fotos y papeles. Para recuperarlo, entra a **Mi Empresa**, pestaña **Papelera** (o **Papelera** en el menú de la obra), y pulsa
+**Restaurar**. Los avisos que ya se enviaron no se retiran.
+
 ### Investigaciones
 
 Los incidentes **graves y fatales** requieren una **investigación** (Art. 71). Se firma desde

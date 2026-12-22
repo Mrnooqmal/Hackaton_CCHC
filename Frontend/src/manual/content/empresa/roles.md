@@ -34,6 +34,9 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 | **Aprobar y ejecutar supresiones** | Borra datos personales sin vuelta atrás. |
 | **Consultar la auditoría** | Muestra la actividad de todo el personal. |
 
+**Eliminar y restaurar** incidentes lo traen el administrador y el prevencionista. En las
+empresas creadas antes de este permiso hay que marcarlo en el rol del prevencionista.
+
 ## Los permisos son configurables
 
 Cada empresa puede **ajustar los permisos de cada rol** y crear roles nuevos desde
@@ -73,6 +76,7 @@ configuración.
 | Ver historial | Sí | Sí | Sí | Sí |  |
 | Reportar incidente | Sí | Sí | Sí | Sí |  |
 | Calificar accidente | Sí | Sí | Sí |  |  |
+| Eliminar y restaurar | Sí | Sí |  |  |  |
 | **Encuestas** | | | | | |
 | Crear encuesta | Sí | Sí | Sí |  |  |
 | Eliminar encuesta | Sí |  |  |  |  |
@@ -97,7 +101,8 @@ configuración.
 **Onboarding** y **Catálogos** están en la **vista de empresa**, y para entrar a ella se necesita
 el permiso **Ver Mi Empresa**. Si un rol tiene, por ejemplo, *Crear obra* o *Gestionar catálogo
 de EPP* pero no *Ver Mi Empresa*, no llegará a esas pantallas: el administrador debe darle
-también ese permiso.
+también ese permiso. La excepción es la **Papelera** de incidentes: quien tiene *Eliminar y
+restaurar* la encuentra en el menú de la obra.
 
 ## Rol y cargo no son lo mismo
 

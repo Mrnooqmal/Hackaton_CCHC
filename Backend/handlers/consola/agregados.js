@@ -3,6 +3,7 @@
 
 const { QueryCommand, ScanCommand, PutCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { docClient } = require('../../lib/clients/dynamodb');
+const { vigente } = require('../../lib/incidentes-lectura');
 const { registrarFallo } = require('../../lib/degradacion');
 const agregados = require('../../lib/consola/agregados');
 const { EstructuraPreventivaService } = require('../../lib/services/EstructuraPreventivaService');
@@ -40,7 +41,7 @@ const CONTEO = {
         IndexName: 'tenantId-fecha-index',
         KeyConditionExpression: 'tenantId = :t',
         ExpressionAttributeValues: { ':t': t },
-        ProjectionExpression: 'fecha, tipo, gravedad, diasPerdidos',
+        ProjectionExpression: 'fecha, tipo, gravedad, diasPerdidos, eliminado.en',
     }),
 };
 
@@ -238,7 +239,7 @@ async function agregadoDe(empresa, calculadoEl) {
             dotacionDeclarada: o.dotacionDeclarada ?? null,
         })),
         registros,
-        incidentes: registros.INCIDENTS_TABLE || [],
+        incidentes: (registros.INCIDENTS_TABLE || []).filter(vigente),
         cumplimiento,
         cargas,
         eventos,

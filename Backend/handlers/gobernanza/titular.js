@@ -35,7 +35,7 @@ const { docClient } = require('../../lib/clients/dynamodb');
 const { success, error, created } = require('../../lib/utils/response');
 const { conSesion } = require('../../lib/auth/sesion');
 const { PersonaService } = require('../../lib/services/PersonaService');
-const credenciales = require('../../lib/credenciales');
+const { reconfirmarContrasena } = require('../../lib/auth/reconfirmarContrasena');
 const cifradoCampo = require('../../lib/cifradoCampo');
 const C = require('../../lib/gobernanza/consentimiento');
 const D = require('../../lib/gobernanza/derechos');
@@ -83,18 +83,7 @@ const aHistorial = (eventos) => eventos.map((ev) => ({ Put: { TableName: T('GOBE
  */
 async function verificarIdentidad(event, sesion, persona, password, motivo, { ahora }) {
     if (!password || typeof password !== 'string') throw fallo('Para continuar, vuelve a escribir tu contraseña.', 'IDENTIDAD_REQUERIDA');
-    const { valido } = persona._passwordHash
-        ? await credenciales.verificar(password, persona._passwordHash, persona.personaId)
-        : { valido: false };
-    await auditoria.registrar({
-        tenantId: sesion.tenantId,
-        operacion: valido ? 'identidad.verificada' : 'identidad.verificacion_fallida',
-        resultado: valido ? 'exito' : 'denegado',
-        actor: actorAuditoria(sesion),
-        titulares: [persona.personaId],
-        origen: auditoria.origenDe(event),
-        detalle: { motivo },
-    }, { ahora });
+    const valido = await reconfirmarContrasena({ event, sesion, persona, password, motivo, ahora });
     if (!valido) throw fallo('La contraseña no es correcta.', 'IDENTIDAD_NO_VERIFICADA');
 }
 

@@ -1,6 +1,8 @@
 const { Router } = require('itty-router');
 const { sinCache } = require('../../lib/utils/response');
+const { vigente } = require('../../lib/incidentes-lectura');
 const { IncidentsRepository } = require('./incidents.repository');
+const { crearPapelera, puedeUsarPapelera } = require('./papelera');
 const { PERMISSIONS, personaPuede } = require('../../lib/permissions');
 const { tenantParaPermisosEstricto } = require('../../lib/auth/permisos-empresa');
 const { verificarEntrega } = require('../../lib/huellaArchivo');
@@ -47,9 +49,19 @@ const sesionDe = (request) => conSesion(request.event);
  * calificaba como accidente y se descargaba la documentación de un incidente de
  * cualquier empresa. Son datos de salud de una persona identificable. 404.
  */
-const incidenteDelTenant = async (incidentId, sesion) => {
+const incidenteDeLaEmpresa = async (incidentId, sesion) => {
     const item = await conNeutro('incidente.pertenencia', () => incidentsRepo.getItem(incidentId), null);
     return item && item.tenantId === sesion.tenantId ? item : null;
+};
+
+const incidenteDelTenant = async (incidentId, sesion) => {
+    const item = await incidenteDeLaEmpresa(incidentId, sesion);
+    return item && vigente(item) ? item : null;
+};
+
+const incidenteParaLeer = async (incidentId, sesion) => {
+    const item = await incidenteDeLaEmpresa(incidentId, sesion);
+    return item && (vigente(item) || puedeUsarPapelera(sesion)) ? item : null;
 };
 
 /**
@@ -114,6 +126,12 @@ router.options('*', () => {
     };
 });
 
+const { getPapelera, eliminar, restaurar } = crearPapelera({
+    repo: incidentsRepo, sesionDe, parseBody: (event) => parseBody(event), incidenteDelTenant, rechazoParaGestionar, rechazoSiAnonimizado,
+    respuesta: (data) => jsonResponse(data), sinPermiso, solicitudInvalida: (error) => solicitudInvalida(error),
+    noEncontrado, errorResponse: (err) => errorResponse(err),
+});
+
 // Define routes
 router
     .post('/incidents', create)
@@ -121,6 +139,7 @@ router
     .get('/incidents/stats', getStats)
     .get('/incidents/analytics', getAnalytics)
     .get('/incidents/casos-resumen', getCasosResumen)
+    .get('/incidents/papelera', getPapelera)
     .post('/incidents/upload-evidence', uploadEvidence)
     .get('/incidents/:id', get)
     .put('/incidents/:id', update)
@@ -135,6 +154,8 @@ router
     .put('/incidents/:id/reclasificar-hallazgo', reclasificarComoHallazgo)
     .put('/incidents/:id/cerrar', cerrar)
     .put('/incidents/:id/reabrir', reabrir)
+    .put('/incidents/:id/eliminar', eliminar)
+    .put('/incidents/:id/restaurar', restaurar)
     .post('/incidents/:id/documents', pedirSubidaDocumento)
     .post('/incidents/:id/documents/confirmar', confirmarDocumento)
     .get('/incidents/:id/documents', getDocuments)
@@ -312,7 +333,7 @@ async function get(request) {
         const ses = sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         // El mismo 404 que si no existiera: sin permiso, ni saber que está.
-        const item = await incidenteDelTenant(request.params.id, ses.sesion);
+        const item = await incidenteParaLeer(request.params.id, ses.sesion);
         if (!puedeLeer(item, ses.sesion)) return noEncontrado();
         const result = await incidentsRepo.get(request.params.id, item);
         const visible = veHistorial(ses.sesion) ? result : sinAfectado(result);
@@ -982,7 +1003,7 @@ async function getDocuments(request) {
         const ses = sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
-        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const incidente = await incidenteParaLeer(request.params.id, sesion);
         if (!puedeLeer(incidente, sesion)) return noEncontrado();
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los papeles del caso.');
 
@@ -1001,7 +1022,7 @@ async function getEnlacePapel(request) {
         const ses = sesionDe(request);
         if (!ses.ok) return ses.respuesta;
         const sesion = ses.sesion;
-        const incidente = await incidenteDelTenant(request.params.id, sesion);
+        const incidente = await incidenteParaLeer(request.params.id, sesion);
         if (!puedeLeer(incidente, sesion)) return noEncontrado();
         if (!veHistorial(sesion)) return sinPermiso('No tienes permiso para ver los papeles del caso.');
 

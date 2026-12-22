@@ -10,6 +10,7 @@ import {
 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
 import CatalogosActividad from './CatalogosActividad';
+import PapeleraIncidentes from '../components/PapeleraIncidentes';
 import { LuHardHat } from 'react-icons/lu';
 import {
     AlertBanner, Modal, Select, PageHeader, CollectionView,
@@ -94,7 +95,7 @@ function contrastVsWhite(hex: string): number | null {
 
 interface RoleDraft { _id: string; id: string; nombre: string; descripcion: string; permisos: string[]; locked?: boolean; tipo?: string | null; protegido?: boolean; }
 
-type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'catalogos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria';
+type TabKey = 'identidad' | 'ds44' | 'roles' | 'cargos' | 'catalogos' | 'epp' | 'salud' | 'datos' | 'supresiones' | 'auditoria' | 'papelera';
 
 export default function MiEmpresa() {
     const { user, hasPermission, updateUser } = useAuth();
@@ -112,6 +113,7 @@ export default function MiEmpresa() {
         datos: hasPermission(PERMISSIONS.EMPRESA_DERECHOS_TITULARES),
         supresiones: hasPermission(PERMISSIONS.EMPRESA_SUPRESION_DATOS),
         auditoria: hasPermission(PERMISSIONS.EMPRESA_AUDITORIA),
+        papelera: hasPermission(PERMISSIONS.INCIDENTES_ELIMINAR) && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL),
     };
     const tabs: { key: TabKey; label: string; icon: any }[] = [
         ...(can.identidad ? [{ key: 'identidad' as const, label: 'Identidad', icon: FiBriefcase }] : []),
@@ -124,6 +126,7 @@ export default function MiEmpresa() {
         ...(can.datos ? [{ key: 'datos' as const, label: 'Datos personales', icon: FiLock }] : []),
         ...(can.supresiones ? [{ key: 'supresiones' as const, label: 'Supresiones', icon: FiTrash2 }] : []),
         ...(can.auditoria ? [{ key: 'auditoria' as const, label: 'Auditoría', icon: FiEye }] : []),
+        ...(can.papelera ? [{ key: 'papelera' as const, label: 'Papelera', icon: FiTrash2 }] : []),
     ];
     // `?tab=ds44` deja enlazar directo a una pestaña (p. ej. desde el repositorio DS 44).
     const [searchParams] = useSearchParams();
@@ -164,7 +167,7 @@ export default function MiEmpresa() {
             <PageHeader
                 banner
                 title="Mi Empresa"
-                description="Identidad, DS44, roles, cargos, catálogos de actividades, elementos de protección y ficha de salud de la empresa."
+                description="Identidad, DS44, roles, cargos, catálogos de actividades, elementos de protección, ficha de salud y papelera de la empresa."
                 tabs={tabs.map((t) => {
                     const Icon = t.icon;
                     return { id: t.key, label: t.label, icon: <Icon size={15} /> };
@@ -233,6 +236,7 @@ export default function MiEmpresa() {
             {tab === 'datos' && can.datos && <SolicitudesTitularesPanel puedeSuprimir={can.supresiones} />}
             {tab === 'supresiones' && can.supresiones && <LotesSupresionPanel />}
             {tab === 'auditoria' && can.auditoria && <AuditoriaPanel />}
+            {!loading && tab === 'papelera' && can.papelera && <PapeleraIncidentes personas={personas} />}
 
             <style>{styles}</style>
         </div>

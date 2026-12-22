@@ -9,7 +9,7 @@ const {
     tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA, CAUSA_CIERRE_RECLASIFICACION,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
-const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { leido, vigente, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
@@ -401,7 +401,7 @@ class IncidentsRepository {
             }));
             // Un `Scan` recorre la tabla entera y ve también los elementos con la
             // parte sensible, que no son incidentes.
-            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId')).map(leido));
+            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId') && vigente(i)).map(leido));
             desde = result.LastEvaluatedKey;
         } while (desde);
         return items;
@@ -962,6 +962,21 @@ class IncidentsRepository {
         };
         console.log('[RECLASIFICACION] incidente', incidente.incidentId, '| de', incidente.tipo, 'a', tipo, '| por', personaId);
         return this.actualizarCaso(incidente, campos, incidente.gravedad !== undefined ? ['gravedad'] : []);
+    }
+
+    async papelera(tenantId) {
+        const items = await casosDeLaEmpresa(this.dynamo, this.incidentsTable, tenantId, { eliminados: true });
+        return items.sort((a, b) => String(b.eliminado.en).localeCompare(String(a.eliminado.en)));
+    }
+
+    async eliminar(incidente, motivo, personaId) {
+        console.log('[PAPELERA] eliminado | incidente', incidente.incidentId, '| por', personaId);
+        return this.actualizarCaso(incidente, { eliminado: { en: new Date().toISOString(), por: personaId }, motivoEliminacion: motivo });
+    }
+
+    async restaurar(incidente) {
+        console.log('[PAPELERA] restaurado | incidente', incidente.incidentId);
+        return this.actualizarCaso(incidente, {}, ['eliminado', 'motivoEliminacion']);
     }
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {

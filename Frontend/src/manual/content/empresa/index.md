@@ -21,6 +21,7 @@ verás las que tu rol permite.
 | **Ficha de salud** | Ver [Ficha Básica de Salud](/empresa/salud). |
 | **Datos personales** y **Supresiones** | Ver [Datos personales](/empresa/datos-personales). |
 | **Auditoría** | Quién hizo qué sobre los datos personales (ver más abajo). |
+| **Papelera** | Incidentes eliminados. Ver [Eliminar un caso](/obra/incidentes). |
 
 ## Identidad
 
