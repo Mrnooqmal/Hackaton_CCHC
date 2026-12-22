@@ -51,6 +51,7 @@ import Crear from './pages/Crear';
 import CargosOnboarding from './pages/CargosOnboarding';
 import MiEmpresa from './pages/MiEmpresa';
 import Equipo from './pages/Equipo';
+import { esRutaSinAmbito } from './utils/rutasSinAmbito';
 import About from './pages/About';
 import SuggestionsWidget from './components/SuggestionsWidget';
 import Footer from './components/Footer';
@@ -129,14 +130,6 @@ function SessionExpiredModal() {
     document.body
   );
 }
-
-// Rutas que no exigen tener un ámbito elegido: flujo público y pasos previos
-// al ingreso a la plataforma.
-const RUTAS_SIN_AMBITO = new Set([
-  '/login', '/recuperar-clave', '/restablecer-clave', '/register-admin',
-  '/onboarding', '/unauthorized', '/equipo', '/about',
-  '/change-password', '/enroll-me', '/seleccionar-obra', '/medicion-pin',
-]);
 
 function AppContent() {
   const { user, loading: authLoading } = useAuth();
@@ -309,7 +302,7 @@ function AppContent() {
     );
   }
 
-  if (user && !scopeElegido && !RUTAS_SIN_AMBITO.has(location.pathname)) {
+  if (user && !scopeElegido && !esRutaSinAmbito(location.pathname)) {
     return <Navigate to="/seleccionar-obra" state={{ from: location }} replace />;
   }
 
