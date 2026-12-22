@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { CSSProperties } from 'react';
 import {
     FiFileText, FiEdit3, FiUsers, FiBarChart2,
     FiMessageSquare, FiAlertTriangle,
@@ -57,7 +58,7 @@ const PILLARS = [
     {
         icon: FiShield,
         title: 'Cumplimiento normativo',
-        body: 'Diseñado desde el primer día para el DS44. Las empresas de construcción tienen obligaciones legales — las resolvemos con tecnología.',
+        body: 'Diseñado desde el primer día para el DS44. Las empresas de construcción tienen obligaciones legales: las resolvemos con tecnología.',
     },
     {
         icon: FiCheckCircle,
@@ -730,7 +731,7 @@ export default function About() {
                             <div
                                 key={mod.num}
                                 className={`ab-module ab-reveal ab-d${Math.min(i % 4 + 1, 8)}`}
-                                style={{ '--mod-color': mod.color, '--mod-bg': `${mod.color}1a`, '--mod-border': `${mod.color}38` } as any}
+                                style={{ '--mod-color': mod.color, '--mod-bg': `${mod.color}1a`, '--mod-border': `${mod.color}38` } as CSSProperties}
                             >
                                 <div className="ab-module-top">
                                     <span className="ab-module-num">{mod.num}</span>
@@ -783,7 +784,7 @@ export default function About() {
             {/* ── FOOTER ── */}
             <footer className="ab-footer">
                 <div className="ab-footer-brand">Build<span>&</span>Serve</div>
-                <div className="ab-footer-copy">THE CODE COOKERS · UDD · 2025</div>
+                <div className="ab-footer-copy">THE CODE COOKERS, UNIVERSIDAD DEL DESARROLLO</div>
             </footer>
         </div>
     );
