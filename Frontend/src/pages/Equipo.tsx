@@ -184,7 +184,7 @@ export default function Equipo() {
                                 </div>
                             </li>
                             <li>
-                                <p className="eq-date">Mediados de 2026</p>
+                                <p className="eq-date">Junio a septiembre de 2026</p>
                                 <div>
                                     <h3 className="eq-h3">Validación en obra</h3>
                                     <p className="eq-p">
@@ -194,7 +194,7 @@ export default function Equipo() {
                                 </div>
                             </li>
                             <li>
-                                <p className="eq-date">2026</p>
+                                <p className="eq-date">Septiembre a octubre 2026</p>
                                 <div>
                                     <h3 className="eq-h3">Validación legal</h3>
                                     <p className="eq-p">
@@ -269,7 +269,6 @@ export default function Equipo() {
                                     <dd><span aria-hidden="true">~</span><span className="eq-sr">unas </span>500</dd>
                                 </div>
                             </dl>
-                            <p className="eq-cut">Cifras al 20 de diciembre de 2026.</p>
 
                             <h3 className="eq-h3 eq-places-title">Inicio por zona, diciembre de 2026</h3>
                             <dl className="eq-places">
