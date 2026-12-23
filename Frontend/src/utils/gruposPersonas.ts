@@ -94,6 +94,23 @@ export const gruposPorCuadrilla = (workers: Worker[], obras: { obraId: string; n
     return ordenar(grupos);
 };
 
+/**
+ * A quiénes dirige una persona en la obra: un supervisor, a su cuadrilla; un
+ * prevencionista, a sus supervisores y las cuadrillas de ellos. Vacío si no
+ * tiene a nadie vinculado.
+ */
+export const equipoDe = (workers: Worker[], obraId: string | null | undefined, personaId: string): Worker[] => {
+    if (!personaId) return [];
+    const enObra = (w: Worker) => (w.asignaciones || []).find((a) => a.obraId === obraId);
+    const supervisores = new Set(workers.filter((w) => enObra(w)?.prevencionistaPersonaId === personaId).map((w) => w.personaId));
+    return workers.filter((w) => {
+        const a = enObra(w);
+        if (!a || w.personaId === personaId) return false;
+        return a.supervisorPersonaId === personaId || supervisores.has(w.personaId)
+            || (!!a.supervisorPersonaId && supervisores.has(a.supervisorPersonaId));
+    });
+};
+
 /** Las personas distintas de los grupos elegidos, sin las que se quitaron. */
 export const personasElegidas = (grupos: GrupoDestino[], elegidos: string[], excluidos: string[]): string[] => {
     const ids = new Set(grupos.filter((g) => elegidos.includes(g.id)).flatMap((g) => g.personas.map((w) => w.personaId)));

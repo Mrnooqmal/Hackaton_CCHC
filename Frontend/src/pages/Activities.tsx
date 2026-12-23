@@ -42,6 +42,9 @@ import PermisosTrabajoForm from '../components/actividades/PermisosTrabajoForm';
 import ReporteActividad from '../components/actividades/ReporteActividad';
 import EvaluacionActividad from '../components/actividades/EvaluacionActividad';
 import WorkerPicker from '../components/actividades/WorkerPicker';
+import SelectorAsistentes from '../components/actividades/SelectorAsistentes';
+import { useSeleccionPersonas } from '../hooks/useSeleccionPersonas';
+import { equipoDe, faltaElegir } from '../utils/gruposPersonas';
 import { ActivitiesHoySkeletonRows, ActivitiesHistSkeletonRows } from '../components/actividades/ActivitiesSkeleton';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import ActivityCalendar from '../components/ActivityCalendar';
@@ -140,9 +143,12 @@ export default function Activities() {
     // Completar borrador (rellenar el detalle del día → programada).
     const [showCompleteModal, setShowCompleteModal] = useState(false);
     const [completeActivity, setCompleteActivity] = useState<Activity | null>(null);
-    const [completeForm, setCompleteForm] = useState({ titulo: '', descripcion: '', relatorId: '', horaInicio: '', horaFin: '', ubicacion: '', asistentesRequeridos: [] as string[] });
+    const [completeForm, setCompleteForm] = useState({ titulo: '', descripcion: '', relatorId: '', horaInicio: '', horaFin: '', ubicacion: '' });
     const [completeSubmitting, setCompleteSubmitting] = useState(false);
-    const [completeAttendeeSearch, setCompleteAttendeeSearch] = useState('');
+    // Quien dicta no queda además convocado.
+    const convocados = useSeleccionPersonas({
+        lista: { workers, carga: 'lista', reintentar: () => { loadData(); } }, soloActivas: true, sinPersonas: [completeForm.relatorId],
+    });
     // Eliminar el borrador: se confirma dentro del mismo modal.
     const [confirmarEliminar, setConfirmarEliminar] = useState(false);
     const [eliminando, setEliminando] = useState(false);
@@ -292,9 +298,12 @@ export default function Activities() {
             horaInicio: (a.horaInicio || '09:00').slice(0, 5),
             horaFin: a.horaFin || '',
             ubicacion: a.ubicacion || '',
-            asistentesRequeridos: a.asistentesRequeridos || [],
         });
-        setCompleteAttendeeSearch('');
+        convocados.reiniciar();
+        if (a.asistentesRequeridos?.length) {
+            convocados.setModo('personalizado');
+            convocados.setPersonas(a.asistentesRequeridos);
+        }
         setConfirmarEliminar(false);
         setShowCompleteModal(true);
     };
@@ -326,14 +335,6 @@ export default function Activities() {
         }
     };
 
-    const toggleCompleteAttendee = (personaId: string) =>
-        setCompleteForm(prev => ({
-            ...prev,
-            asistentesRequeridos: prev.asistentesRequeridos.includes(personaId)
-                ? prev.asistentesRequeridos.filter(id => id !== personaId)
-                : [...prev.asistentesRequeridos, personaId],
-        }));
-
     const handleCompleteBorrador = async (e: React.FormEvent) => {
         e.preventDefault();
         if (completeSubmitting || !completeActivity || !user?.personaId) return;
@@ -341,6 +342,7 @@ export default function Activities() {
             toast.error('Selecciona quién dictará la actividad (relator)');
             return;
         }
+        if (convocados.modo && convocados.ids.length === 0) { toast.error(faltaElegir(convocados.modo)); return; }
         setCompleteSubmitting(true);
         try {
             const response = await activitiesApi.patch(completeActivity.activityId, {
@@ -351,7 +353,7 @@ export default function Activities() {
                 horaInicio: completeForm.horaInicio,
                 horaFin: completeForm.horaFin || undefined,
                 ubicacion: completeForm.ubicacion,
-                asistentesRequeridos: completeForm.asistentesRequeridos,
+                asistentesRequeridos: convocados.ids,
                 estado: 'programada',
             });
             if (response.success) {
@@ -704,19 +706,7 @@ export default function Activities() {
     // relator está por encima de la cadena (jefe de obra / admin) o no hay vínculos
     // cargados, `scoped` es false y se muestra toda la obra.
     const scopeWorkersFor = (relatorId: string): { list: Worker[]; scoped: boolean } => {
-        if (!relatorId) return { list: workers, scoped: false };
-        const asigOf = (w: Worker) => (w.asignaciones || []).find(a => a.obraId === selectedObraId);
-        const supsDelPrev = new Set(
-            workers.filter(w => asigOf(w)?.prevencionistaPersonaId === relatorId).map(w => w.personaId)
-        );
-        const list = workers.filter(w => {
-            const a = asigOf(w);
-            if (!a) return false;
-            if (a.supervisorPersonaId === relatorId) return true;                 // cuadrilla del supervisor-relator
-            if (supsDelPrev.has(w.personaId)) return true;                        // supervisores del prevencionista-relator
-            if (a.supervisorPersonaId && supsDelPrev.has(a.supervisorPersonaId)) return true; // sus trabajadores
-            return false;
-        });
+        const list = equipoDe(workers, selectedObraId, relatorId);
         return list.length ? { list, scoped: true } : { list: workers, scoped: false };
     };
 
@@ -2147,15 +2137,8 @@ export default function Activities() {
                         </div>
 
                         <div className="form-group">
-                            <WorkerPicker
-                                label="Asistentes requeridos"
-                                workers={workers}
-                                selected={completeForm.asistentesRequeridos}
-                                onToggle={toggleCompleteAttendee}
-                                search={completeAttendeeSearch}
-                                onSearchChange={setCompleteAttendeeSearch}
-                                maxHeight={200}
-                            />
+                            <span className="form-label">Asistentes requeridos</span>
+                            <SelectorAsistentes seleccion={convocados} workers={workers} relatorId={completeForm.relatorId} />
                         </div>
                     </form>
                 </Modal>

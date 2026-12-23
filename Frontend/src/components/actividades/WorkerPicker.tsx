@@ -24,22 +24,12 @@ export interface WorkerPickerProps {
     emptyMessage?: string;
     /** Altura máxima de la lista antes de hacer scroll */
     maxHeight?: number;
-    /** Filas más bajas (para listas anidadas, como el planificador) */
-    compact?: boolean;
     onSelectAll?: () => void;
-    /**
-     * 'card' (por defecto): fila-botón con avatar y check propios, usada donde
-     * hace falta marcar estados (citado, ya firmó). 'flat': casillero nativo
-     * con RUT y filas separadas por línea, igual que "Trabajadores asignados"
-     * en Obra nueva — para los selectores simples (Nueva actividad, Planificar
-     * el mes) que no tienen esos estados y deben verse consistentes con ese.
-     */
-    variant?: 'card' | 'flat';
 }
 
 /**
- * Selector de trabajadores compartido por los modales de actividades
- * (crear, completar borrador, registrar asistencia y planificar el mes).
+ * Pasar lista en "Registrar asistencia": destaca a los citados y bloquea a quien
+ * ya firmó. Para elegir a un grupo de personas está `SelectorPersonas`.
  */
 export default function WorkerPicker({
     workers,
@@ -55,9 +45,7 @@ export default function WorkerPicker({
     highlightLabel = 'Convocado',
     emptyMessage = 'No hay trabajadores asignados a esta obra.',
     maxHeight = 260,
-    compact = false,
     onSelectAll,
-    variant = 'card',
 }: WorkerPickerProps) {
     const { nombreCargo } = useCargoCatalog();
     const lockedSet = new Set(lockedIds);
@@ -76,7 +64,7 @@ export default function WorkerPicker({
         seleccionables.length > 0 && seleccionables.every((w) => selected.includes(w.personaId));
 
     return (
-        <div className={`wp ${compact ? 'wp-compact' : ''}`}>
+        <div className="wp">
             {(label || headerActions || onSelectAll) && (
                 <div className="wp-head">
                     <span className="wp-label">
@@ -114,40 +102,9 @@ export default function WorkerPicker({
                         </div>
                     )}
 
-                    <div className={`wp-list${variant === 'flat' ? ' wp-list-flat' : ''}`} style={{ maxHeight }}>
+                    <div className="wp-list" style={{ maxHeight }}>
                         {visibles.length === 0 ? (
                             <p className="wp-empty">Ningún trabajador coincide con «{search}».</p>
-                        ) : variant === 'flat' ? (
-                            visibles.map((w, idx) => {
-                                const isSelected = selected.includes(w.personaId);
-                                const isLocked = lockedSet.has(w.personaId);
-                                const isHighlighted = highlightSet.has(w.personaId);
-                                return (
-                                    <label
-                                        key={w.personaId}
-                                        className={`wp-flat-row${isLocked ? ' locked' : ''}`}
-                                        style={{ borderBottom: idx < visibles.length - 1 ? '1px solid var(--surface-border)' : 'none' }}
-                                    >
-                                        <input
-                                            type="checkbox"
-                                            className="checkbox-input custom-checkbox"
-                                            checked={isSelected}
-                                            disabled={isLocked}
-                                            onChange={() => onToggle(w.personaId)}
-                                        />
-                                        <span className="wp-flat-identity">
-                                            <span>
-                                                {w.nombre} {w.apellido}
-                                                {isHighlighted && <span className="wp-tag">{highlightLabel}</span>}
-                                            </span>
-                                            <span className="text-muted wp-flat-meta">
-                                                {[w.rut, nombreCargo(w.cargo)].filter(Boolean).join(' · ')}
-                                            </span>
-                                        </span>
-                                        {isLocked && <span className="badge badge-success badge-sm">{lockedLabel}</span>}
-                                    </label>
-                                );
-                            })
                         ) : (
                             visibles.map((w) => {
                                 const isSelected = selected.includes(w.personaId);
@@ -229,7 +186,6 @@ export default function WorkerPicker({
                     cursor: pointer; color: inherit; font: inherit;
                     transition: background var(--transition-fast), border-color var(--transition-fast);
                 }
-                .wp-compact .wp-row { padding: 5px 8px; gap: var(--space-2); }
                 .wp-row:hover:not(:disabled) { background: var(--surface-hover); }
                 .wp-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
                 .wp-row.selected { background: var(--accent-tint); border-color: var(--primary-500); }
@@ -243,7 +199,6 @@ export default function WorkerPicker({
                     display: flex; align-items: center; justify-content: center;
                     font-size: 12px; font-weight: 600; text-transform: uppercase;
                 }
-                .wp-compact .wp-avatar { width: 24px; height: 24px; font-size: 11px; }
                 .wp-identity { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
                 .wp-name { font-size: var(--text-sm); font-weight: 500; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
                 .wp-role { font-size: var(--text-xs); color: var(--text-muted); }
@@ -256,20 +211,6 @@ export default function WorkerPicker({
                     transition: background var(--transition-fast), border-color var(--transition-fast);
                 }
                 .wp-row.selected .wp-check { background: var(--primary-500); border-color: var(--primary-500); }
-
-                /* variant="flat": mismo trazo que "Trabajadores asignados" en Obra
-                   nueva — casillero nativo y filas separadas por línea, sin avatar
-                   ni fondo de seleccionado. */
-                .wp-list-flat { gap: 0; padding: 0; }
-                .wp-flat-row {
-                    display: flex; align-items: center; gap: var(--space-2);
-                    padding: var(--space-2) var(--space-3); cursor: pointer;
-                }
-                .wp-flat-row.locked { opacity: 0.55; cursor: default; }
-                .wp-compact .wp-flat-row { padding: 6px 10px; }
-                .wp-flat-identity { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
-                .wp-flat-identity > span:first-child { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-                .wp-flat-meta { font-size: var(--text-xs); }
             `}</style>
         </div>
     );

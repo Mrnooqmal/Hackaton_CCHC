@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { plural } from '../utils/plural';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FiPlus, FiTrash2 } from 'react-icons/fi';
@@ -7,12 +7,14 @@ import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import { useToast } from '../context/ToastContext';
 import { FormPage, FieldSection, PageHeader, Select } from '../components/ui';
-import WorkerPicker from '../components/actividades/WorkerPicker';
+import SelectorPersonas from '../components/SelectorPersonas';
+import { useSeleccionPersonas, type CargaPersonas, type ListaPersonas } from '../hooks/useSeleccionPersonas';
 import { ACTIVITY_TYPES, TIPOS_TRABAJO } from '../utils/actividadCatalogos';
 
 // Ítem del esqueleto: un tipo de actividad que se repite con una
 // periodicidad y una lista de responsables (uno por día, cada uno).
 interface PlanItemForm {
+    id: string;
     tipo: string;
     periodicidad: 'diaria' | 'semanal' | 'mensual';
     tipoTrabajo: string;
@@ -22,7 +24,9 @@ interface PlanItemForm {
     ubicacion: string;
 }
 
-const emptyPlanItem: PlanItemForm = {
+let siguienteId = 1;
+const nuevoItem = (): PlanItemForm => ({
+    id: String(siguienteId++),
     tipo: 'CHARLA_5MIN',
     periodicidad: 'diaria',
     tipoTrabajo: '',
@@ -30,7 +34,27 @@ const emptyPlanItem: PlanItemForm = {
     tituloBase: '',
     horaInicio: '09:00',
     ubicacion: '',
-};
+});
+
+/**
+ * Los responsables de un ítem. Sin "Toda la obra" ni cuadrillas: cada uno recibe
+ * un borrador por día, así que se elige solo a quienes dictan la actividad.
+ */
+function Responsables({ lista, onCambio }: { lista: ListaPersonas; onCambio: (personaIds: string[]) => void }) {
+    const seleccion = useSeleccionPersonas({ lista, soloActivas: true });
+    const avisar = useRef(onCambio);
+    useEffect(() => { avisar.current = onCambio; });
+    useEffect(() => { avisar.current(seleccion.ids); }, [seleccion.ids]);
+    return (
+        <SelectorPersonas
+            seleccion={seleccion}
+            pregunta="Responsables"
+            preguntaOculta
+            sinModos={['obra', 'todos', 'cuadrilla']}
+            resumenTodas={(quienes) => quienes}
+        />
+    );
+}
 
 // Rango por defecto: el mes en curso.
 const rangoDelMes = (base = new Date()) => {
@@ -48,32 +72,29 @@ export default function ActivityPlanificar() {
     const { toast } = useToast();
 
     const [workers, setWorkers] = useState<Worker[]>([]);
+    const [carga, setCarga] = useState<CargaPersonas>('cargando');
     const [rango, setRango] = useState(() => (location.state as any)?.rango || rangoDelMes());
-    const [items, setItems] = useState<PlanItemForm[]>([{ ...emptyPlanItem }]);
-    const [search, setSearch] = useState<Record<number, string>>({});
+    const [items, setItems] = useState<PlanItemForm[]>(() => [nuevoItem()]);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
 
-    useEffect(() => {
+    const cargarWorkers = useCallback(() => {
         if (!selectedObraId) return;
+        let vigente = true;
+        setCarga('cargando');
         workersApi.list({ obraId: selectedObraId }).then((res) => {
-            if (res.success && res.data) setWorkers(res.data);
-        }).catch(() => {});
+            if (!vigente) return;
+            if (res.success && res.data) { setWorkers(res.data); setCarga('lista'); } else setCarga('fallo');
+        }).catch(() => { if (vigente) setCarga('fallo'); });
+        return () => { vigente = false; };
     }, [selectedObraId]);
+    useEffect(() => cargarWorkers(), [cargarWorkers]);
+    const lista: ListaPersonas = { workers, carga, reintentar: cargarWorkers };
 
-    const updateItem = (index: number, patch: Partial<PlanItemForm>) =>
-        setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+    const updateItem = (id: string, patch: Partial<PlanItemForm>) =>
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
 
-    const toggleResponsable = (index: number, personaId: string) =>
-        setItems((prev) => prev.map((it, i) => {
-            if (i !== index) return it;
-            const responsables = it.responsables.includes(personaId)
-                ? it.responsables.filter((id) => id !== personaId)
-                : [...it.responsables, personaId];
-            return { ...it, responsables };
-        }));
-
-    const quitarItem = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index));
+    const quitarItem = (id: string) => setItems((prev) => prev.filter((it) => it.id !== id));
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -195,7 +216,7 @@ export default function ActivityPlanificar() {
                         {items.map((item, index) => {
                             const typeInfo = ACTIVITY_TYPES[item.tipo];
                             return (
-                                <div key={index} className="ap-item">
+                                <div key={item.id} className="ap-item">
                                     <div className="ap-item-head">
                                         <span className="ap-item-icon" aria-hidden="true">{typeInfo?.icon}</span>
                                         <div className="ap-item-copy">
@@ -213,7 +234,7 @@ export default function ActivityPlanificar() {
                                                 type="button"
                                                 className="ap-item-remove"
                                                 aria-label={`Quitar ${typeInfo?.label || 'este ítem'} del plan`}
-                                                onClick={() => quitarItem(index)}
+                                                onClick={() => quitarItem(item.id)}
                                             >
                                                 <FiTrash2 size={15} />
                                             </button>
@@ -226,7 +247,7 @@ export default function ActivityPlanificar() {
                                             <Select
                                                 ariaLabel={`Tipo de actividad del ítem ${index + 1}`}
                                                 value={item.tipo}
-                                                onChange={(v) => updateItem(index, { tipo: v })}
+                                                onChange={(v) => updateItem(item.id, { tipo: v })}
                                                 options={Object.entries(ACTIVITY_TYPES).map(([key, { label, icon }]) => ({ value: key, label, icon }))}
                                             />
                                         </div>
@@ -235,7 +256,7 @@ export default function ActivityPlanificar() {
                                             <Select
                                                 ariaLabel={`Periodicidad del ítem ${index + 1}`}
                                                 value={item.periodicidad}
-                                                onChange={(v) => updateItem(index, { periodicidad: v as PlanItemForm['periodicidad'] })}
+                                                onChange={(v) => updateItem(item.id, { periodicidad: v as PlanItemForm['periodicidad'] })}
                                                 options={[
                                                     { value: 'diaria', label: 'Diaria (lunes a viernes)' },
                                                     { value: 'semanal', label: 'Semanal' },
@@ -249,7 +270,7 @@ export default function ActivityPlanificar() {
                                                 ariaLabel={`Tipo de trabajo del ítem ${index + 1}`}
                                                 placeholder="Todos / no aplica"
                                                 value={item.tipoTrabajo}
-                                                onChange={(v) => updateItem(index, { tipoTrabajo: v })}
+                                                onChange={(v) => updateItem(item.id, { tipoTrabajo: v })}
                                                 options={[
                                                     { value: '', label: 'Todos / no aplica' },
                                                     ...Object.entries(TIPOS_TRABAJO).map(([value, label]) => ({ value, label })),
@@ -259,38 +280,29 @@ export default function ActivityPlanificar() {
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                                             <label className="form-label">Hora por defecto</label>
                                             <input className="form-input" type="time" value={item.horaInicio}
-                                                onChange={(e) => updateItem(index, { horaInicio: e.target.value })} />
+                                                onChange={(e) => updateItem(item.id, { horaInicio: e.target.value })} />
                                         </div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                                             <label className="form-label">Título base</label>
                                             <input className="form-input" value={item.tituloBase}
                                                 placeholder={typeInfo?.label || 'Título de la actividad'}
-                                                onChange={(e) => updateItem(index, { tituloBase: e.target.value })} />
+                                                onChange={(e) => updateItem(item.id, { tituloBase: e.target.value })} />
                                         </div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                                             <label className="form-label">Ubicación por defecto</label>
                                             <input className="form-input" value={item.ubicacion}
                                                 placeholder="Ej: Frente de obra"
-                                                onChange={(e) => updateItem(index, { ubicacion: e.target.value })} />
+                                                onChange={(e) => updateItem(item.id, { ubicacion: e.target.value })} />
                                         </div>
                                     </div>
 
                                     <div>
+                                        <p className="form-label">Responsables <span style={{ color: 'var(--accent-text)' }}>*</span></p>
                                         <p className="ap-item-hint">
                                             Elige solo a quienes les corresponde esta actividad. Se genera un borrador
                                             por día para cada responsable.
                                         </p>
-                                        <WorkerPicker
-                                            label="Responsables"
-                                            variant="flat"
-                                            compact
-                                            workers={workers}
-                                            selected={item.responsables}
-                                            onToggle={(personaId) => toggleResponsable(index, personaId)}
-                                            search={search[index] || ''}
-                                            onSearchChange={(v) => setSearch((prev) => ({ ...prev, [index]: v }))}
-                                            maxHeight={170}
-                                        />
+                                        <Responsables lista={lista} onCambio={(responsables) => updateItem(item.id, { responsables })} />
                                     </div>
                                 </div>
                             );
@@ -301,7 +313,7 @@ export default function ActivityPlanificar() {
                         type="button"
                         className="btn btn-secondary"
                         style={{ marginTop: 'var(--space-4)' }}
-                        onClick={() => setItems((prev) => [...prev, { ...emptyPlanItem }])}
+                        onClick={() => setItems((prev) => [...prev, nuevoItem()])}
                     >
                         <FiPlus size={14} /> Agregar otro ítem
                     </button>
@@ -332,6 +344,7 @@ export default function ActivityPlanificar() {
                 }
                 .ap-item-remove:hover { color: var(--danger-alerta); background: var(--surface-hover); }
                 .ap-item-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+                .ap-item .sp { --vuelo: var(--space-3); }
                 .ap-item-hint { font-size: 11.5px; color: var(--text-muted); margin: 0 0 var(--space-2); line-height: 1.5; }
                 @media (max-width: 760px) {
                     .ap-item-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }

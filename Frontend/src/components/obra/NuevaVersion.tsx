@@ -99,6 +99,16 @@ export default function NuevaVersion({ tenantId, obraId = null, documento, onCer
     // Mientras las personas no cargan (o si no se pudo), firman las mismas de antes.
     const firmantes = preelegidos ? seleccion.ids : [...anteriores.keys()];
 
+    // "Toda la obra" o un cargo abarcarían de golpe a gente de otras obras: quienes
+    // ya estaban elegidos quedan uno por uno, y desde ahí se agrega a los demás.
+    const cambiarAlcance = (empresa: boolean) => {
+        if (seleccion.ids.length > 0 || (seleccion.modo && !esGrupo(seleccion.modo))) {
+            setPersonas(seleccion.ids);
+            setModo('personalizado');
+        }
+        setTodaLaEmpresa(empresa);
+    };
+
     const alternar = (id: EntidadRevision) => setParticipantes((prev) =>
         (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
@@ -244,7 +254,7 @@ export default function NuevaVersion({ tenantId, obraId = null, documento, onCer
                     {obraId && (
                         <label className="ce-otras">
                             <span className="sf-interruptor">
-                                <input type="checkbox" role="switch" checked={todaLaEmpresa} onChange={(e) => setTodaLaEmpresa(e.target.checked)} />
+                                <input type="checkbox" role="switch" checked={todaLaEmpresa} onChange={(e) => cambiarAlcance(e.target.checked)} />
                             </span>
                             Incluir personas de otras obras
                         </label>

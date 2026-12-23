@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { LuCalendarPlus, LuChevronDown } from 'react-icons/lu';
 import { Modal, Select, SegmentedControl } from '../ui';
-import WorkerPicker from '../actividades/WorkerPicker';
+import SelectorAsistentes from '../actividades/SelectorAsistentes';
 import PlanificacionDiariaForm from '../actividades/PlanificacionDiariaForm';
 import PermisosTrabajoForm from '../actividades/PermisosTrabajoForm';
 import { useNuevaActividad, formActividadInicial, TIPOS_CON_PLANIFICACION, TIPOS_CON_PERMISOS } from '../../hooks/useNuevaActividad';
 import { ACTIVITY_TYPES, CAPACITACION_SUBTIPOS, FRECUENCIA_OPCIONES, labelFrecuencia } from '../../utils/actividadCatalogos';
+import { useSeleccionPersonas } from '../../hooks/useSeleccionPersonas';
+import { faltaElegir } from '../../utils/gruposPersonas';
 import { useCargoCatalog } from '../../hooks/useCargoCatalog';
 import PersonaAsignada from './PersonaAsignada';
 
@@ -32,18 +34,22 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
     const { form, setForm, workers, cargandoWorkers, catalogos, permisosDef, enviando } = act;
     const [participa, setParticipa] = useState<Participa>('asistente');
     const [error, setError] = useState('');
-    const [busqueda, setBusqueda] = useState('');
-    const [verTodaLaObra, setVerTodaLaObra] = useState(false);
+    // A quiénes más se convoca: ni la persona de la ficha, que ya participa, ni quien dicta.
+    const otros = useSeleccionPersonas({
+        obraId,
+        lista: { workers, carga: act.cargaWorkers, reintentar: act.reintentarWorkers },
+        soloActivas: true,
+        sinPersonas: [persona.personaId, form.relatorId].filter(Boolean),
+    });
     const [abierto, setAbierto] = useState<{ convocados: boolean; mas: boolean }>({ convocados: false, mas: false });
 
     // Cada apertura parte de cero, con la persona ya convocada.
     useEffect(() => {
         if (!isOpen) return;
-        setForm({ ...formActividadInicial(), asistentesRequeridos: [persona.personaId] });
+        setForm(formActividadInicial());
+        otros.reiniciar();
         setParticipa('asistente');
         setError('');
-        setBusqueda('');
-        setVerTodaLaObra(false);
         setAbierto({ convocados: false, mas: false });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, persona.personaId]);
@@ -52,17 +58,20 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
     // relatora o está convocada, nunca las dos cosas ni ninguna.
     const cambiarParticipa = (p: Participa) => {
         setParticipa(p);
-        setForm((prev) => {
-            const otros = prev.asistentesRequeridos.filter((id) => id !== persona.personaId);
-            return p === 'relator'
-                ? { ...prev, relatorId: persona.personaId, asistentesRequeridos: otros }
-                : { ...prev, relatorId: prev.relatorId === persona.personaId ? '' : prev.relatorId, asistentesRequeridos: [persona.personaId, ...otros] };
-        });
+        setForm((prev) => ({
+            ...prev,
+            relatorId: p === 'relator' ? persona.personaId : prev.relatorId === persona.personaId ? '' : prev.relatorId,
+        }));
     };
 
     const enviar = async () => {
         setError('');
-        const r = await act.crear();
+        if (otros.modo && otros.ids.length === 0) {
+            setAbierto((a) => ({ ...a, convocados: true }));
+            setError(faltaElegir(otros.modo));
+            return;
+        }
+        const r = await act.crear(participa === 'asistente' ? [persona.personaId, ...otros.ids] : otros.ids);
         if (!r.ok) { setError(r.error); return; }
         onCreada(r);
     };
@@ -71,16 +80,10 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
         const w = workers.find((x) => x.personaId === id);
         return w ? `${w.nombre} ${w.apellido || ''}`.trim() : '';
     };
-    const otrosConvocados = form.asistentesRequeridos.filter((id) => id !== persona.personaId);
+    const otrosConvocados = otros.ids;
     const conPlanificacion = Boolean(catalogos) && TIPOS_CON_PLANIFICACION.includes(form.tipo);
     const conPermisos = TIPOS_CON_PERMISOS.includes(form.tipo) && Object.keys(permisosDef).length > 0;
     const permisosElegidos = form.permisosTrabajo.length;
-
-    // Para convocar a más: el grupo del relator (o toda la obra), sin la
-    // persona de la ficha ni el relator.
-    const grupo = act.grupoDelRelator(form.relatorId);
-    const candidatos = (verTodaLaObra || !grupo.scoped ? workers : grupo.list)
-        .filter((w) => w.personaId !== persona.personaId && w.personaId !== form.relatorId);
 
     const resumenFrecuencia = form.frecuencia === 'unica' ? 'Una sola vez' : `Se repite ${labelFrecuencia(form.frecuencia)}${form.repetirHasta ? ` hasta el ${form.repetirHasta}` : ''}`;
     const resumenMas = [resumenFrecuencia, conPermisos ? (permisosElegidos ? `${permisosElegidos} ${permisosElegidos === 1 ? 'permiso' : 'permisos'} de trabajo` : 'sin permisos de trabajo') : null].filter(Boolean).join(' · ');
@@ -224,11 +227,7 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
                                     placeholder={cargandoWorkers ? 'Cargando personas de la obra…' : 'Quién dicta la actividad'}
                                     searchable
                                     value={form.relatorId}
-                                    onChange={(v) => setForm((prev) => ({
-                                        ...prev, relatorId: v,
-                                        // Quien dicta no queda además convocado.
-                                        asistentesRequeridos: prev.asistentesRequeridos.filter((id) => id !== v),
-                                    }))}
+                                    onChange={(v) => setForm((prev) => ({ ...prev, relatorId: v }))}
                                     options={workers
                                         .filter((w) => w.personaId !== persona.personaId)
                                         .map((w) => ({ value: w.personaId, label: `${w.nombre} ${w.apellido || ''}`.trim(), description: nombreCargo(w.cargo) || undefined }))}
@@ -258,21 +257,12 @@ export default function ProgramarActividadModal({ isOpen, onClose, persona, obra
                     otrosConvocados.length
                         ? `${otrosConvocados.length} más: ${otrosConvocados.slice(0, 3).map(nombre).filter(Boolean).join(', ')}${otrosConvocados.length > 3 ? '…' : ''}`
                         : participa === 'relator' ? `Nadie convocado aún · ${persona.nombre} dicta la actividad` : `Solo ${persona.nombre} por ahora`,
-                    <WorkerPicker
-                        label="Convocados"
-                        variant="flat"
-                        workers={candidatos}
-                        selected={form.asistentesRequeridos}
-                        onToggle={act.alternarAsistente}
-                        search={busqueda}
-                        onSearchChange={setBusqueda}
-                        maxHeight={220}
-                        emptyMessage={workers.length <= 1 ? 'No hay más personas asignadas a esta obra.' : 'El grupo de este relator no tiene más personas. Usa «Ver toda la obra».'}
-                        headerActions={grupo.scoped ? (
-                            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVerTodaLaObra((v) => !v)}>
-                                {verTodaLaObra ? 'Ver solo su grupo' : 'Ver toda la obra'}
-                            </button>
-                        ) : undefined}
+                    <SelectorAsistentes
+                        seleccion={otros}
+                        workers={workers}
+                        relatorId={form.relatorId}
+                        yaConvocada={participa === 'asistente' ? persona.nombre : undefined}
+                        onCambio={() => setError('')}
                     />,
                 )}
 

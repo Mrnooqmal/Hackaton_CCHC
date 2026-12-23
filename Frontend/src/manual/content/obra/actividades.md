@@ -65,9 +65,12 @@ calendario.
 
 ![Formulario de Nueva Actividad con los campos de tipo, relator y fecha](/img/actividades/nueva-actividad.png)
 
-> Por defecto el selector de asistentes muestra **el grupo del relator** (su cuadrilla o
-> las cuadrillas de sus supervisores vinculados). Si necesitas convocar a más personas,
-> activa la opción de **ver toda la obra**.
+Los asistentes se eligen por **Toda la obra**, **Por rol**, **Por cargo**, **Por cuadrilla** o
+**Personas específicas**. Al marcar un grupo se despliegan sus personas y puedes quitar a quien
+no corresponda. El relator no aparece en la lista: quien dicta no queda además convocado.
+
+> Si el relator tiene gente a cargo (su cuadrilla, o las de sus supervisores vinculados),
+> **Convocar al equipo de…** los suma a todos de una vez.
 
 ### Planificación diaria (charlas y ART)
 
@@ -122,8 +125,8 @@ mes**:
    - **Tipo de trabajo** (etapa constructiva: excavación, obra gruesa, terminaciones,
      entrega) — para diferenciar la planificación según el trabajo real de cada supervisor.
    - **Responsables** — solo las personas a las que corresponde esa actividad (ej.: la
-     inspección de andamios se asigna únicamente a quienes la realizan). Puedes seleccionar
-     varios supervisores a la vez.
+     inspección de andamios se asigna únicamente a quienes la realizan). Se eligen **Por rol**
+     (por ejemplo, todos los supervisores), **Por cargo** o como **Personas específicas**.
    - **Título base**, **hora** y **ubicación** por defecto *(opcionales)* — quedan
      pre-llenados en cada día.
 3. Toca **Generar planificación**.

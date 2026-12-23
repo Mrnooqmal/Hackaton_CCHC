@@ -98,7 +98,8 @@ pestañas:
   está convocada o que dicta, y encuestas sin responder, de cualquier obra. Cada una desaparece de
   la lista cuando la completa; si una fecha límite ya pasó, aparece como **Atrasado**. En **Asignar contenido** le creas, sin salir de la ficha, un **Documento
   para firmar** o una **Actividad** (participa como asistente o como
-  relator; puedes convocar a más personas). El documento lleva los mismos campos que el
+  relator; en **Convocar a más personas** sumas a otras de la obra, por rol, cargo, cuadrilla o una
+  por una). El documento lleva los mismos campos que el
   **Repositorio** (tipo de documento, título, descripción y archivo), se guarda en el repositorio
   de la obra que estás viendo y queda asignado a la persona para que lo firme; puedes darle una
   fecha límite. La actividad también queda en esa obra.

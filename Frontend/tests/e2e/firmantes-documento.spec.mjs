@@ -242,3 +242,30 @@ test('Nueva versión: un firmante anterior de otra obra sigue elegido; al volver
     await otras.uncheck();
     await expect(panel(page)).toContainText('La firma 1 persona');
 });
+
+test('Nueva versión: incluir a personas de otras obras no suma a nadie por su cuenta', async ({ page }) => {
+    await preparar(page, { requisitos: vencidos, documentos: [vigente([asignacion(1, 'Antonio Soto', 'firmado')])] });
+    await abrirVersion(page);
+    const otras = panel(page).getByRole('switch', { name: 'Incluir personas de otras obras' });
+    const mario = panel(page).getByRole('checkbox', { name: /^Mario Gil/ });
+    await expect(otras).not.toBeChecked();
+
+    await panel(page).getByRole('radio', { name: 'Toda la obra' }).check();
+    await expect(panel(page)).toContainText('La firman 4 personas');
+    await otras.check();
+    await expect(panel(page).getByRole('radio', { name: 'Personas específicas' })).toBeChecked();
+    await expect(mario).not.toBeChecked();
+    await expect(panel(page)).toContainText('La firman 4 personas');
+    await mario.check();
+    await expect(panel(page)).toContainText('La firman 5 personas');
+    await otras.uncheck();
+    await expect(panel(page)).toContainText('La firman 4 personas');
+
+    // Un cargo tampoco crece: Mario también es carpintero, en la otra obra.
+    await panel(page).getByRole('radio', { name: 'Por cargo' }).check();
+    await panel(page).getByRole('checkbox', { name: /^Carpintero/ }).check();
+    await expect(panel(page)).toContainText('La firman 2 personas');
+    await otras.check();
+    await expect(mario).not.toBeChecked();
+    await expect(panel(page)).toContainText('La firman 2 personas');
+});

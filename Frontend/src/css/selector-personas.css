@@ -107,6 +107,12 @@
 
 .sp-enlace:focus-visible, .sp-desplegar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.sp-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-bottom: var(--space-2); }
+
+.sp-acciones .sp-enlace { min-height: 36px; }
+
+.sp-quitar { margin-left: auto; }
+
 /* En un modal o un panel lateral no hay encabezado ni pie de página que esquivar, y hay menos margen. */
 .modal .sp, .ui-drawer-panel .sp { --vuelo: var(--space-3); }
 

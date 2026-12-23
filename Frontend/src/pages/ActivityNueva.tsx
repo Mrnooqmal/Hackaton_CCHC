@@ -3,11 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useObraContext } from '../context/ObraContext';
 import { useToast } from '../context/ToastContext';
 import { FormPage, FieldSection, PageHeader, Select, SegmentedControl } from '../components/ui';
-import WorkerPicker from '../components/actividades/WorkerPicker';
+import SelectorAsistentes from '../components/actividades/SelectorAsistentes';
 import PlanificacionDiariaForm from '../components/actividades/PlanificacionDiariaForm';
 import PermisosTrabajoForm from '../components/actividades/PermisosTrabajoForm';
 import { ACTIVITY_TYPES, CAPACITACION_SUBTIPOS, FRECUENCIA_OPCIONES, labelFrecuencia } from '../utils/actividadCatalogos';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
+import { useSeleccionPersonas } from '../hooks/useSeleccionPersonas';
+import { faltaElegir } from '../utils/gruposPersonas';
+import { plural } from '../utils/plural';
 import { useNuevaActividad, TIPOS_CON_PLANIFICACION, TIPOS_CON_PERMISOS } from '../hooks/useNuevaActividad';
 
 export default function ActivityNueva() {
@@ -18,15 +21,14 @@ export default function ActivityNueva() {
     const { nombreCargo } = useCargoCatalog();
 
     // Formulario, catálogos, trabajadores y envío: compartidos con la ficha de la persona.
-    const { form, setForm, workers, catalogos, permisosDef, enviando: submitting, grupoDelRelator, alternarAsistente: toggleAttendee, crear } =
+    const { form, setForm, workers, cargaWorkers, reintentarWorkers, catalogos, permisosDef, enviando: submitting, crear } =
         useNuevaActividad(selectedObraId, {
             onErrorCatalogos: () => toast.error('No se pudieron cargar los catálogos de actividades. Recarga la página para crear charlas o ART.'),
         });
-    // Filtrado de asistentes por relator: por defecto se muestra solo su grupo
-    // (su cuadrilla, o las cuadrillas de sus supervisores). El toggle expande
-    // a toda la obra por si algún vínculo no está cargado.
-    const [verTodaLaObra, setVerTodaLaObra] = useState(false);
-    const [attendeeSearch, setAttendeeSearch] = useState('');
+    // Quien dicta no queda además convocado.
+    const convocados = useSeleccionPersonas({
+        lista: { workers, carga: cargaWorkers, reintentar: reintentarWorkers }, soloActivas: true, sinPersonas: [form.relatorId],
+    });
     const [error, setError] = useState('');
 
     // Prefill: desde el panel del día del calendario (solo la fecha) o desde
@@ -40,9 +42,10 @@ export default function ActivityNueva() {
                 tipo: 'CAPACITACION',
                 subtipo: prefill.subtipo || 'OTRA',
                 titulo: prefill.titulo || '',
-                asistentesRequeridos: [prefill.personaId],
                 kitItemKey: prefill.kitItemKey || '',
             }));
+            convocados.setModo('personalizado');
+            convocados.setPersonas([prefill.personaId]);
         } else if (prefill.fecha) {
             setForm((prev) => ({ ...prev, fecha: prefill.fecha }));
         }
@@ -50,17 +53,12 @@ export default function ActivityNueva() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const visibleWorkersFor = (relatorId: string) => {
-        const s = grupoDelRelator(relatorId);
-        if (verTodaLaObra || !s.scoped) return { list: workers, scoped: s.scoped };
-        return s;
-    };
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (submitting) return;
         setError('');
-        const r = await crear();
+        if (convocados.modo && convocados.ids.length === 0) { setError(faltaElegir(convocados.modo)); return; }
+        const r = await crear(convocados.ids);
         if (!r.ok) { setError(r.error); return; }
         toast.success(r.serie ? `${r.count} actividades creadas (serie ${labelFrecuencia(form.frecuencia)})` : 'Actividad creada correctamente');
         navigate('/activities');
@@ -73,8 +71,6 @@ export default function ActivityNueva() {
             </div>
         );
     }
-
-    const { list: visibles, scoped } = visibleWorkersFor(form.relatorId);
 
     return (
         <>
@@ -98,7 +94,9 @@ export default function ActivityNueva() {
                             </span>
                         ) : (
                             <span style={{ marginRight: 'auto', fontSize: '12px', color: 'var(--text-muted)' }}>
-                                Se notifica a cada convocado al programarse.
+                                {convocados.ids.length > 0
+                                    ? `Se avisa a ${plural(convocados.ids.length, 'persona convocada', 'personas convocadas')} al programarse.`
+                                    : 'Se notifica a cada convocado al programarse.'}
                             </span>
                         )}
                         <button type="button" className="btn btn-secondary" onClick={() => navigate('/activities')}>
@@ -270,28 +268,7 @@ export default function ActivityNueva() {
                 {/* Asistentes requeridos */}
                 <FieldSection title="Asistentes requeridos" inline description="Opcional. Quedan convocados y reciben el aviso al programarse.">
                     <div style={{ gridColumn: '1 / -1' }}>
-                        <WorkerPicker
-                            label="Convocados"
-                            variant="flat"
-                            workers={visibles}
-                            selected={form.asistentesRequeridos}
-                            onToggle={toggleAttendee}
-                            search={attendeeSearch}
-                            onSearchChange={setAttendeeSearch}
-                            maxHeight={220}
-                            emptyMessage={
-                                workers.length === 0
-                                    ? 'No hay trabajadores asignados a esta obra.'
-                                    : 'Este relator no tiene trabajadores en su grupo. Usa «Ver toda la obra» para elegir de todos modos.'
-                            }
-                            headerActions={
-                                scoped ? (
-                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setVerTodaLaObra((v) => !v)}>
-                                        {verTodaLaObra ? 'Ver solo su grupo' : 'Ver toda la obra'}
-                                    </button>
-                                ) : undefined
-                            }
-                        />
+                        <SelectorAsistentes seleccion={convocados} workers={workers} relatorId={form.relatorId} onCambio={() => setError('')} />
                     </div>
                 </FieldSection>
             </FormPage>

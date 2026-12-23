@@ -145,8 +145,9 @@ test('El reporte de incidente guarda el nombre del cargo, y uno antiguo con cód
 test('Nueva actividad lista a los trabajadores con el nombre de su cargo y pide el catálogo una vez', async ({ page }) => {
     const { pedidosDeCargos } = await enObra(page);
     await page.goto('/activities/nueva');
-    await expect(page.locator('.wp').getByText(/Jefe de grúa/)).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.wp').getByText(/Carpintero de obra gruesa/)).toBeVisible();
+    await page.getByRole('radio', { name: 'Personas específicas' }).check({ timeout: 10000 });
+    await expect(page.locator('.sp-personas').getByText(/Jefe de grúa/)).toBeVisible();
+    await expect(page.locator('.sp-personas').getByText(/Carpintero de obra gruesa/)).toBeVisible();
     await expect(page.getByText('JEFE_GRUA')).toHaveCount(0);
     expect(pedidosDeCargos()).toBe(1);
 });

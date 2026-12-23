@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
     activitiesApi, tenantsApi, workersApi,
     type CatalogosActividad, type PermisosTrabajoDef, type PermisoTrabajo,
@@ -6,6 +6,7 @@ import {
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { hoyISO } from '../utils/seguimientoActividad';
+import type { CargaPersonas } from './useSeleccionPersonas';
 
 // Crear una actividad: estado del formulario, catálogos, trabajadores de la
 // obra y el envío con sus validaciones. Lo usan la página "Nueva actividad" y
@@ -21,7 +22,6 @@ export const formActividadInicial = () => ({
     horaInicio: new Date().toTimeString().slice(0, 5),
     horaFin: '',
     ubicacion: '',
-    asistentesRequeridos: [] as string[],
     // Periodicidad: 'unica' (sin repetición) o repetir hasta una fecha.
     frecuencia: 'unica' as 'unica' | 'diaria' | 'semanal' | 'mensual',
     repetirHasta: '',
@@ -44,21 +44,23 @@ export const TIPOS_CON_PERMISOS = ['CHARLA_5MIN', 'ART'];
 export function useNuevaActividad(obraId: string | null | undefined, { onErrorCatalogos }: { onErrorCatalogos?: () => void } = {}) {
     const { user } = useAuth();
     const [workers, setWorkers] = useState<Worker[]>([]);
-    const [cargandoWorkers, setCargandoWorkers] = useState(false);
+    const [carga, setCarga] = useState<CargaPersonas>('cargando');
     const [catalogos, setCatalogos] = useState<CatalogosActividad | null>(null);
     const [permisosDef, setPermisosDef] = useState<PermisosTrabajoDef>({});
     const [form, setForm] = useState<FormActividad>(formActividadInicial);
     const [enviando, setEnviando] = useState(false);
 
-    useEffect(() => {
+    const cargarWorkers = useCallback(() => {
         if (!obraId) { setWorkers([]); return; }
         let vivo = true;
-        setCargandoWorkers(true);
+        setCarga('cargando');
         workersApi.list({ obraId }).then((res) => {
-            if (vivo && res.success && res.data) setWorkers(res.data);
-        }).catch(() => {}).finally(() => { if (vivo) setCargandoWorkers(false); });
+            if (!vivo) return;
+            if (res.success && res.data) { setWorkers(res.data); setCarga('lista'); } else setCarga('fallo');
+        }).catch(() => { if (vivo) setCarga('fallo'); });
         return () => { vivo = false; };
     }, [obraId]);
+    useEffect(() => cargarWorkers(), [cargarWorkers]);
 
     useEffect(() => {
         if (!user?.tenantId) return;
@@ -71,38 +73,8 @@ export function useNuevaActividad(obraId: string | null | undefined, { onErrorCa
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user?.tenantId]);
 
-    // Trabajadores visibles para un relator: si es supervisor, su cuadrilla; si
-    // es prevencionista, los supervisores a su cargo y las cuadrillas de ellos.
-    // Si el relator está por encima de la cadena o no hay vínculos cargados,
-    // se muestra toda la obra.
-    const grupoDelRelator = (relatorId: string): { list: Worker[]; scoped: boolean } => {
-        if (!relatorId) return { list: workers, scoped: false };
-        const asigOf = (w: Worker) => (w.asignaciones || []).find((a) => a.obraId === obraId);
-        const supsDelPrev = new Set(
-            workers.filter((w) => asigOf(w)?.prevencionistaPersonaId === relatorId).map((w) => w.personaId)
-        );
-        const list = workers.filter((w) => {
-            const a = asigOf(w);
-            if (!a) return false;
-            if (a.supervisorPersonaId === relatorId) return true;
-            if (supsDelPrev.has(w.personaId)) return true;
-            if (a.supervisorPersonaId && supsDelPrev.has(a.supervisorPersonaId)) return true;
-            return false;
-        });
-        return list.length ? { list, scoped: true } : { list: workers, scoped: false };
-    };
-
-    const alternarAsistente = (personaId: string) => {
-        setForm((prev) => ({
-            ...prev,
-            asistentesRequeridos: prev.asistentesRequeridos.includes(personaId)
-                ? prev.asistentesRequeridos.filter((id) => id !== personaId)
-                : [...prev.asistentesRequeridos, personaId],
-        }));
-    };
-
-    /** Valida y crea. Devuelve los datos creados (una o una serie) o un mensaje de error. */
-    const crear = async (): Promise<{ ok: true; serie: boolean; count: number } | { ok: false; error: string }> => {
+    /** Valida y crea, con quienes se convoca. Devuelve los datos creados (una o una serie) o un mensaje de error. */
+    const crear = async (asistentesRequeridos: string[]): Promise<{ ok: true; serie: boolean; count: number } | { ok: false; error: string }> => {
         if (!obraId) return { ok: false, error: 'Selecciona una obra antes de crear una actividad.' };
         if (!form.titulo.trim()) return { ok: false, error: 'El título es obligatorio.' };
         if (!form.relatorId) return { ok: false, error: 'Debes asignar un relator.' };
@@ -110,7 +82,7 @@ export function useNuevaActividad(obraId: string | null | undefined, { onErrorCa
         if (TIPOS_CON_PERMISOS.includes(form.tipo) && !catalogos) {
             return { ok: false, error: 'No se pudieron cargar los catálogos de actividades. Recarga la página para crear charlas o ART.' };
         }
-        const payload: any = { ...form, obraId };
+        const payload: any = { ...form, asistentesRequeridos, obraId };
         // El subtipo solo aplica a capacitaciones.
         if (payload.tipo !== 'CAPACITACION') delete payload.subtipo;
         // La evaluación viaja como bloque; los flags del form no son del API.
@@ -153,5 +125,5 @@ export function useNuevaActividad(obraId: string | null | undefined, { onErrorCa
         }
     };
 
-    return { form, setForm, workers, cargandoWorkers, catalogos, permisosDef, enviando, grupoDelRelator, alternarAsistente, crear };
+    return { form, setForm, workers, cargandoWorkers: !!obraId && carga === 'cargando', cargaWorkers: carga, reintentarWorkers: cargarWorkers, catalogos, permisosDef, enviando, crear };
 }
