@@ -4,7 +4,7 @@ updates:
     directory: /Backend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     target-branch: pruebas
     groups:
       aws-sdk:
@@ -13,16 +13,17 @@ updates:
     directory: /Frontend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     target-branch: pruebas
   - package-ecosystem: npm
     directory: /Consola
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     target-branch: pruebas
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    open-pull-requests-limit: 0
     target-branch: pruebas
