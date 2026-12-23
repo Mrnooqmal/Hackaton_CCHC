@@ -94,7 +94,7 @@ async function revisarRevisionDocumental(ahora = new Date()) {
 
     const res = await docClient.send(new ScanCommand({ TableName: DOCUMENTS_TABLE }));
     const docs = (res.Items || []).filter(d =>
-        TIPOS_REVISION_ANUAL.has(d.tipo) && d.estado !== 'anulado');
+        TIPOS_REVISION_ANUAL.has(d.tipo) && d.estado !== 'anulado' && !d.eliminado);
 
     // Agrupar por (tenant, tipo).
     const grupos = new Map();

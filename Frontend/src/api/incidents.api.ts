@@ -101,6 +101,9 @@ export interface Incident {
     altoPotencial?: boolean;
     triaje?: TriajeDelCaso | null;
     anonimizadoEl?: string | null;
+    eliminado?: { en: string; por: string };
+    motivoEliminacion?: string;
+    eliminacionReservada?: boolean;
     cierre?: { comentario: string; cerradoPor: string; cerradoEn: string; causa?: string } | null;
     reclasificacion?: {
         tipoOriginal: string;
@@ -325,6 +328,19 @@ export interface IncidentStatsParams {
     masaLaboral?: number;
 }
 
+export interface IncidenteEliminado {
+    incidentId: string;
+    fecha?: string;
+    tipo?: string;
+    clasificacion?: string;
+    gravedad?: string;
+    obraId?: string | null;
+    descripcion?: string;
+    eliminado: { en: string; por: string };
+    motivoEliminacion?: string;
+    restriccion: 'reservado' | 'anonimizado' | null;
+}
+
 export const incidentsApi = {
     create: (data: CreateIncidentData) =>
         apiRequest<Incident>('/incidents', {
@@ -400,6 +416,15 @@ export const incidentsApi = {
             method: 'PUT',
             body: JSON.stringify({ motivo }),
         }),
+
+    eliminar: (id: string, motivo: string, password: string) =>
+        apiRequest<void>(`/incidents/${id}/eliminar`, { method: 'POST', body: JSON.stringify({ motivo, password }) }),
+
+    restaurar: (id: string) =>
+        apiRequest<void>(`/incidents/${id}/restaurar`, { method: 'PUT' }),
+
+    getPapelera: () =>
+        apiRequest<{ incidents: IncidenteEliminado[] }>('/incidents/papelera'),
 
     getCasosResumen: (obraId: string) =>
         apiRequest<CasoResumen[]>(`/incidents/casos-resumen?obraId=${encodeURIComponent(obraId)}`),

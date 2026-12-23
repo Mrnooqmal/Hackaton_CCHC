@@ -12,6 +12,8 @@ import ClasificacionDelCaso from '../components/ClasificacionDelCaso';
 import MedidasAnteriores from '../components/MedidasAnteriores';
 import CierreDelCaso from '../components/CierreDelCaso';
 import ReclasificarComoHallazgo from '../components/ReclasificarComoHallazgo';
+import EliminarCaso from '../components/EliminarCaso';
+import { ETIQUETA_TIPO } from '../utils/etiquetaTipoCaso';
 import AgregarFotosAlCaso from '../components/AgregarFotosAlCaso';
 import {
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
@@ -23,12 +25,6 @@ interface EstadoNavegacion {
     fotosSinAdjuntar?: number;
 }
 
-const ETIQUETA_TIPO: Record<Incident['tipo'], string> = {
-    accidente: 'Accidente',
-    incidente: 'Incidente',
-    condicion_subestandar: 'Condición subestándar',
-    accion_subestandar: 'Acción subestándar',
-};
 
 type Etapa = 'recibido' | 'en_curso' | 'cerrado';
 
@@ -115,7 +111,10 @@ export default function IncidentDetalle() {
     const loading = actual === null;
     const incidente = actual?.incidente ?? null;
     const error = actual?.error ?? '';
-    const breadcrumb = [{ label: 'Incidentes', to: '/incidents' }];
+    const eliminado = incidente?.eliminado;
+    const breadcrumb = eliminado
+        ? [{ label: 'Papelera', to: '/mi-empresa?tab=papelera' }]
+        : [{ label: 'Incidentes', to: '/incidents' }];
 
     if (loading) {
         return (
@@ -148,11 +147,12 @@ export default function IncidentDetalle() {
     const comentarioCierre = clase === 'hallazgo' && etapa === 'cerrado' ? incidente.gobernanza?.comentarioCierre : null;
     const siguiente = incidente.siguientePaso ?? calcularSiguientePaso(incidente);
     const cerrado = siguiente.paso === 'cerrado';
-    const puedeAgregarFotos = !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
+    const puedeAgregarFotos = !eliminado && !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
     const anonimizado = Boolean(incidente.anonimizadoEl);
     const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
     const cargoAfectado = nombreCargo(incidente.trabajador?.cargo);
     const mostrarAfectado = verPapeles && !anonimizado && clase === 'incidente' && (incidente.tipo === 'accidente' || Boolean(afectado));
+    const soloLectura = Boolean(eliminado) || anonimizado;
     const meToca = Boolean(siguiente.permiso) && verPapeles && hasPermission(siguiente.permiso as string);
 
     return (
@@ -161,7 +161,7 @@ export default function IncidentDetalle() {
                 banner
                 breadcrumb={breadcrumb}
                 title={navegacion.recienReportado ? `${nombreDelCaso} reportado` : `Detalle del ${nombreDelCaso.toLowerCase()}`}
-                actions={
+                actions={eliminado ? undefined :
                     <Link to="/incidents/reportar" state={{ clasificacion: clase }} className="btn btn-secondary">
                         Reportar otro
                     </Link>
@@ -178,7 +178,16 @@ export default function IncidentDetalle() {
                     />
                 )}
 
-                <section className="inc-ficha-sigue" aria-label="Qué sigue">
+                {eliminado && (
+                    <div className="alert alert-warning" role="status">
+                        <div>
+                            Este caso está en la papelera desde el {new Date(eliminado.en).toLocaleDateString('es-CL', { timeZone: 'America/Santiago', day: 'numeric', month: 'long', year: 'numeric' })} y es de solo lectura.
+                            {incidente.motivoEliminacion ? ` Motivo: ${incidente.motivoEliminacion}` : ''}
+                        </div>
+                    </div>
+                )}
+
+                {!eliminado && <section className="inc-ficha-sigue" aria-label="Qué sigue">
                     <span className="inc-ficha-sigue-icono"><FiArrowRight size={16} /></span>
                     <div>
                         <div className="inc-ficha-label">Qué sigue</div>
@@ -191,7 +200,7 @@ export default function IncidentDetalle() {
                             : verPapeles && <p className="inc-ficha-sigue-nota">Le toca a {QUIEN_HACE[siguiente.permiso] ?? 'otra persona'}: {siguiente.titulo.charAt(0).toLowerCase()}{siguiente.titulo.slice(1)}.</p>)}
                         {comentarioCierre && <p className="inc-ficha-sigue-nota">Comentario de cierre: {comentarioCierre}</p>}
                     </div>
-                </section>
+                </section>}
 
                 <section className="inc-ficha-card">
                     <div className="inc-ficha-cabecera">
@@ -239,6 +248,15 @@ export default function IncidentDetalle() {
                         <p className="inc-ficha-texto">{incidente.descripcion || 'Sin descripción registrada.'}</p>
                     </div>
 
+                    {eliminado && (incidente.cierre?.comentario || comentarioCierre) && (
+                        <div>
+                            <div className="inc-ficha-label">
+                                Cierre{incidente.cierre?.cerradoEn ? ` · ${new Date(incidente.cierre.cerradoEn).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' })}` : ''}
+                            </div>
+                            <p className="inc-ficha-texto">{incidente.cierre?.comentario || comentarioCierre}</p>
+                        </div>
+                    )}
+
                     <div>
                         <div className="inc-ficha-label">Medidas inmediatas</div>
                         {incidente.medidasInmediatas
@@ -271,21 +289,23 @@ export default function IncidentDetalle() {
                     </div>
                 </section>
 
-                {verPapeles && puedeClasificar && !cerrado && !anonimizado && (
+                {verPapeles && puedeClasificar && !cerrado && !soloLectura && (
                     <ClasificacionDelCaso key={`clasificacion-${incidente.updatedAt}`} incidente={incidente} onCambio={recargar} />
                 )}
 
-                {verPapeles && !anonimizado && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles} onCambio={recargar} />}
+                {verPapeles && !anonimizado && <PapelesDelCaso incidente={incidente} puedeSubir={puedeSubirPapeles && !eliminado} onCambio={recargar} />}
 
                 {verPapeles && <MedidasAnteriores incidente={incidente} />}
 
-                {verPapeles && !anonimizado && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
+                {verPapeles && !soloLectura && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
                 )}
 
-                {verPapeles && !anonimizado && puedeClasificar && !cerrado && clase === 'incidente' && (
+                {verPapeles && !soloLectura && puedeClasificar && !cerrado && clase === 'incidente' && (
                     <ReclasificarComoHallazgo key={`reclasificar-${incidente.updatedAt}`} incidente={incidente} onCambio={recargar} />
                 )}
+
+                {verPapeles && !soloLectura && hasPermission(PERMISSIONS.INCIDENTES_ELIMINAR) && <EliminarCaso incidente={incidente} />}
             </div>
         </div>
     );

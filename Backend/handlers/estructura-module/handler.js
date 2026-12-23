@@ -23,7 +23,7 @@ const { PERMISSIONS } = require('../../lib/permissions');
 const { success, error, created, cors } = require('../../lib/utils/response');
 const EP = require('../../lib/estructura-preventiva');
 const { resumenDelCaso } = require('../../lib/casos-servidor');
-const { casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { casosDeLaEmpresa, documentoVisible } = require('../../lib/incidentes-lectura');
 const { construirExport, renderHtml } = require('../../lib/completitud-export');
 
 const { QueryCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
@@ -79,7 +79,7 @@ const listarDocumentosTenant = async (tenantId) => {
             KeyConditionExpression: 'tenantId = :t',
             ExpressionAttributeValues: { ':t': tenantId },
         }));
-        return res.Items || [];
+        return (res.Items || []).filter(documentoVisible);
     } catch (err) {
         // Mismo criterio: sin documentos los requisitos quedan pendientes.
         registrarFallo('estructura.documentos', err);

@@ -79,8 +79,8 @@ Por defecto solo el **Administrador** tiene el permiso **Eliminar encuesta**.
 1. Abre la encuesta y toca **Eliminar**, arriba a la derecha.
 2. Confirma con **Eliminar encuesta**.
 
-Deja de aparecer para todos, también para quienes la tenían pendiente, y no se puede recuperar desde
-la plataforma. Las respuestas ya firmadas **se conservan** como respaldo. La **Ficha Básica de
+Deja de aparecer para todos, también para quienes la tenían pendiente. Queda en la **Papelera**
+de **Mi Empresa**, desde donde se puede restaurar. Las respuestas ya firmadas **se conservan** como respaldo. La **Ficha Básica de
 Salud** no se elimina: se deshabilita en **Mi Empresa**.
 ::::
 

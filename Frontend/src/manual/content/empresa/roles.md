@@ -34,6 +34,11 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 | **Aprobar y ejecutar supresiones** | Borra datos personales sin vuelta atrás. |
 | **Consultar la auditoría** | Muestra la actividad de todo el personal. |
 
+**Eliminar y restaurar** incidentes lo traen el administrador y el prevencionista. En las
+empresas creadas antes de este permiso hay que marcarlo en el rol del prevencionista. La
+**Papelera**, donde se ven y restauran, está en Mi Empresa y pide además **Ver Mi Empresa**; para
+los incidentes, también **Ver historial**.
+
 ## Los permisos son configurables
 
 Cada empresa puede **ajustar los permisos de cada rol** y crear roles nuevos desde
@@ -73,6 +78,7 @@ configuración.
 | Ver historial | Sí | Sí | Sí | Sí |  |
 | Reportar incidente | Sí | Sí | Sí | Sí |  |
 | Calificar accidente | Sí | Sí | Sí |  |  |
+| Eliminar y restaurar | Sí | Sí |  |  |  |
 | **Encuestas** | | | | | |
 | Crear encuesta | Sí | Sí | Sí |  |  |
 | Eliminar encuesta | Sí |  |  |  |  |

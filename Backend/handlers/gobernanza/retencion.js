@@ -23,6 +23,7 @@ const { s3Client } = require('../../lib/clients/s3');
 const { registrarFallo } = require('../../lib/degradacion');
 const { FUENTES, fuente } = require('../../lib/gobernanza/inventario');
 const { esClaveAnteriorDeIncidente } = require('../../lib/almacenamiento');
+const { particionDe } = require('../../lib/papelera/documentos');
 const { planDeRetencion, extensionesDeBloqueo, configDesdeEntorno, INDEFINIDO, sumarAnios } = require('../../lib/gobernanza/retencion');
 
 const tabla = (env) => process.env[env];
@@ -76,6 +77,9 @@ async function cargarEmpresa(tenantId) {
     for (const [env, params] of Object.entries(LECTURA)) {
         const p = params(tenantId);
         const encontrados = await consultarTodo({ TableName: tabla(env), ...p });
+        if (env === 'DOCUMENTS_TABLE') {
+            encontrados.push(...await consultarTodo({ TableName: tabla(env), ...params(particionDe(tenantId)) }));
+        }
         registros[env] = p.IndexName ? await completos(env, encontrados) : encontrados;
     }
     registros.PERSONAS_TABLE = registros.PERSONAS_TABLE.filter((it) => String(it.SK || '').startsWith('PERSONA#'));

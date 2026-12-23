@@ -1289,6 +1289,7 @@ functions:
 
   incidentsModule:
     handler: handlers/incidents-module/handler.incidentsHandler
+    timeout: 29
     events:
       - httpApi:
           path: /incidents

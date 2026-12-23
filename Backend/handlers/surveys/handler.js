@@ -24,6 +24,7 @@ const { TenantService } = require('../../lib/services/TenantService');
 const { consentimientoVigente } = require('../../lib/gobernanza/consentimiento');
 const auditoria = require('../../lib/gobernanza/auditoria');
 const { eventBus } = require('../../lib/events/EventBus');
+const { respuestasSinNombre } = require('../../lib/encuestas-resultados');
 const { FirmaService } = require('../../lib/services/FirmaService');
 const { ValeFirmaService } = require('../../lib/services/ValeFirmaService');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
@@ -63,21 +64,6 @@ const idDestinatario = (r) => r?.personaId || r?.workerId || null;
  * respondieron sin avisar que se vería a cada quien.
  */
 const esAnonima = (encuesta) => encuesta?.anonima !== false;
-
-/**
- * Las respuestas por pregunta, sin de quién son. Van ordenadas por su valor: en
- * el orden de los destinatarios, la posición diría quién respondió qué.
- */
-const respuestasSinNombre = (recipients) => {
-    const porPregunta = {};
-    for (const r of recipients) {
-        for (const { questionId, value } of r.responses || []) {
-            if (questionId) (porPregunta[questionId] ||= []).push(value);
-        }
-    }
-    Object.values(porPregunta).forEach((valores) => valores.sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true })));
-    return porPregunta;
-};
 
 /** La Ficha Básica de Salud de la empresa: sus respuestas son datos de salud. */
 const esFichaSalud = (encuesta) => encuesta?.surveyId === idEncuestaSalud(encuesta?.tenantId);

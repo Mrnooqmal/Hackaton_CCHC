@@ -71,6 +71,8 @@ const personasDeIncidente = (it, ctx = {}) => [
         it.gobernanza?.verificadoPor,
         it.triaje?.clasificadoPor, ...ids(it.triaje?.anteriores, 'clasificadoPor'),
         it.cierre?.cerradoPor,
+        it.eliminado?.por,
+        ...ids(it.historialPapelera, 'por'), ...ids(it.historialPapelera, 'restauradoPor'),
         ...ids(it.reaperturas, 'reabiertoPor'),
         ...(Array.isArray(it.reaperturas) ? it.reaperturas.map((r) => r?.cierreAnterior?.cerradoPor) : []),
         ...ids(it.medidasCorrectivas, 'creadaPor'), ...ids(it.medidasCorrectivas, 'editadaPor'),
@@ -83,6 +85,11 @@ const personasDeIncidente = (it, ctx = {}) => [
  * Cada fuente dice, para un ítem de su tabla, qué personas involucra
  * (`personasDe`) y qué archivos de S3 referencia (`archivosDe`).
  */
+const personasDelDocumento = (it) => [
+    ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
+    ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
+];
+
 const FUENTES = [
     {
         tabla: 'PERSONAS_TABLE',
@@ -107,10 +114,8 @@ const FUENTES = [
         finalidad: 'Acreditar la entrega, difusión y firma de la documentación exigida por el DS 44.',
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
-        personasDe: (it) => [
-            ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
-            ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
-        ],
+        personasDe: (it) => [...personasDelDocumento(it), ...uno(it.eliminado?.por)],
+        personasDePlazo: (it) => personasDelDocumento(it),
         archivosDe: (it) => [
             ...uno(it.s3Key), ...uno(it.archivoUrl && !/^https?:/.test(it.archivoUrl) ? it.archivoUrl : null),
             ...(Array.isArray(it.versiones) ? it.versiones.map((v) => v.s3Key).filter(Boolean) : []),
@@ -176,7 +181,7 @@ const FUENTES = [
         camposPersonales: [
             'cifrado', 'trabajadorNombre', 'trabajador', 'realizadoPor', 'reportadoPor', 'viewedBy', 'investigaciones',
             'descripcion', 'evidencias', 'documentos', 'papeles', 'firmaConfirmacion', 'reporteFlash',
-            'medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas',
+            'medidasInmediatas', 'medidasCorrectivas', 'gobernanza', 'triaje', 'cierre', 'reaperturas', 'motivoEliminacion', 'historialPapelera',
         ],
         marcadoresAlAnonimizar: (it) => ({
             ...(estaCerrado(it) ? { estado: 'cerrado' } : {}),
@@ -202,7 +207,8 @@ const FUENTES = [
         finalidad: 'Encuestas del programa preventivo y la ficha básica de salud que habilita cada empresa.',
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
-        personasDe: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId')],
+        personasDe: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId'), ...uno(it.eliminadaPor)],
+        personasDePlazo: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId')],
         archivosDe: () => [],
     },
     {

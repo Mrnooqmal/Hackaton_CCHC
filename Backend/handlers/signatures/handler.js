@@ -8,6 +8,7 @@ const { guardarTraza, conTraza } = require('../../lib/traza-sensible');
 const { verificarConLimite } = require('../../lib/limitePin');
 const { FirmaService } = require('../../lib/services/FirmaService');
 const signatureRequests = require('../signature-requests/handler');
+const { enPapelera } = require('../../lib/papelera/documentos');
 
 const SIGNATURES_TABLE = process.env.SIGNATURES_TABLE || 'Signatures';
 const DOCUMENTS_TABLE = process.env.DOCUMENTS_TABLE || 'Documents';
@@ -15,6 +16,7 @@ const { PersonaService } = require('../../lib/services/PersonaService');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { PERMISSIONS } = require('../../lib/permissions');
 const { normalizeRol } = require('../../lib/utils/validation');
+const { documentoVisible, TITULO_DE_CASO_ELIMINADO } = require('../../lib/incidentes-lectura');
 
 /**
  * Las firmas hechas con `FirmaService.crear` (documentos, actividades,
@@ -46,7 +48,7 @@ const conTituloDeReferencia = async (firmas, tenantId) => {
             let pedido = {
                 [tabla()]: {
                     Keys: lista.slice(i, i + 100).map((id) => ({ [clave]: id })),
-                    ProjectionExpression: '#k, titulo, tenantId',
+                    ProjectionExpression: '#k, titulo, tenantId, casoEliminado',
                     ExpressionAttributeNames: { '#k': clave },
                 },
             };
@@ -57,7 +59,8 @@ const conTituloDeReferencia = async (firmas, tenantId) => {
                 for (const item of r.Responses?.[tabla()] || []) {
                     // Solo títulos de la empresa de la sesión.
                     if (item.tenantId && tenantId && item.tenantId !== tenantId) continue;
-                    if (item.titulo) titulos[`${tipo}#${item[clave]}`] = item.titulo;
+                    const titulo = documentoVisible(item) ? item.titulo : TITULO_DE_CASO_ELIMINADO;
+                    if (titulo) titulos[`${tipo}#${item[clave]}`] = titulo;
                 }
                 pedido = r.UnprocessedKeys;
             }
@@ -195,6 +198,12 @@ module.exports.create = async (event) => {
             return error('Ya has firmado esta solicitud', 400);
         }
 
+        const documentoPedido = request.referenciaTipo === 'document' && (request.referenciaId || request.documentId);
+        if (documentoPedido) {
+            const { Item } = await docClient.send(new GetCommand({ TableName: DOCUMENTS_TABLE, Key: { documentId: documentoPedido } }));
+            if (enPapelera(Item)) return error('El documento de esta solicitud fue eliminado', 409);
+        }
+
         const now = new Date();
         const signatureId = uuidv4();
         const token = generateSignatureToken();
@@ -307,7 +316,8 @@ module.exports.create = async (event) => {
                             Key: { documentId: referencedDocumentId },
                             UpdateExpression: 'SET ' + parts.setClauses.join(', '),
                             ExpressionAttributeNames: parts.names,
-                            ExpressionAttributeValues: parts.values
+                            ConditionExpression: 'tenantId = :tenantDoc',
+                            ExpressionAttributeValues: { ...parts.values, ':tenantDoc': documentData.tenantId }
                         })
                     );
                 }

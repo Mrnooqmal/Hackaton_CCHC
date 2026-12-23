@@ -3,7 +3,12 @@ const { conMedidasNumeradas, conVistoPor } = require('./casos-servidor');
 
 const leido = (item) => conVistoPor(conMedidasNumeradas(item));
 
-async function casosDeLaEmpresa(dynamo, tabla, tenantId) {
+const vigente = (item) => !item.eliminado;
+
+const documentoVisible = (doc) => !doc.casoEliminado && !doc.eliminado;
+const TITULO_DE_CASO_ELIMINADO = 'Informe de un caso eliminado';
+
+async function casosDeLaEmpresa(dynamo, tabla, tenantId, { eliminados = false } = {}) {
     const items = [];
     let desde;
     do {
@@ -14,10 +19,10 @@ async function casosDeLaEmpresa(dynamo, tabla, tenantId) {
             ExpressionAttributeValues: { ':tenantId': tenantId },
             ...(desde ? { ExclusiveStartKey: desde } : {})
         }));
-        items.push(...(result.Items || []).map(leido));
+        items.push(...(result.Items || []).filter((i) => vigente(i) !== eliminados).map(leido));
         desde = result.LastEvaluatedKey;
     } while (desde);
     return items;
 }
 
-module.exports = { leido, casosDeLaEmpresa };
+module.exports = { leido, vigente, documentoVisible, TITULO_DE_CASO_ELIMINADO, casosDeLaEmpresa };

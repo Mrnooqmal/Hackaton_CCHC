@@ -271,8 +271,7 @@ test('elimina un documento sin firmas', async () => {
     const res = await handler.remove({ ...SESION, pathParameters: { id: 'd1' }, queryStringParameters: null });
 
     assert.equal(res.statusCode, 200);
-    assert.equal(store.deletes.length, 1, 'se envió el DeleteCommand');
-    assert.deepEqual(store.deletes[0].Key, { documentId: 'd1' });
+    assert.equal(store.deletes.length, 0, 'va a la papelera: no se borra');
 });
 
 test('no elimina un documento ya firmado', async () => {

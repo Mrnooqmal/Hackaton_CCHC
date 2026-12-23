@@ -19,6 +19,11 @@ test('un elemento que declara otra empresa se detecta (por tenantId o por clave 
     assert.equal(empresaAjena(marshall({ sinEmpresa: true }), T), null, 'sin empresa declarada no es ajeno (p. ej. la traza de una firma)');
 });
 
+test('lo que la empresa tiene en la papelera es suyo; lo de la papelera de otra, no', () => {
+    assert.equal(empresaAjena(marshall({ tenantId: `PAPELERA#${T}` }), T), null);
+    assert.equal(empresaAjena(marshall({ tenantId: `PAPELERA#${OTRA}` }), T), OTRA);
+});
+
 test('la huella cambia si cambia cualquier elemento o archivo, y no depende del orden', () => {
     const e = (sk) => ({ tabla: 'BuildAndServe-gobernanza-prod', clave: marshall({ tenantId: T, sk }) });
     const base = { elementos: [e('PLAN#1'), e('PLAN#2')], archivos: [{ bucket: 'b', Key: 'k', VersionId: 'v1' }] };

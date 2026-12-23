@@ -41,6 +41,7 @@ export const PERMISSIONS = {
     INCIDENTES_HISTORIAL: 'incidentes.historial',
     INCIDENTES_REPORTAR: 'incidentes.reportar',
     INCIDENTES_CALIFICAR_ACCIDENTE: 'incidentes.calificar_accidente',
+    INCIDENTES_ELIMINAR: 'incidentes.eliminar',
     // Encuestas
     ENCUESTAS_CREAR: 'encuestas.crear',
     // Por defecto solo el administrador: ningún preset lo trae.
@@ -129,6 +130,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
             { key: PERMISSIONS.INCIDENTES_HISTORIAL, label: 'Ver historial' },
             { key: PERMISSIONS.INCIDENTES_REPORTAR, label: 'Reportar incidente', nota: 'Reportar un hallazgo está siempre permitido.' },
             { key: PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, label: 'Calificar accidente' },
+            { key: PERMISSIONS.INCIDENTES_ELIMINAR, label: 'Eliminar y restaurar', nota: 'Nada se borra: los casos quedan en la papelera de Mi Empresa, que solo ve quien además tiene «Ver Mi Empresa». Requiere «Ver historial».' },
         ],
     },
     {
@@ -194,7 +196,7 @@ export const DEFAULT_ROLE_PRESETS: Record<string, PermissionKey[]> = {
         PERMISSIONS.REPOSITORIO_VER, PERMISSIONS.REPOSITORIO_SUBIR,
         PERMISSIONS.FIRMAS_CREAR,
         PERMISSIONS.INCIDENTES_ESTADISTICAS, PERMISSIONS.INCIDENTES_HISTORIAL, PERMISSIONS.INCIDENTES_REPORTAR,
-        PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE,
+        PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE, PERMISSIONS.INCIDENTES_ELIMINAR,
         PERMISSIONS.ENCUESTAS_CREAR,
         PERMISSIONS.ACTIVIDADES_VER, PERMISSIONS.ACTIVIDADES_CREAR, PERMISSIONS.ACTIVIDADES_PLANIFICAR,
         // El prevencionista es quien responde por los respaldos DS44 del EPP.

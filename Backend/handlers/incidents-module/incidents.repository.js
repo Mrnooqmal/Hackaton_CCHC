@@ -1,4 +1,6 @@
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
+const { particionDe } = require('../../lib/papelera/documentos');
+const { consultarPorTenant } = require('../../lib/utils/consultarPorTenant');
 const { DynamoDBDocumentClient, PutCommand, GetCommand, ScanCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -9,12 +11,12 @@ const {
     tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA, CAUSA_CIERRE_RECLASIFICACION,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
-const { leido, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
+const { leido, vigente, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
 const { rolDeEmpresa } = require('../../lib/rolesEmpresa');
 const { SNSClient, PublishCommand } = require('@aws-sdk/client-sns');
 const { v4: uuidv4 } = require('uuid');
 const { guardarTraza, leerTraza, conTraza, esTraza } = require('../../lib/traza-sensible');
-const { hmacRut } = require('../../lib/cifradoCampo');
+const { hmacRut, descifrarSobre } = require('../../lib/cifradoCampo');
 const { validateRut, normalizeRol } = require('../../lib/utils/validation');
 const { construirMensaje } = require('../../lib/bandeja');
 const { conNeutro, registrarFallo } = require('../../lib/degradacion');
@@ -401,7 +403,7 @@ class IncidentsRepository {
             }));
             // Un `Scan` recorre la tabla entera y ve también los elementos con la
             // parte sensible, que no son incidentes.
-            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId')).map(leido));
+            items.push(...(result.Items || []).filter((i) => !esTraza(i, 'incidentId') && vigente(i)).map(leido));
             desde = result.LastEvaluatedKey;
         } while (desde);
         return items;
@@ -513,6 +515,7 @@ class IncidentsRepository {
         const campos = {};
         if (data.descripcion) campos.descripcion = data.descripcion;
         if (data.gravedad) campos.gravedad = data.gravedad;
+        if (data.gravedad && ['grave', 'fatal'].includes(incidente.gravedad)) campos.fueGrave = true;
         if (data.diasPerdidos !== undefined) campos.diasPerdidos = data.diasPerdidos;
         const trabajador = data.trabajador || completo.trabajador || null;
         if (data.trabajador) {
@@ -962,6 +965,57 @@ class IncidentsRepository {
         };
         console.log('[RECLASIFICACION] incidente', incidente.incidentId, '| de', incidente.tipo, 'a', tipo, '| por', personaId);
         return this.actualizarCaso(incidente, campos, incidente.gravedad !== undefined ? ['gravedad'] : []);
+    }
+
+    async papelera(tenantId) {
+        const items = await casosDeLaEmpresa(this.dynamo, this.incidentsTable, tenantId, { eliminados: true });
+        return items.sort((a, b) => String(b.eliminado.en).localeCompare(String(a.eliminado.en)));
+    }
+
+    async ocultarInformes(incidente, ocultar) {
+        const TableName = process.env.DOCUMENTS_TABLE || 'Documents';
+        const particiones = [incidente.tenantId, particionDe(incidente.tenantId)];
+        const encontrados = new Map(incidente.informeDocumentId ? [[incidente.informeDocumentId, incidente.tenantId]] : []);
+        for (const particion of particiones) {
+            for (const doc of await consultarPorTenant(this.dynamo, TableName, particion)) {
+                if (doc.tipo !== 'INVESTIGACION_ACCIDENTE') continue;
+                if (await this.casoDelInforme(doc) === incidente.incidentId) encontrados.set(doc.documentId, particion);
+            }
+        }
+        for (const [documentId, particion] of encontrados) await this.marcarInforme(documentId, particion, ocultar);
+    }
+
+    async casoDelInforme(doc) {
+        if (doc.incidentId) return doc.incidentId;
+        if (!doc.snapshotCifrado) return doc.snapshot?.incidentId || null;
+        try {
+            return (await descifrarSobre(doc.snapshotCifrado))?.incidentId || null;
+        } catch (err) {
+            registrarFallo('incidente.informe_ilegible', err, { documentId: doc.documentId });
+            throw Object.assign(new Error('No se pudieron revisar los informes del caso. Intenta de nuevo en unos minutos.'), { statusCode: 503 });
+        }
+    }
+
+    async marcarInforme(documentId, tenantId, ocultar) {
+        await this.dynamo.send(new UpdateCommand({
+            TableName: process.env.DOCUMENTS_TABLE || 'Documents',
+            Key: { documentId },
+            ConditionExpression: 'tenantId = :t',
+            UpdateExpression: ocultar ? 'SET casoEliminado = :si' : 'REMOVE casoEliminado',
+            ExpressionAttributeValues: { ':t': tenantId, ...(ocultar ? { ':si': true } : {}) },
+        })).catch((err) => { if (err.name !== 'ConditionalCheckFailedException') throw err; });
+    }
+
+    async eliminar(incidente, motivo, personaId) {
+        console.log('[PAPELERA] eliminado | incidente', incidente.incidentId, '| por', personaId);
+        return this.actualizarCaso(incidente, { eliminado: { en: new Date().toISOString(), por: personaId }, motivoEliminacion: motivo });
+    }
+
+    async restaurar(incidente, personaId) {
+        console.log('[PAPELERA] restaurado | incidente', incidente.incidentId, '| por', personaId);
+        const paso = { ...incidente.eliminado, motivo: incidente.motivoEliminacion, restauradoEn: new Date().toISOString(), restauradoPor: personaId };
+        const historialPapelera = [...(incidente.historialPapelera || []), paso].slice(-20);
+        return this.actualizarCaso(incidente, { historialPapelera }, ['eliminado', 'motivoEliminacion']);
     }
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {

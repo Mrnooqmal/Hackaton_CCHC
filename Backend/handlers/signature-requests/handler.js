@@ -13,6 +13,8 @@ const { PERMISSIONS } = require('../../lib/permissions');
 const { conSesion, sesionPuede, esDeLaEmpresa } = require('../../lib/auth/sesion');
 const { personaDeLaEmpresa, obraDeLaEmpresa } = require('../../lib/auth/pertenencia');
 const { cifrarConLlaveDatos } = require('../../lib/cifradoCampo');
+const { documentoVisible, TITULO_DE_CASO_ELIMINADO } = require('../../lib/incidentes-lectura');
+const { sinDocumentosEliminados } = require('../../lib/papelera/documentos');
 const {
     llaveDe: llaveDeArreglos,
     descifrarSolicitudDeTenant,
@@ -264,7 +266,7 @@ module.exports.list = async (event) => {
 
         const result = await docClient.send(new QueryCommand(params));
 
-        const requests = (result.Items || [])
+        const requests = (await sinDocumentosEliminados(docClient, result.Items || [], tenantId))
             .filter((r) => gestiona(sesion) || participa(r, sesion.personaId))
             .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
@@ -358,7 +360,8 @@ module.exports.getPendingByWorker = async (event) => {
 
         // Filtrar las que incluyen al trabajador y no ha firmado.
         // Solicitudes antiguas solo traen workerId en la lista de trabajadores.
-        const pendientes = (result.Items || []).filter(request => {
+        const vigentes = await sinDocumentosEliminados(docClient, result.Items || [], sesion.tenantId);
+        const pendientes = vigentes.filter(request => {
             const trabajador = (request.trabajadores || []).find(t => t.personaId === workerId || t.workerId === workerId);
             return trabajador && !trabajador.firmado;
         }).map(request => ({
@@ -414,7 +417,7 @@ function resolutorDeReferencias(sesion) {
 
         if (firma.referenciaTipo === 'document') {
             return {
-                titulo: item.titulo || item.tipoDescripcion || item.archivoNombre || null,
+                titulo: documentoVisible(item) ? item.titulo || item.tipoDescripcion || item.archivoNombre || null : TITULO_DE_CASO_ELIMINADO,
                 tipo: 'DOCUMENTO',
                 tipoLabel: item.tipoDescripcion || 'Documento',
                 solicitanteNombre: item.ultimaPublicacionNombre || item.creatorName || await nombreDePersona(item.createdBy),
@@ -597,7 +600,7 @@ module.exports.getStats = async (event) => {
         }
 
         const result = await docClient.send(new QueryCommand(params));
-        const requests = result.Items || [];
+        const requests = await sinDocumentosEliminados(docClient, result.Items || [], tenantId);
 
         const stats = {
             total: requests.length,
