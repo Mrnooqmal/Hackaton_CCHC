@@ -66,6 +66,7 @@ const sobreFirma = require('../lib/sobreFirma');
 const { DIAS_INICIAL } = require('../lib/credenciales');
 const desechable = require('./e2e/empresa-desechable');
 const { ambiente, crearCliente } = require('./e2e/cliente');
+const { testPassword } = require('./e2e/test-password');
 
 // ─── Comprobaciones ──────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ async function primerIngreso(c, { quien, rut, personaId, password }) {
     const antes = await c.pedir('GET', `/personas/${personaId}`, { token: tokenInicial });
     comprobar(`${quien}: con la contraseña temporal no se usa el sistema (403)`, antes.status === 403, resumen(antes));
 
-    const nueva = `Prueba-${Math.random().toString(36).slice(2, 10)}`;
+    const nueva = testPassword('Prueba');
     const cambio = await c.pedir('POST', '/auth/change-password', {
         token: tokenInicial,
         cuerpo: { passwordNuevo: nueva, confirmarPassword: nueva },
@@ -267,7 +268,7 @@ async function contrasenaEntreEmpresas(c, stageActual, tokenAdmin, personasCread
 
     const entrada = await c.pedir('POST', '/auth/login', { cuerpo: { rut: otra.adminRut, password: otra.adminPassword } });
     comprobar('otra empresa: su administrador entra con los cuatro dígitos', entrada.status === 200 && entrada.cuerpo?.data?.token, resumen(entrada), { detener: true });
-    const propia = `Propia-${Math.random().toString(36).slice(2, 10)}`;
+    const propia = testPassword('Propia');
     const cambio = await c.pedir('POST', '/auth/change-password', {
         token: entrada.cuerpo.data.token,
         cuerpo: { passwordNuevo: propia, confirmarPassword: propia },
