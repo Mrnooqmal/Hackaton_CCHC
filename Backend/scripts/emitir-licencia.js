@@ -53,6 +53,7 @@ const rutEmpresa = valorDe('--rut-empresa');
 const revocarId = valorDe('--revocar');
 const listar = args.includes('--listar');
 const confirmar = args.includes('--confirmar');
+const sinCorreo = args.includes('--sin-correo');
 const dias = Number(valorDe('--dias') || 7);
 
 const salir = (mensaje) => { console.error(`\n  ${mensaje}\n`); process.exit(1); };
@@ -68,6 +69,7 @@ if (args.includes('--help') || args.includes('-h') || !stage || (!email && !list
     --rut-empresa <rut>       Prellena el RUT en el formulario.
     --dias <n>                Vigencia del enlace (por omisión 7).
     --confirmar               Escribe de verdad. Sin esto es un ensayo.
+    --sin-correo              No envía el correo: imprime el enlace para entregarlo por otro canal.
     --listar                  Muestra las licencias emitidas y su estado.
     --revocar <licenciaId>    Anula una licencia que no se haya usado.
 `);
@@ -157,6 +159,7 @@ const fmt = (s, n) => String(s ?? '—').padEnd(n).slice(0, n);
   Prellenado:  ${nombreEmpresa || '(sin nombre)'}   ${rutFormateado || '(sin RUT)'}
   Vigencia:    ${dias} días
   Destino:     ${FRONTEND_URL}/onboarding
+  Entrega:     ${sinCorreo ? 'enlace en esta terminal (sin correo)' : 'por correo'}
 `);
 
     if (!confirmar) {
@@ -176,12 +179,14 @@ const fmt = (s, n) => String(s ?? '—').padEnd(n).slice(0, n);
     const enlace = `${FRONTEND_URL}/onboarding?token=${token}`;
 
     let enviado = false;
-    try {
-        const { sendOnboardingLicenseEmail } = require('../handlers/notifications/handler');
-        const resultado = await sendOnboardingLicenseEmail(email, enlace, dias, nombreEmpresa);
-        enviado = Boolean(resultado?.sent);
-    } catch (err) {
-        console.error(`  Aviso: el correo falló (${err.message})`);
+    if (!sinCorreo) {
+        try {
+            const { sendOnboardingLicenseEmail } = require('../handlers/notifications/handler');
+            const resultado = await sendOnboardingLicenseEmail(email, enlace, dias, nombreEmpresa);
+            enviado = Boolean(resultado?.sent);
+        } catch (err) {
+            console.error(`  Aviso: el correo falló (${err.message})`);
+        }
     }
 
     console.log(`  Licencia emitida:  ${licenciaId}`);
@@ -192,7 +197,8 @@ const fmt = (s, n) => String(s ?? '—').padEnd(n).slice(0, n);
         console.log('\n  Listo. El enlace sirve una sola vez y no se puede recuperar desde acá:');
         console.log('  la tabla guarda solo su hash. Si se pierde, revoca y emite otra.\n');
     } else {
-        console.log(`\n  El correo NO se envió. Esta es la ÚNICA copia del enlace; entrégala por un`);
+        if (!sinCorreo) console.log('\n  El correo NO se envió.');
+        console.log(`\n  Esta es la ÚNICA copia del enlace; entrégala por un`);
         console.log('  canal seguro y bórrala de tu terminal:\n');
         console.log(`    ${enlace}\n`);
     }
