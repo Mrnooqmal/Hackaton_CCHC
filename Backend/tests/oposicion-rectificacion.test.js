@@ -200,6 +200,34 @@ test('la rectificación aplicada guarda el valor anterior y el nuevo, cifrados, 
     assert.ok(!JSON.stringify(datos(await pedir(juan, 'GET', '/gobernanza/mis-datos/solicitudes'))).includes('valoresCifrados'));
 });
 
+test('con la auditoria real, si no se puede anotar la consulta de la rectificacion, los valores no se entregan', async () => {
+    const { solicitudId } = datos(await pedir(juan, 'POST', '/gobernanza/mis-datos/solicitudes', { derecho: 'rectificacion', cambios: { rut: '12.345.679-3', apellidoPaterno: 'Peres' }, password: CLAVE_JUAN }));
+    assert.equal((await responder(solicitudId, 'acogida', 'Se verificó con la cédula que el RUT y el apellido estaban mal digitados.')).statusCode, 200);
+
+    const tablaAuditoria = process.env.AUDITORIA_ACCESOS_TABLE;
+    const intentos = [];
+    const previo = docClient.send;
+    docClient.send = async (cmd) => {
+        if (cmd.constructor.name === 'PutCommand' && cmd.input.TableName === tablaAuditoria) {
+            intentos.push(cmd.input.Item.operacion);
+            throw new Error('auditoría caída');
+        }
+        return previo(cmd);
+    };
+    let r;
+    try {
+        r = await pedir(ana, 'GET', `/gobernanza/solicitudes/${solicitudId}`, null, { permisos: GESTION });
+    } finally {
+        docClient.send = previo;
+    }
+
+    assert.ok(intentos.includes('derechos.rectificacion_consultada'), 'no intentó anotar la consulta');
+    assert.equal(r.statusCode, 503, 'entregó los valores sin poder registrar quién los vio');
+    for (const valor of [RUT_JUAN, '12.345.679-3', 'Peres', 'cambiosAplicados']) {
+        assert.ok(!String(r.body).includes(valor), `la respuesta trae ${valor}`);
+    }
+});
+
 test('una rectificación rechazada no guarda valores', async () => {
     const { solicitudId } = datos(await pedir(juan, 'POST', '/gobernanza/mis-datos/solicitudes', { derecho: 'rectificacion', cambios: { apellidoPaterno: 'Peres' }, password: CLAVE_JUAN }));
     await responder(solicitudId, 'rechazada', 'El apellido registrado coincide con la cédula presentada por el titular.');

@@ -208,14 +208,19 @@ async function ticketPorId(event, usuario) {
     // La traza va ANTES de responder: si falla el registro, no se entrega el
     // dato. Es al reves que en el resto del sistema, donde un fallo de auditoria
     // no detiene la operacion; aca la operacion ES leer datos personales.
-    await auditoria.registrar({
-        tenantId: t.tenantId,
-        operacion: 'consola.ticket.leer',
-        actor: { id: usuario, tipo: 'operador', rol: 'consola' },
-        titulares: t.personaId ? [t.personaId] : [],
-        origen: auditoria.origenDe(event),
-        detalle: { ticketId: t.ticketId },
-    });
+    try {
+        await auditoria.registrar({
+            tenantId: t.tenantId,
+            operacion: 'consola.ticket.leer',
+            actor: { id: usuario, tipo: 'operador', rol: 'consola' },
+            titulares: t.personaId ? [t.personaId] : [],
+            origen: auditoria.origenDe(event),
+            detalle: { ticketId: t.ticketId },
+        }, { estricto: true });
+    } catch (err) {
+        if (err.codigo === 'AUDITORIA_NO_DISPONIBLE') return error(err.message, 503);
+        throw err;
+    }
 
     // La captura se firma acá y no en la lista: mirarla es leer datos de la
     // pantalla de quien reporta, y esta es la llamada que deja traza. La URL dura

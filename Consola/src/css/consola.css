@@ -487,3 +487,5 @@ small.aviso { color: #e8c968; }
     .cs-rec-campos { grid-template-columns: minmax(0, 1fr); }
     .cs-rec-encabezado { flex-direction: column; }
 }
+
+td.cs-estado-alarma, th.cs-estado-alarma { width: 1%; white-space: nowrap; padding-right: 0; }

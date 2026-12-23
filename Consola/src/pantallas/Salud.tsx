@@ -41,7 +41,8 @@ const TITULO: Record<string, string> = {
 
 type Fila = Record<string, unknown>;
 const filas = (b: Bloque): Fila[] => (Array.isArray(b.items) ? (b.items as Fila[]) : []);
-const txt = (v: unknown) => (v === null || v === undefined ? '—' : String(v));
+const txt = (v: unknown) => (v === null || v === undefined ? 'sin dato' : String(v));
+const ESTADO_ALARMA: Record<string, string> = { OK: 'OK', ALARM: 'en alarma', INSUFFICIENT_DATA: 'sin datos' };
 
 function Detalle({ clave, bloque }: { clave: string; bloque: Bloque }) {
     const items = filas(bloque);
@@ -55,12 +56,13 @@ function Detalle({ clave, bloque }: { clave: string; bloque: Bloque }) {
     if (clave === 'alarmas') {
         return (
             <table>
-                <thead><tr><th>Alarma</th><th>Métrica</th><th>Estado</th></tr></thead>
+                <thead><tr><th>Alarma y métrica</th><th className="cs-estado-alarma">Estado</th></tr></thead>
                 <tbody>{items.map((a) => (
                     <tr key={txt(a.nombre)}>
-                        <td>{txt(a.nombre)}</td>
-                        <td className="mono">{txt(a.metrica)}</td>
-                        <td><Chip estado={a.salud as Estado} /><small>{txt(a.estado)}</small></td>
+                        <td>{txt(a.nombre)}<small className="mono">{txt(a.metrica)}</small></td>
+                        <td className="cs-estado-alarma" title={txt(a.estado)}>
+                            <Chip estado={a.salud as Estado} /><small>{ESTADO_ALARMA[txt(a.estado)] ?? txt(a.estado)}</small>
+                        </td>
                     </tr>
                 ))}</tbody>
             </table>
@@ -127,7 +129,7 @@ function Detalle({ clave, bloque }: { clave: string; bloque: Bloque }) {
     }
 
     if (clave === 'version' && bloque.estadoStack) {
-        return <p className="mono cs-nd" style={{ margin: 0 }}>{txt(bloque.estadoStack)}{bloque.commit ? ` · ${txt(bloque.commit)}` : ''}</p>;
+        return <p className="mono cs-nd" style={{ margin: 0 }}>{txt(bloque.estadoStack)}{bloque.commit ? `, ${txt(bloque.commit)}` : ''}</p>;
     }
 
     return null;
@@ -171,7 +173,7 @@ export default function Salud(_: PropsPantalla) {
     return (
         <>
             <h1 className="cs-titulo">Salud del sistema</h1>
-            <p className="cs-sub"><Frescura iso={s.generadoEl} cadaHoras={6} /> · solo lectura</p>
+            <p className="cs-sub"><Frescura iso={s.generadoEl} cadaHoras={6} />. Solo lectura.</p>
 
             <div className={`cs-general ${general}`}>
                 <div>
@@ -179,7 +181,7 @@ export default function Salud(_: PropsPantalla) {
                     <p>
                         El estado general es el <strong>peor</strong> de todos los bloques: con un
                         solo problema, esto no dice «bien». Un bloque en «No se pudo medir» tampoco
-                        cuenta como sano — significa que la consulta falló y no se sabe.
+                        cuenta como sano: significa que la consulta falló y no se sabe.
                     </p>
                 </div>
             </div>
@@ -214,7 +216,7 @@ export default function Salud(_: PropsPantalla) {
                                 <tr key={c.nombres.join(',')}>
                                     <td className="mono">{c.nombres.join(', ')}{!c.enUso && <small>sin usar</small>}</td>
                                     <td><Chip estado={c.salud} /><small>{c.estado}</small></td>
-                                    <td className="n">{c.dias === null ? '—' : `${c.dias} d`}</td>
+                                    <td className="n">{c.dias === null ? 'sin dato' : `${c.dias} d`}</td>
                                 </tr>
                             ))}</tbody>
                         </table>

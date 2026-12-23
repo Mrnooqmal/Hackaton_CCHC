@@ -67,7 +67,7 @@ export function Frescura({ iso, cadaHoras = 24 }: { iso: string | undefined; cad
     return (
         <span>
             Calculado {f.texto}
-            {f.estado !== 'bien' && <> · <Chip estado={f.estado} /></>}
+            {f.estado !== 'bien' && <>, <Chip estado={f.estado} /></>}
         </span>
     );
 }

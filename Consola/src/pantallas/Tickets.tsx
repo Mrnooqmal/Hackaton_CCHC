@@ -167,7 +167,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
             <h1 className="cs-titulo">Soporte</h1>
             <p className="cs-sub">
                 {sinResolver.length} sin resolver de {lista.length}
-                {vencidos.length > 0 && <> · <span className="aviso">{vencidos.length} con el plazo de respuesta vencido</span></>}
+                {vencidos.length > 0 && <>, <span className="aviso">{vencidos.length} con el plazo de respuesta vencido</span></>}
             </p>
 
             {vencidos.length > 0 && (() => {
@@ -234,17 +234,17 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                                         <strong>{t.resumen}{t.recortado && '…'}</strong>
                                         <small>
                                             {BLOQUEO[t.bloqueo] || t.bloqueo}
-                                            {t.alcance && ` · afecta a ${ALCANCE[t.alcance] || t.alcance}`}
-                                            {' · '}{fechaHora(t.recibidoEl)}
-                                            {t.conCaptura && ' · con captura'}
+                                            {t.alcance && `, afecta a ${ALCANCE[t.alcance] || t.alcance}`}
+                                            {', '}{fechaHora(t.recibidoEl)}
+                                            {t.conCaptura && ', con captura'}
                                         </small>
                                     </td>
                                     <td><Chip estado={TONO[t.estado]} texto={ETIQUETA_TICKET[t.estado]} /></td>
                                     <td className="n">{t.prioridad}</td>
                                     <td>
                                         <small className={vencido ? 'aviso' : undefined}>
-                                            {t.estado === 'resuelto' ? '—' : fechaHora(t.venceRespuesta)}
-                                            {vencido && ' · vencido'}
+                                            {t.estado === 'resuelto' ? 'sin dato' : fechaHora(t.venceRespuesta)}
+                                            {vencido && ', vencido'}
                                         </small>
                                     </td>
                                     <td>
@@ -267,7 +267,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
             {abierto && (
                 <article className="cs-tarjeta cs-detalle">
                     <header>
-                        <h3>{abierto.prioridad} · {ETIQUETA_TICKET[abierto.estado]}</h3>
+                        <h3>{abierto.prioridad}, {ETIQUETA_TICKET[abierto.estado]}</h3>
                         <button type="button" className="cs-enlace" onClick={() => setAbierto(null)}>Cerrar</button>
                     </header>
 
@@ -288,7 +288,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                                 <a href={abierto.capturaUrl} target="_blank" rel="noreferrer">
                                     <img src={abierto.capturaUrl} alt="Captura adjunta al ticket" />
                                 </a>
-                                <figcaption>Captura adjunta · el enlace vence en cinco minutos</figcaption>
+                                <figcaption>Captura adjunta: el enlace vence en cinco minutos</figcaption>
                             </figure>
                         ) : (
                             <p className="cs-traza aviso">
@@ -308,14 +308,14 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                                 </td>
                             </tr>
                             <tr><th>Puede trabajar</th><td>{BLOQUEO[abierto.bloqueo] || abierto.bloqueo}</td></tr>
-                            <tr><th>A quiénes afecta</th><td>{abierto.alcance ? ALCANCE[abierto.alcance] : '—'}</td></tr>
-                            <tr><th>Pantalla</th><td className="mono">{abierto.contexto?.ruta || '—'}</td></tr>
-                            <tr><th>Señal</th><td>{abierto.contexto?.conSenal === false ? 'sin señal' : abierto.contexto?.conSenal ? 'sí' : '—'}</td></tr>
+                            <tr><th>A quiénes afecta</th><td>{abierto.alcance ? ALCANCE[abierto.alcance] : 'sin dato'}</td></tr>
+                            <tr><th>Pantalla</th><td className="mono">{abierto.contexto?.ruta || 'sin dato'}</td></tr>
+                            <tr><th>Señal</th><td>{abierto.contexto?.conSenal === false ? 'sin señal' : abierto.contexto?.conSenal ? 'sí' : 'sin dato'}</td></tr>
                             <tr><th>Recibido</th><td>{fechaHora(abierto.recibidoEl)}</td></tr>
                             <tr><th>Responder antes de</th><td>{fechaHora(abierto.venceRespuesta)}</td></tr>
                             <tr><th>Resolver antes de</th><td>{fechaHora(abierto.venceResolucion)}</td></tr>
                             {abierto.estadoPor && (
-                                <tr><th>Último cambio</th><td>{abierto.estadoPor} · {fechaHora(abierto.estadoEl ?? null)}</td></tr>
+                                <tr><th>Último cambio</th><td>{abierto.estadoPor}, {fechaHora(abierto.estadoEl ?? null)}</td></tr>
                             )}
                             {abierto.cerradoEl && (
                                 <tr>
