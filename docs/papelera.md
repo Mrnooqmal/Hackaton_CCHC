@@ -29,4 +29,4 @@ Ver y restaurar pide **Ver Mi Empresa** y además el permiso de eliminar ese tip
 
 - Un documento restaurado vuelve como estaba: no recibe lo que cambió mientras tanto (representante legal, plantilla, versión corporativa).
 - No se restaura un documento de onboarding que la plataforma ya volvió a generar para la misma persona.
-- Una solicitud de firma sobre un documento eliminado sigue pendiente y falla al firmar.
+- Las solicitudes de firma abiertas sobre un documento eliminado no se listan ni se cuentan; no se cancelan, así que vuelven al restaurarlo.

@@ -5,6 +5,11 @@ la obra ([Cargar un documento y pedir las firmas](/obra/cumplimiento#cargar-un-d
 o en el [Repositorio](/obra/documentos). A cada persona le llega un aviso y el documento aparece en
 su **Mis firmas**. En el detalle del documento sigues quién firmó y quién falta.
 
+## Si se elimina el documento
+
+Mientras el documento está en la **Papelera**, sus solicitudes pendientes no aparecen para nadie.
+Al restaurarlo vuelven, con las mismas personas.
+
 :::: solo obra.firma_asistida
 ## Firma asistida
 

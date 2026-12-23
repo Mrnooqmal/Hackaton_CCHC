@@ -16,6 +16,7 @@ const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const documentos = require('../handlers/documents/handler');
 const { tenantsHandler } = require('../handlers/tenants-module/handler');
 const { TenantService } = require('../lib/services/TenantService');
+const solicitudes = require('../handlers/signature-requests/handler');
 
 const TODO = 'empresa.ver,repositorio.ver,repositorio.subir,encuestas.eliminar';
 let doble; let consola; let A;
@@ -130,4 +131,28 @@ test('el informe de un caso eliminado no aparece ni en la papelera', async () =>
     assert.deepEqual(await listar(), []);
     assert.equal((await pedir('GET /papelera/{tipo}/{id}', { tipo: 'documento', id: 'doc-i' })).estado, 404);
     assert.equal((await restaurar('documento', 'doc-i')).estado, 404);
+});
+
+test('las solicitudes abiertas de un documento eliminado no se listan, y vuelven al restaurarlo', async () => {
+    await nuevoDocumento('doc-1');
+    await poner('PERSONAS_TABLE', { PK: `TENANT#${A}`, SK: 'PERSONA#p-1', personaId: 'p-1', tenantId: A, nombre: 'Ana' });
+    await poner('SIGNATURE_REQUESTS_TABLE', {
+        requestId: 'r-1', tenantId: A, tipo: 'DOCUMENTO', estado: 'pendiente', referenciaTipo: 'document', referenciaId: 'doc-1',
+        solicitanteId: 'p-1', trabajadores: [{ personaId: 'p-1', firmado: false }], totalRequeridos: 1, totalFirmados: 0,
+    });
+    const pedirA = async (handler, extra) => {
+        const r = await handler(evento(TODO + ',firmas.crear', extra));
+        assert.equal(r.statusCode, 200, r.body);
+        return JSON.parse(r.body).data;
+    };
+    const contar = async () => [
+        (await pedirA(solicitudes.list)).total,
+        (await pedirA(solicitudes.getPendingByWorker, { pathParameters: { workerId: 'p-1' } })).total,
+        (await pedirA(solicitudes.getStats)).pendientes,
+    ];
+    assert.deepEqual(await contar(), [1, 1, 1]);
+    await eliminarDocumento('doc-1');
+    assert.deepEqual(await contar(), [0, 0, 0]);
+    await restaurar('documento', 'doc-1');
+    assert.deepEqual(await contar(), [1, 1, 1]);
 });

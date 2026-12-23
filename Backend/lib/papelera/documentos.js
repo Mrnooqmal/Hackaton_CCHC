@@ -45,7 +45,17 @@ async function documentoEnPapelera(dynamo, documentId, tenantId) {
     return Item && Item.tenantId === particionDe(tenantId) ? Item : null;
 }
 
+const documentoPedido = (solicitud) => (solicitud.referenciaTipo === 'document' && (solicitud.referenciaId || solicitud.documentId)) || null;
+const abierta = (solicitud) => ['pendiente', 'en_proceso'].includes(solicitud.estado);
+
+async function sinDocumentosEliminados(dynamo, solicitudes, tenantId) {
+    if (!solicitudes.some((s) => abierta(s) && documentoPedido(s))) return solicitudes;
+    const eliminados = new Set((await documentosEnPapelera(dynamo, tenantId)).map((d) => d.documentId));
+    return solicitudes.filter((s) => !(abierta(s) && eliminados.has(documentoPedido(s))));
+}
+
 module.exports = {
+    sinDocumentosEliminados,
     particionDe, enPapelera, enviarAPapelera, restaurarDocumento,
     documentosEnPapelera, documentoEnPapelera, documentosActivos, reemplazadoPor,
 };

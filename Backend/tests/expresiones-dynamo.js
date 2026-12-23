@@ -10,7 +10,7 @@
 // Acá "ausente" es `!(clave in objeto)` y `null` es un valor como cualquier otro,
 // igual que en DynamoDB. Cubre el subconjunto de la gramática que usa el código:
 // AND, OR, NOT, paréntesis, `attribute_exists`, `attribute_not_exists`,
-// `begins_with`, `contains`, `=`, `<>`, rutas con punto y `#nombres`; y en actualizaciones SET (con
+// `begins_with`, `contains`, `=`, `<>`, `IN`, rutas con punto y `#nombres`; y en actualizaciones SET (con
 // `list_append` e `if_not_exists`), REMOVE y ADD. Lo que no reconoce lo rechaza
 // con un error, en vez de adivinar.
 
@@ -87,6 +87,13 @@ function cumple(item, condicion, valores = {}, nombres = {}) {
         }
         const izq = operando();
         const op = tomar();
+        if (op === 'IN') {
+            tomar('(');
+            const opciones = [operando()];
+            while (ver() === ',') { tomar(); opciones.push(operando()); }
+            tomar(')');
+            return opciones.some((o) => iguales(izq, o));
+        }
         const der = operando();
         if (op === '=') return iguales(izq, der);
         if (op === '<>') return izq !== ausente && der !== ausente && !iguales(izq, der);
