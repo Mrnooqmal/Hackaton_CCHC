@@ -204,8 +204,15 @@ test('un hallazgo no genera informe de accidente desde la obra', async () => {
 });
 
 test('la obra solo ofrece firmar el informe a quien puede clasificar y si no es un hallazgo', () => {
-    const pantalla = fs.readFileSync(path.join(__dirname, '..', '..', 'Frontend', 'src', 'pages', 'ObraDetalle.tsx'), 'utf8').replace(/\r\n/g, '\n');
-    assert.match(pantalla, /\{hasPermission\(PERMISSIONS\.INCIDENTES_CALIFICAR_ACCIDENTE\) && !esHallazgo\(inc\) && \(\n\s*<button[^\n]*setCerrarInvModal/);
+    const leer = (...ruta) => fs.readFileSync(path.join(__dirname, '..', '..', 'Frontend', 'src', ...ruta), 'utf8').replace(/\r\n/g, '\n');
+    // La página entrega el permiso y el módulo de investigaciones muestra el botón.
+    const usos = leer('pages', 'ObraDetalle.tsx').match(/<Investigaciones\b[\s\S]*?\/>/g) || [];
+    assert.equal(usos.length, 1);
+    assert.match(usos[0], /\bpuedeCerrar=\{hasPermission\(PERMISSIONS\.INCIDENTES_CALIFICAR_ACCIDENTE\)\}/);
+    const modulo = leer('components', 'obra', 'ModulosVerificar.tsx');
+    assert.match(modulo, /\{puedeCerrar && !esHallazgo\(caso\) && \(\n\s*<button[^\n]*setPorCerrar\(caso\)/);
+    // Es el único botón que abre la firma.
+    assert.equal(modulo.match(/setPorCerrar\(caso\)/g).length, 1);
 });
 
 const conConsulta = async (responder, fn) => {
