@@ -409,3 +409,81 @@ small.aviso { color: #e8c968; }
   font-size: 0.85rem;
   line-height: 1.6;
 }
+
+/* ─── Editor de recorridos ───────────────────────────────────────────────── */
+
+.cs-rec-encabezado { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.cs-rec-encabezado .cs-sub { max-width: 720px; }
+.cs-rec-encabezado .cs-enlace { padding-left: 0; margin-bottom: 6px; }
+.cs-rec-encabezado code, .cs-rec-editor code, td code { font-size: 12px; color: var(--text-secondary); }
+
+.cs-rec-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 18px; align-items: start; margin-top: 18px; }
+.cs-rec-formulario { display: grid; gap: 16px; }
+.cs-rec-lateral { display: grid; gap: 16px; position: sticky; top: 76px; max-height: calc(100dvh - 92px); overflow-y: auto; }
+.cs-rec-editor h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
+.cs-rec-editor h2 small { color: var(--text-muted); font-weight: 400; margin-left: 6px; }
+
+.cs-rec-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.cs-rec-campos .ancho { grid-column: 1 / -1; }
+.cs-rec-campos label, .cs-rec-etiqueta { display: grid; gap: 4px; font-size: 12.5px; color: var(--text-secondary); align-content: start; }
+.cs-rec-campos small { color: var(--text-muted); font-size: 11.5px; }
+.cs-rec-editor input, .cs-rec-editor select, .cs-rec-editor textarea {
+    font: inherit; font-size: 13.5px; color: var(--text-primary);
+    background: var(--surface-elevated); border: 1px solid var(--borde); border-radius: 7px; padding: 7px 9px;
+    width: 100%; min-width: 0;
+}
+.cs-rec-editor textarea { resize: vertical; }
+.cs-rec-editor input:focus-visible, .cs-rec-editor select:focus-visible, .cs-rec-editor textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cs-rec-editor select:disabled { opacity: 0.5; }
+.cs-rec-check { display: flex !important; align-items: center; gap: 8px; }
+.cs-rec-check input { width: auto; }
+.cs-rec-rotulo { display: flex; justify-content: space-between; gap: 8px; }
+.cs-rec-contador { font-variant-numeric: tabular-nums; }
+.cs-rec-contador.excede { color: var(--mal) !important; font-weight: 600; }
+
+.cs-rec-permisos { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cs-rec-permisos select { width: auto; }
+.cs-rec-ficha { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border-radius: 999px; background: var(--accent-tint); color: var(--accent-text); font-size: 12.5px; }
+.cs-rec-ficha button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+
+.cs-rec-paso { border: 1px solid var(--borde); border-radius: 8px; padding: 10px 14px 14px; margin: 0 0 12px; position: relative; }
+.cs-rec-paso legend { font-size: 12.5px; font-weight: 600; padding: 0 6px; }
+.cs-rec-paso-acciones { display: flex; justify-content: flex-end; gap: 4px; margin: -6px 0 6px; }
+
+.cs-rec-revision ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.cs-rec-revision li { margin-bottom: 5px; }
+.cs-rec-revision ul.avisos { margin-top: 8px; color: var(--aviso); }
+.cs-rec-revision .cs-sub { margin-bottom: 10px; }
+
+.cs-rec-objetivo { font-size: 12.5px; color: var(--text-secondary); margin: 0 0 12px; }
+.cs-rec-globo { background: #fff; color: #1a2533; border-radius: 12px; padding: 16px 18px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+.cs-rec-globo-cabecera { display: flex; justify-content: space-between; gap: 10px; }
+.cs-rec-globo h3 { font-size: 16px; margin: 0 0 6px; font-weight: 600; }
+.cs-rec-globo-cabecera span { color: #6b7a90; font-size: 18px; line-height: 1; }
+.cs-rec-globo p { margin: 0 0 10px; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.cs-rec-globo-manual { display: inline-block; color: #1f6fd1; font-size: 13px; text-decoration: underline; margin-bottom: 10px; }
+.cs-rec-globo-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cs-rec-globo-pie small { color: #6b7a90; font-size: 12px; }
+.cs-rec-globo-pie div { display: flex; gap: 6px; flex-wrap: wrap; }
+.cs-rec-globo-pie button { font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 6px; border: 1px solid #1f6fd1; background: #1f6fd1; color: #fff; cursor: pointer; }
+.cs-rec-globo-pie button.secundario { background: #fff; color: #1f6fd1; }
+.cs-rec-globo-pie button.fantasma { background: none; border-color: transparent; color: #44546a; }
+.cs-rec-indice { margin: 12px 0 0; padding-left: 20px; font-size: 12.5px; }
+.cs-rec-indice button { font: inherit; background: none; border: 0; color: var(--text-secondary); cursor: pointer; padding: 1px 0; text-align: left; }
+.cs-rec-indice button[aria-current='step'] { color: var(--accent-text); font-weight: 600; }
+
+.cs-rec-salida pre { background: var(--surface-elevated); border: 1px solid var(--borde); border-radius: 7px; padding: 10px 12px; font-size: 11.5px; line-height: 1.5; overflow-x: auto; margin: 0; max-height: 340px; }
+.cs-rec-salida .cs-acciones { margin: 10px 0 12px; }
+.cs-rec-alerta { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--mal); background: var(--mal-tenue); border-radius: 6px; font-size: 13px; }
+.cs-rec-pasos-pr { margin: 0; padding-left: 20px; font-size: 13px; color: var(--text-secondary); }
+.cs-rec-pasos-pr li { margin-bottom: 8px; }
+.cs-rec-pasos-pr pre { margin-top: 6px; max-height: none; }
+
+@media (max-width: 1000px) {
+    .cs-rec-editor { grid-template-columns: minmax(0, 1fr); }
+    .cs-rec-lateral { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+    .cs-rec-campos { grid-template-columns: minmax(0, 1fr); }
+    .cs-rec-encabezado { flex-direction: column; }
+}
