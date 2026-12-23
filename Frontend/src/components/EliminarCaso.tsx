@@ -19,7 +19,6 @@ export default function EliminarCaso({ incidente }: { incidente: Incident }) {
 
     const bloqueado = Boolean(incidente.eliminacionReservada) && user?.rol !== 'admin';
 
-    // Cerrar descarta lo escrito: la contraseña no queda en memoria del formulario.
     const cerrar = () => { setAbierto(false); setMotivo(''); setPassword(''); setError(''); };
 
     const enviar = async (e: React.FormEvent) => {

@@ -67,7 +67,6 @@ function crearPapelera({
         }
     };
 
-    // Los informes cambian antes que el caso; si el caso no llega a cambiar, vuelven a como estaban.
     const conInformes = async (incidente, ocultar, cambiarElCaso) => {
         await repo.ocultarInformes(incidente, ocultar);
         try {

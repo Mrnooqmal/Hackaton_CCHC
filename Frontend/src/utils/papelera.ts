@@ -1,4 +1,3 @@
-/** Lo que hace usable una papelera con muchas cosas: filtrar, ordenar y agrupar por antigüedad. */
 export type TipoPapelera = 'incidente' | 'documento' | 'encuesta';
 
 export interface ElementoPapelera {
@@ -10,7 +9,6 @@ export interface ElementoPapelera {
     eliminadoEn: string;
     eliminadoPor: string;
     motivo?: string;
-    /** Por qué no se puede restaurar; vacío si se puede. */
     bloqueo?: string;
     tieneArchivo?: boolean;
 }
@@ -24,7 +22,6 @@ export interface FiltrosPapelera {
     texto: string;
     obra: string;
     por: string;
-    /** Eliminados hace a lo más estos días; 0 es cualquier fecha. */
     dias: number;
 }
 
@@ -43,7 +40,6 @@ export function filtrar(items: ElementoPapelera[], f: FiltrosPapelera, antiguosP
         .sort((a, b) => (antiguosPrimero ? 1 : -1) * a.eliminadoEn.localeCompare(b.eliminadoEn));
 }
 
-/** Valores presentes, para ofrecer en un filtro solo lo que existe. */
 export const valoresDe = (items: ElementoPapelera[], campo: 'obra' | 'eliminadoPor') =>
     [...new Set(items.map((e) => e[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 
@@ -58,7 +54,6 @@ export function periodoDe(iso: string, ahora = new Date()) {
     return dias <= 30 ? 'Últimos 30 días' : 'Más antiguos';
 }
 
-/** Grupos consecutivos sobre una lista ya ordenada. */
 export function agrupar(items: ElementoPapelera[], ahora = new Date()) {
     const grupos: { periodo: string; items: ElementoPapelera[] }[] = [];
     for (const e of items) {

@@ -83,7 +83,6 @@ const { clavesDeDocumento } = almacenamiento;
 const documentosPorClave = async (tenantId) => {
     const mapa = new Map();
     try {
-        // Los de la papelera también: su archivo no se entrega ni se puede borrar.
         for (const particion of [tenantId, particionDe(tenantId)]) {
             let desde;
             do {
@@ -126,8 +125,6 @@ const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL)) return false;
 
     let doc = mapaDocs.get(clave) || null;
-    // Una copia eliminada no bloquea el archivo que comparte (la plantilla del
-    // kit), salvo que sea de salud. Lo heredado sin documento vigente no se sirve.
     if (doc?.eliminado && !doc.casoEliminado && !traeSalud(doc)) doc = null;
     if (doc && !documentoVisible(doc)) return false;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));

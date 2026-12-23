@@ -4,7 +4,6 @@ import { mensajeDeError } from '../../api/client';
 
 type Pregunta = NonNullable<ContenidoEliminado['preguntas']>[number];
 
-/** Lo respondido a una pregunta: texto libre tal cual; lo demás, contado. */
 function Resultados({ pregunta, valores }: { pregunta: Pregunta; valores: (string | number)[] }) {
     if (!valores.length) return <p className="me-field-hint">Sin respuestas.</p>;
     if (pregunta.tipo === 'abierta') {
@@ -19,7 +18,6 @@ function Resultados({ pregunta, valores }: { pregunta: Pregunta; valores: (strin
     );
 }
 
-/** Contenido de un documento o encuesta eliminados, en solo lectura. */
 export default function ContenidoPapelera({ tipo, id }: { tipo: 'documento' | 'encuesta'; id: string }) {
     const [datos, setDatos] = useState<ContenidoEliminado | null>(null);
     const [error, setError] = useState('');

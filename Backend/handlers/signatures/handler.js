@@ -198,7 +198,6 @@ module.exports.create = async (event) => {
             return error('Ya has firmado esta solicitud', 400);
         }
 
-        // Un documento eliminado no recibe firmas.
         const documentoPedido = request.referenciaTipo === 'document' && (request.referenciaId || request.documentId);
         if (documentoPedido) {
             const { Item } = await docClient.send(new GetCommand({ TableName: DOCUMENTS_TABLE, Key: { documentId: documentoPedido } }));

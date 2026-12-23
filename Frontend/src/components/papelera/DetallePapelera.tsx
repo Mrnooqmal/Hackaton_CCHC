@@ -15,9 +15,7 @@ interface Props {
     onVerArchivo: (elemento: ElementoPapelera) => void;
 }
 
-/** Panel lateral con todo lo que se sabe del elemento, sin salir de la lista. */
 export default function DetallePapelera({ elemento: e, ocupado, abriendo, error, onCerrar, onRestaurar, onVerArchivo }: Props) {
-    // El panel se cierra con `isOpen`, para que devuelva el foco a donde estaba.
     if (!e) return <Drawer isOpen={false} onClose={onCerrar} title="">{null}</Drawer>;
     const datos = [
         ['Tipo', [TIPOS[e.tipo].nombre, e.detalle].filter(Boolean).join(' · ')],

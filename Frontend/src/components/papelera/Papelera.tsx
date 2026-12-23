@@ -33,11 +33,9 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
     const filtrados = filtrar(elementos, filtros, antiguosPrimero);
     const visibles = filtrados.slice(0, limite);
     const restaurables = visibles.filter((e) => !e.bloqueo);
-    // Solo lo que se está viendo: un filtro nunca deja seleccionado algo oculto.
     const seleccion = restaurables.filter((e) => marcados.has(claveDe(e)));
     const todos = restaurables.length > 0 && seleccion.length === restaurables.length;
 
-    // Cambiar lo que se muestra vuelve a la primera página y suelta la selección.
     const reiniciar = () => { setLimite(POR_PAGINA); setMarcados(new Set()); };
 
     const marcar = (clave: string) => setMarcados((actual) => {
@@ -46,7 +44,6 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
         return nuevo;
     });
 
-    // Restaurar una fila suelta no toca lo que ya estaba marcado.
     const restaurarVarios = async (lista: ElementoPapelera[], conservarMarcas = false) => {
         setAbierto(null);
         setOcupado(true);
@@ -57,7 +54,6 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
             if (motivo) fallidos.push({ clave: claveDe(e), motivo });
         }
         await cargar();
-        // Lo que falló queda marcado para reintentarlo.
         const restaurados = new Set(lista.map(claveDe).filter((c) => !fallidos.some((f) => f.clave === c)));
         setMarcados((actual) => new Set(conservarMarcas
             ? [...actual].filter((c) => !restaurados.has(c))
@@ -73,7 +69,6 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
         setAbriendo(true);
         const res = await papeleraApi.abrirArchivo(e.id).catch(() => null);
         setAbriendo(false);
-        // Si entretanto cerraron el panel o abrieron otro, la respuesta ya no sirve.
         if (abiertoRef.current !== claveDe(e)) return;
         if (!res?.success || !res.data) { setErrorArchivo(res?.error || 'No se pudo abrir el archivo.'); return; }
         setAbierto(null);

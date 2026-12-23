@@ -1,6 +1,5 @@
 import { apiRequest } from './client';
 
-/** Documentos y encuestas eliminados. Los incidentes se piden a su propio módulo. */
 export interface ElementoEliminado {
     tipo: 'documento' | 'encuesta';
     id: string;
@@ -11,7 +10,6 @@ export interface ElementoEliminado {
     tieneArchivo?: boolean;
 }
 
-/** Contenido de un elemento, para verlo sin restaurarlo. */
 export interface ContenidoEliminado {
     descripcion: string;
     contenido?: string;
@@ -20,14 +18,13 @@ export interface ContenidoEliminado {
     fecha?: string | null;
     tieneArchivo?: boolean;
     preguntas?: { questionId: string; titulo: string; tipo: 'multiple' | 'escala' | 'abierta'; opciones: string[]; escalaMax: number | null }[];
-    /** Sin nombres; null si la sesión no gestiona la encuesta o son datos de salud. */
     respuestas?: Record<string, (string | number)[]> | null;
 }
 
 export const papeleraApi = {
-    ver: (tipo: ElementoEliminado['tipo'], id: string) => apiRequest<ContenidoEliminado>(`/papelera/${tipo}/${id}`),
-    listar: () => apiRequest<{ items: ElementoEliminado[] }>('/papelera'),
+    ver: (tipo: ElementoEliminado['tipo'], id: string) => apiRequest<ContenidoEliminado>(`/tenants/papelera/${tipo}/${id}`),
+    listar: () => apiRequest<{ items: ElementoEliminado[] }>('/tenants/papelera'),
     restaurar: (tipo: ElementoEliminado['tipo'], id: string) =>
-        apiRequest<{ id: string }>(`/papelera/${tipo}/${id}/restaurar`, { method: 'PUT' }),
-    abrirArchivo: (id: string) => apiRequest<{ url: string; nombre: string }>(`/papelera/documento/${id}/archivo`),
+        apiRequest<{ id: string }>(`/tenants/papelera/${tipo}/${id}/restaurar`, { method: 'PUT' }),
+    abrirArchivo: (id: string) => apiRequest<{ url: string; nombre: string }>(`/tenants/papelera/documento/${id}/archivo`),
 };

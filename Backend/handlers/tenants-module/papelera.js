@@ -1,10 +1,5 @@
-/**
- * Papelera de la empresa: documentos y encuestas eliminados.
- *
- * Los incidentes tienen la suya en su módulo (`incidents-module/papelera.js`),
- * con sus propias reservas; la pantalla junta ambas.
- */
-const { GetCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+const { GetCommand, BatchGetCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+const { consultarPorTenant } = require('../../lib/utils/consultarPorTenant');
 const { GetObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { docClient } = require('../../lib/clients/dynamodb');
@@ -29,7 +24,6 @@ const URL_VIGENCIA_SEGUNDOS = 300;
 
 const personaService = new PersonaService();
 
-/** Qué tipos puede ver y restaurar la sesión. Sin «Ver Mi Empresa», ninguno. */
 const alcanceDe = (sesion) => {
     const empresa = sesionPuede(sesion, PERMISSIONS.EMPRESA_VER);
     return {
@@ -38,31 +32,28 @@ const alcanceDe = (sesion) => {
     };
 };
 
-/** Mismo resguardo de salud (Arts. 67 y 68) que el repositorio. */
-const puedeVerDocumento = (doc, sesion) => !TIPOS_SALUD.has(doc.tipo)
+const puedeVerDocumento = (doc, sesion) => !doc.casoEliminado && (!TIPOS_SALUD.has(doc.tipo)
     || sesionPuede(sesion, PERMISSIONS.PERSONA_VIGILANCIA_SALUD)
-    || (doc.asignaciones || []).some((a) => a.personaId === sesion.personaId);
+    || (doc.asignaciones || []).some((a) => a.personaId === sesion.personaId));
 
 const archivoDe = (doc) => doc.s3Key || doc.archivoUrl || null;
 
 async function encuestasEliminadas(tenantId) {
+    const ids = (await consultarPorTenant(docClient, SURVEYS_TABLE, tenantId)).map((e) => e.surveyId);
     const items = [];
-    let desde;
-    do {
-        const res = await docClient.send(new QueryCommand({
-            TableName: SURVEYS_TABLE,
-            IndexName: 'tenantId-index',
-            KeyConditionExpression: 'tenantId = :t',
-            ExpressionAttributeValues: { ':t': tenantId },
-            ...(desde ? { ExclusiveStartKey: desde } : {}),
-        }));
-        // El índice puede no traer el ítem entero: se lee cada una.
-        const completas = await Promise.all((res.Items || []).map((i) => docClient.send(
-            new GetCommand({ TableName: SURVEYS_TABLE, Key: { surveyId: i.surveyId } }),
-        )));
-        items.push(...completas.map((r) => r.Item).filter((e) => e?.eliminadaEn));
-        desde = res.LastEvaluatedKey;
-    } while (desde);
+    for (let i = 0; i < ids.length; i += 100) {
+        let pendientes = { [SURVEYS_TABLE]: {
+            Keys: ids.slice(i, i + 100).map((surveyId) => ({ surveyId })),
+            ProjectionExpression: 'surveyId, titulo, obraId, recipients, eliminadaEn, eliminadaPor',
+            ConsistentRead: true,
+        } };
+        for (let intento = 0; pendientes && intento < 5; intento++) {
+            const res = await docClient.send(new BatchGetCommand({ RequestItems: pendientes }));
+            items.push(...(res.Responses?.[SURVEYS_TABLE] || []).filter((e) => e.eliminadaEn));
+            pendientes = Object.keys(res.UnprocessedKeys || {}).length ? res.UnprocessedKeys : null;
+        }
+        if (pendientes) throw new Error('No se pudieron leer todas las encuestas');
+    }
     return items;
 }
 
@@ -75,13 +66,11 @@ const enviarNombres = async (items) => {
     return items.map((i) => ({ ...i, eliminado: { en: i.eliminado.en, porNombre: nombres.get(i.eliminado.por) || null } }));
 };
 
-/** El documento en la papelera que la sesión puede ver, o null. */
 const documentoVisibleEnPapelera = async (id, sesion) => {
     const doc = await papelera.documentoEnPapelera(docClient, id, sesion.tenantId);
     return doc && puedeVerDocumento(doc, sesion) ? doc : null;
 };
 
-/** Deja constancia cuando lo que se entrega es un documento de salud. */
 const anotarSiEsSalud = (doc, tipoAcceso) => {
     if (!traeSalud(doc)) return;
     const titulares = (doc.asignaciones || []).map((a) => a.personaId).filter(Boolean);
@@ -106,8 +95,6 @@ const DETALLE = {
     encuesta: async (sesion, id) => {
         const { Item } = await docClient.send(new GetCommand({ TableName: SURVEYS_TABLE, Key: { surveyId: id } }));
         if (!Item || Item.tenantId !== sesion.tenantId || !Item.eliminadaEn) return null;
-        // Mismas reglas que en la encuesta activa: los resultados son de quien la
-        // gestiona, sin nombres; los de la ficha de salud no se muestran aquí.
         const conResultados = Item.surveyId !== idEncuestaSalud(sesion.tenantId)
             && (Item.createdBy === sesion.personaId || sesionPuede(sesion, PERMISSIONS.ENCUESTAS_CREAR));
         const encuesta = conResultados ? await descifrarEncuestaDeTenant(Item, sesion.tenantId) : Item;
@@ -208,7 +195,6 @@ const abrirArchivo = async (event, sesion, alcance) => {
         || (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL))) {
         return error('El documento no tiene archivo', 404);
     }
-    // Igual que en el repositorio (H-7): un original alterado no se entrega.
     if (await verificarEntrega(doc, clave) === 'alterada') {
         return error('El archivo guardado no coincide con su huella de integridad registrada. No se entrega.', 409);
     }
@@ -216,26 +202,27 @@ const abrirArchivo = async (event, sesion, alcance) => {
     const url = await getSignedUrl(s3Client, new GetObjectCommand({
         Bucket: almacenamiento.bucketDeClave(clave), Key: clave,
     }), { expiresIn: URL_VIGENCIA_SEGUNDOS });
-    // El visor decide cómo mostrarlo por la extensión del nombre.
     return success({ url, nombre: doc.archivoNombre || clave.split('/').pop() });
 };
 
-const RUTAS = {
-    'GET /papelera': listar,
-    'GET /papelera/{tipo}/{id}': detalle,
-    'PUT /papelera/{tipo}/{id}/restaurar': restaurar,
-    'GET /papelera/documento/{id}/archivo': abrirArchivo,
+const resolver = (metodo, [a, b, c, ...resto]) => {
+    if (resto.length) return null;
+    if (metodo === 'GET' && !a) return { atender: listar };
+    if (metodo === 'GET' && a && b && !c) return { atender: detalle, params: { tipo: a, id: b } };
+    if (metodo === 'GET' && a === 'documento' && b && c === 'archivo') return { atender: abrirArchivo, params: { id: b } };
+    if (metodo === 'PUT' && a && b && c === 'restaurar') return { atender: restaurar, params: { tipo: a, id: b } };
+    return null;
 };
 
-module.exports.enrutar = conAuditoriaSalud(async (event) => {
+module.exports.atenderPapelera = conAuditoriaSalud(async (event, partes) => {
     try {
-        const atender = RUTAS[event?.routeKey];
-        if (!atender) return error('Ruta no encontrada', 404);
+        const ruta = resolver(event.requestContext?.http?.method || event.httpMethod, partes);
+        if (!ruta) return error('Ruta no encontrada', 404);
         const ses = conSesion(event);
         if (!ses.ok) return ses.respuesta;
         const alcance = alcanceDe(ses.sesion);
         if (!alcance.documento && !alcance.encuesta) return error('No tienes permiso para ver la papelera.', 403);
-        return await atender(event, ses.sesion, alcance);
+        return await ruta.atender({ ...event, pathParameters: ruta.params || {} }, ses.sesion, alcance);
     } catch (err) {
         console.error('Error en la papelera:', err);
         return error('No se pudo completar la operación de la papelera', 500);

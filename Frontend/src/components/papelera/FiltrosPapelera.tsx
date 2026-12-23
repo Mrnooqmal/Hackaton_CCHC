@@ -20,10 +20,8 @@ interface Props {
     onChange: (filtros: Filtros) => void;
 }
 
-/** Búsqueda y filtros por tipo, obra, persona y fecha. */
 export default function FiltrosPapelera({ elementos, filtros, onChange }: Props) {
     const poner = (parte: Partial<Filtros>) => onChange({ ...filtros, ...parte });
-    // El valor elegido se sigue ofreciendo aunque ya no quede nada con él.
     const opciones = (todas: string, valores: string[], elegido: string) =>
         [{ value: '', label: todas }, ...[...new Set([...valores, elegido])].filter(Boolean).map((v) => ({ value: v, label: v }))];
     const hayFiltros = JSON.stringify(filtros) !== JSON.stringify(SIN_FILTROS);

@@ -18,6 +18,8 @@ const { FirmaRepresentanteService } = require('../../lib/services/FirmaRepresent
 const { subirLogoEmpresa, problemaLogo } = require('../../lib/services/LogoEmpresa');
 const { problemaNombreEmpresa } = require('../../lib/utils/nombreEmpresa');
 
+const { atenderPapelera } = require('./papelera');
+
 const tenantService = new TenantService();
 const personaService = new PersonaService();
 const eppCatalogoService = new EppCatalogoService();
@@ -60,6 +62,7 @@ module.exports.tenantsHandler = async (event) => {
         if (method === 'OPTIONS') return cors();
 
         if (!sesion) return sesionRes.respuesta;
+        if (tenantId === 'papelera') return atenderPapelera(event, segments.slice(1));
         if (empresaAjena()) return error('Empresa no encontrada', 404);
 
         // GET /tenants/validate?nombre=...&rutEmpresa=... — Verificar unicidad antes de registrar

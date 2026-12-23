@@ -5,9 +5,7 @@ const leido = (item) => conVistoPor(conMedidasNumeradas(item));
 
 const vigente = (item) => !item.eliminado;
 
-// Oculto: en la papelera, o informe de investigación de un caso que lo está.
 const documentoVisible = (doc) => !doc.casoEliminado && !doc.eliminado;
-// Lo que muestran las firmas ya estampadas en ese documento.
 const TITULO_DE_CASO_ELIMINADO = 'Informe de un caso eliminado';
 
 async function casosDeLaEmpresa(dynamo, tabla, tenantId, { eliminados = false } = {}) {

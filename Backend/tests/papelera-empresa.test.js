@@ -14,7 +14,7 @@ const { DynamoDBDocumentClient, PutCommand } = require('@aws-sdk/lib-dynamodb');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 
 const documentos = require('../handlers/documents/handler');
-const papelera = require('../handlers/papelera/handler');
+const { tenantsHandler } = require('../handlers/tenants-module/handler');
 const { TenantService } = require('../lib/services/TenantService');
 
 const TODO = 'empresa.ver,repositorio.ver,repositorio.subir,encuestas.eliminar';
@@ -34,7 +34,11 @@ const evento = (permisos, extra = {}, tenantId = A) => ({
     requestContext: { authorizer: { lambda: { personaId: 'p-1', tenantId, rol: 'x', permisos, credencialProvisional: 'false' } } },
 });
 const pedir = async (ruta, params, permisos = TODO, tenantId = A) => {
-    const res = await papelera.enrutar(evento(permisos, { routeKey: ruta, pathParameters: params }, tenantId));
+    const [metodo, plantilla] = ruta.split(' ');
+    const rawPath = plantilla.replace('/papelera', '/tenants/papelera').replace(/\{(\w+)\}/g, (_, n) => params[n]);
+    const base = evento(permisos, { rawPath }, tenantId);
+    base.requestContext.http = { method: metodo };
+    const res = await tenantsHandler(base);
     return { estado: res.statusCode, ...JSON.parse(res.body) };
 };
 const listar = async (permisos, tenantId) => (await pedir('GET /papelera', null, permisos, tenantId)).data?.items || [];
@@ -117,4 +121,13 @@ test('no se restaura un documento de onboarding que ya se volvió a generar', as
     await nuevoDocumento('doc-nuevo', copia);
     assert.equal((await restaurar('documento', 'doc-viejo')).estado, 409);
     assert.notEqual(documento('doc-viejo').tenantId, A);
+});
+
+test('el informe de un caso eliminado no aparece ni en la papelera', async () => {
+    await nuevoDocumento('doc-i', { tipo: 'INVESTIGACION_ACCIDENTE' });
+    await eliminarDocumento('doc-i');
+    await poner('DOCUMENTS_TABLE', { ...documento('doc-i'), casoEliminado: true });
+    assert.deepEqual(await listar(), []);
+    assert.equal((await pedir('GET /papelera/{tipo}/{id}', { tipo: 'documento', id: 'doc-i' })).estado, 404);
+    assert.equal((await restaurar('documento', 'doc-i')).estado, 404);
 });

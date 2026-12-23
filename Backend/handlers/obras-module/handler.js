@@ -61,7 +61,6 @@ const cerrarYEnlazarInforme = async ({ incident, comentarioCierre, comentario, p
         }
         if (intento === MAX_INTENTOS_CIERRE) break;
         actual = await incidentsRepo.getItem(incident.incidentId);
-        // Eliminado mientras se firmaba: el informe recién escrito se oculta con el caso.
         if (actual && !estaDisponible(actual)) {
             await incidentsRepo.marcarInforme(camposInforme.informeDocumentId, incident.tenantId, true);
         }

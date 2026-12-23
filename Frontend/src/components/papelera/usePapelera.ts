@@ -10,7 +10,6 @@ import { ETIQUETA_TIPO } from '../../utils/etiquetaTipoCaso';
 import { fechaCorta } from '../../utils/papeles';
 import type { ElementoPapelera } from '../../utils/papelera';
 
-/** Junta las dos fuentes (incidentes, y documentos y encuestas) en una sola lista. */
 export function usePapelera(personas: PersonaResponse[]) {
     const { hasPermission } = useAuth();
     const { obras } = useObraContext();
@@ -77,7 +76,6 @@ export function usePapelera(personas: PersonaResponse[]) {
         try {
             const res = e.tipo === 'incidente' ? await incidentsApi.restaurar(e.id) : await papeleraApi.restaurar(e.tipo, e.id);
             if (!res.success) return res.error || 'No se pudo restaurar.';
-            // Se quita ya de la lista: si la recarga falla, no queda como eliminado.
             if (e.tipo === 'incidente') setCasos((l) => l.filter((c) => c.incidentId !== e.id));
             else setOtros((l) => l.filter((o) => o.id !== e.id));
             return '';

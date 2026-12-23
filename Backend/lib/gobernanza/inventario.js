@@ -114,7 +114,6 @@ const FUENTES = [
                 ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
                 ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
             ];
-            // Quien lo eliminó no basta por sí solo: fijaría un plazo a un documento de empresa.
             return personas.length ? [...personas, ...uno(it.eliminado?.por)] : personas;
         },
         archivosDe: (it) => [

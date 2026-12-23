@@ -77,7 +77,6 @@ async function cargarEmpresa(tenantId) {
     for (const [env, params] of Object.entries(LECTURA)) {
         const p = params(tenantId);
         const encontrados = await consultarTodo({ TableName: tabla(env), ...p });
-        // Los documentos en la papelera siguen siendo de la empresa: se conservan y se exportan.
         if (env === 'DOCUMENTS_TABLE') {
             encontrados.push(...await consultarTodo({ TableName: tabla(env), ...params(particionDe(tenantId)) }));
         }

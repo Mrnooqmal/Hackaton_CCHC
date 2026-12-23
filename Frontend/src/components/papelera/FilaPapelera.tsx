@@ -11,7 +11,6 @@ interface Props {
     onRestaurar: (elemento: ElementoPapelera) => void;
 }
 
-/** Una fila de la tabla: el nombre abre el detalle; las acciones van al final. */
 export default function FilaPapelera({ elemento: e, marcado, ocupado, onMarcar, onAbrir, onRestaurar }: Props) {
     const { icono: Icono, nombre } = TIPOS[e.tipo];
     return (
