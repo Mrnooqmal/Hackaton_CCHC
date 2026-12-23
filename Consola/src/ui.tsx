@@ -75,14 +75,15 @@ export function Frescura({ iso, cadaHoras = 24 }: { iso: string | undefined; cad
 /**
  * Lo que se muestra mientras no hay datos.
  *
- * «No está» y «falló» se dicen distinto a propósito: los datos no están en el
- * repositorio y se suben recién al publicar, así que la ausencia es el estado
- * normal y no un error que haya que ir a arreglar.
+ * «No hay» y «falló» se dicen distinto a propósito: que no haya datos es un
+ * estado normal (el proceso no corrió todavía, nadie reportó nada) y no un
+ * error que haya que ir a arreglar. Cada pantalla dice de dónde salen los suyos.
  */
-export function Estado404({ carga, queEs, comoSeGenera }: {
+export function Estado404({ carga, queEs, comoSeGenera, titulo }: {
     carga: Carga<unknown>;
     queEs: string;
     comoSeGenera: ReactNode;
+    titulo?: string;
 }) {
     if (carga.estado === 'cargando') return <p className="cs-nd">Cargando {queEs}…</p>;
     if (carga.estado === 'error') {
@@ -95,12 +96,7 @@ export function Estado404({ carga, queEs, comoSeGenera }: {
     }
     return (
         <div className="cs-nota">
-            <h3>Todavía no hay {queEs} publicados</h3>
-            <p>
-                Esto es lo esperado: <strong>los datos no viven en el repositorio.</strong> Se
-                vuelcan en el momento de publicar y se suben detrás de la clave de esta consola,
-                que la pide CloudFront antes de entregar cualquier archivo.
-            </p>
+            <h3>{titulo ?? `Todavía no hay ${queEs}`}</h3>
             <p>{comoSeGenera}</p>
         </div>
     );

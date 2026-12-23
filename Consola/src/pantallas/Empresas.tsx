@@ -188,9 +188,11 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                     carga={carga}
                     queEs="agregados"
                     comoSeGenera={<>
-                        Los calcula el proceso nocturno <code>agregadosDiarios</code> y quedan en la
-                        tabla <code>AGREGADOS_TABLE</code>. Para mirarlos antes de que exista el
-                        endpoint autenticado, se vuelcan a <code>public/datos/agregados.json</code>.
+                        Los calcula cada noche el proceso <code>agregadosDiarios</code> y los entrega
+                        la API de la consola, con la sesión de esta pantalla. Si no hay ninguno, el
+                        proceso todavía no corrió en este ambiente. En local,
+                        {' '}<code>node servidor-local.mjs</code> los toma de <code>--datos &lt;carpeta&gt;</code>
+                        {' '}(un volcado de <code>volcar-agregados.js</code>) o de <code>--ejemplo</code>.
                     </>}
                 />
             </>

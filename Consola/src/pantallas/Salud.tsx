@@ -147,10 +147,13 @@ export default function Salud(_: PropsPantalla) {
                     carga={carga}
                     queEs="datos de salud"
                     comoSeGenera={<>
-                        Se generan con <code>node scripts/salud-sistema.js --json</code> desde
-                        {' '}<code>Backend/</code>, con credenciales de AWS, y se guardan como
-                        {' '}<code>public/datos/salud.json</code>. Son solo lectura: el script no
-                        despliega ni escribe en ninguna tabla.
+                        Se generan a mano con <code>node scripts/salud-sistema.js --json</code> desde
+                        {' '}<code>Backend/</code>, con credenciales de AWS, y no despliegan ni escriben
+                        nada. En la consola publicada no se suben: son un archivo estático que no pasa
+                        por la pantalla de ingreso, y <code>infra/publicar-consola.sh</code> se niega a
+                        subir datos mientras la puerta del borde esté apagada. Para verlos en local,
+                        {' '}<code>node servidor-local.mjs --datos &lt;carpeta&gt;</code>, o
+                        {' '}<code>--ejemplo</code> con datos inventados.
                     </>}
                 />
             </>

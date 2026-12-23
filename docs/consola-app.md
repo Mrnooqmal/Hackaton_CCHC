@@ -6,11 +6,11 @@ Aplicación interna con cinco pantallas: **Salud**, **Empresas**, **Uso**,
 | | |
 |---|---|
 | Código | `Consola/` (Vite + React + TypeScript) |
-| Local | `cd Consola && npm install && npm run dev` |
+| Local | `cd Consola && npm install && npm run local` (sección 4) |
 | Build | `npm run build` → `dist/` |
-| Pruebas | `npm test` (`tests/forma-datos.test.mjs`, `tests/editor-recorridos.test.mjs`) |
+| Pruebas | `npm test` (`tests/forma-datos.test.mjs`, `tests/editor-recorridos.test.mjs`, `tests/servidor-local.test.mjs`) |
 | Dónde se publica | El stack `BuildAndServe-consola` (`docs/consola-infra.md`) |
-| Qué lee | Dos JSON de su propio origen (sección 2) |
+| Qué lee | La API de la consola y un JSON de su propio origen (sección 2) |
 
 ---
 
@@ -29,35 +29,35 @@ estaba bien durante esos dos meses. Así que primero se comprueban los vigilante
 Y las otras dos pantallas no significan nada si el sistema que produce sus cifras
 está caído: por eso Salud es la primera y no la última.
 
-## 2. La consola no consulta tablas: lee dos archivos
+## 2. De dónde salen los datos
 
-```
-Consola/public/datos/salud.json       ← scripts/salud-sistema.js --json
-Consola/public/datos/agregados.json   ← el proceso nocturno agregadosDiarios
-```
+| Pantalla | Fuente |
+|---|---|
+| Empresas y Uso | `GET /consola/agregados`: la API de la consola lee la tabla de agregados, que el proceso `agregadosDiarios` llena cada noche (06:10 UTC) |
+| Soporte | `GET /consola/tickets` y el detalle de cada ticket, que deja traza |
+| Salud | `datos/salud.json`, un archivo estático que se genera a mano con `Backend/scripts/salud-sistema.js --json` |
+| Recorridos | El registro de recorridos del frontend, en el build (sección 5e) |
 
-No hay backend, no hay rol de IAM, no hay credenciales en el navegador. Si
-alguien compromete la consola, se lleva **conteos**. El razonamiento completo está
-en `docs/consola-agregados.md` §1.
+La API está detrás de la **pantalla de ingreso** (`docs/consola-login.md`): esa es
+la clave de la consola. La puerta de CloudFront (autenticación básica en el borde)
+existe pero está **apagada**.
 
 ### Los datos reales no entran al repositorio, nunca
 
-Están en `.gitignore` y una prueba exige que sigan fuera. Para publicarlos no se
-commitean: se pasan a `infra/publicar-consola.sh` con `--datos <carpeta>`, que
-los sube **detrás de la puerta** de la consola y se niega a subirlos si esa
-puerta no está puesta (`docs/consola-infra.md` §8).
+`public/datos/*.json` está en `.gitignore` y una prueba exige que siga fuera.
 
-La puerta está en CloudFront y no en esta aplicación, y la razón importa: el
-sitio es estático, así que `datos/agregados.json` se pide directo y el bucket lo
-entrega sin pasar por una línea de este código. **Una pantalla de ingreso acá no
-protegería nada.**
+Salud es la excepción que importa: es un archivo estático, así que el bucket lo
+entrega sin pasar por la pantalla de ingreso. Por eso `infra/publicar-consola.sh
+--datos` se niega a subirlo mientras la puerta del borde esté apagada
+(`docs/consola-infra.md` §8), y en la consola publicada Salud dice que no hay
+datos. Hacerla en vivo es trabajo aparte (sección 7).
 
-Sin esos archivos la consola **funciona y lo dice**: cada pantalla explica qué
-falta y con qué comando se genera. Distingue tres casos a propósito:
+Sin datos la consola **funciona y lo dice**: cada pantalla explica de dónde salen
+los suyos. Distingue tres casos a propósito:
 
 | Caso | Qué muestra |
 |---|---|
-| El archivo no está (404) | «Todavía no hay datos publicados», con el motivo y el comando |
+| No hay datos (404, o la API sin corridas) | «Todavía no hay …» o «No hay reportes», con de dónde salen |
 | La petición falló | «No se pudo leer», con el error |
 | Llegó un `index.html` | Se trata como ausencia: es el 404→index.html de CloudFront, no un dato |
 
@@ -100,33 +100,49 @@ Donde el agregado trae `null` —cumplimiento sin exigibles, tasa sin masa labor
 dotación sin declarar— la pantalla escribe «sin datos». Un `0` en una tabla de
 cumplimiento se lee como «no cumple», que es una acusación.
 
-## 4. Verla en local, detrás de la misma puerta
+## 4. Verla en local
 
 ```bash
 cd Consola && npm run local            # build + servidor en :8099
+node servidor-local.mjs --ejemplo      # con los datos inventados de datos-ejemplo/
 ```
 
-El servidor **no simula la autenticación**: saca el código de la función de borde
-de `infra/consola.yml` y lo corre tal cual en cada petición. Si la puerta se
-rompiera, se rompe acá también. Sin `CONSOLA_HASHES` genera un usuario de prueba
-y lo imprime.
+El ingreso, los agregados y los tickets los atiende **el mismo handler** que corre
+en Lambda. Lo único simulado es el almacenamiento: las tablas viven en memoria
+(el doble de DynamoDB de las pruebas del backend), vacías salvo lo que se siembre.
 
-Para verla con datos, sin copiarlos al repositorio:
+**El servidor local nunca llega a AWS.** Borra las variables `AWS_*` y corta toda
+salida del SDK con `Backend/tests/sin-aws.js`, aunque la terminal tenga
+`AWS_PROFILE`. Lo fija `tests/servidor-local.test.mjs`, que lo levanta con
+credenciales puestas y exige que no haya ni un intento.
 
-```bash
-node Backend/scripts/volcar-agregados.js --stage dev --salida /tmp/datos/agregados.json
-node Consola/servidor-local.mjs --datos /tmp/datos
-```
+| Opción | Qué hace |
+|---|---|
+| `--ejemplo` | Siembra los datos inventados de `datos-ejemplo/`, con las fechas corridas para que se vean recientes |
+| `--datos <carpeta>` | `salud.json` y `agregados.json` de esa carpeta, por ejemplo un volcado de `volcar-agregados.js` |
+| `--tickets <archivo.json>` | Siembra los tickets de ese archivo |
+| `--puerto <n>`, `--dist <carpeta>` | Puerto (8099) y build que sirve (`dist/`) |
 
-> Necesita `infra/consola.yml`, que vive en la rama `feat/consola-infra`. Hasta
-> que las dos ramas estén en `pruebas`, el servidor lo dice y explica por qué.
-> Para ver la consola sin la puerta, `npm run dev` de Vite sigue sirviendo.
+Sin `CONSOLA_USUARIOS` genera el usuario `prueba` y su clave, y los imprime. Con
+los hashes reales hace falta `CREDENCIAL_PEPPER` en el entorno: la pimienta no se
+puede leer de SSM, porque AWS está cortado.
+
+### Los datos de ejemplo
+
+`datos-ejemplo/` tiene tres empresas, cuatro tickets y un `salud.json`
+inventados. No viven en `public/`, así que no entran al build. Los escribe
+`node datos-ejemplo/generar.mjs` con el mismo código del backend que produce los
+agregados y los plazos de los tickets, y `tests/forma-datos.test.mjs` exige que
+estén al día con el generador, que traigan cada campo que dibujan las pantallas y
+que no tengan RUT ni correos.
+
+Si el agregado cambia de forma, esa prueba falla hasta que se corre el generador.
 
 ## 5. Sin enrutador
 
-Tres pantallas y un `useState`. Una librería de rutas sería más código que el que
+Cinco pantallas y un `useState`. Una librería de rutas sería más código que el que
 ahorra; si crece, se agrega. La consecuencia conocida es que no hay enlace directo
-a una pantalla, y con tres se vive bien.
+a una pantalla.
 
 ## 5b. El detalle de cada empresa
 
@@ -240,11 +256,14 @@ Por eso esta rama se apoya en la de los agregados: consume su formato.
 
 | Qué | Por qué todavía no |
 |---|---|
-| **Autenticación propia** | Hoy la puerta es autenticación básica en CloudFront, provisoria: sin MFA, sin sesión por persona y sin rotación que no sea redesplegar (`docs/consola-infra.md` §8). El destino es el ingreso de la propia aplicación, con los agregados servidos por una API autenticada y esta aplicación sin un dato adentro |
-| El endpoint que sirve los agregados | Hoy los JSON se vuelcan con `volcar-agregados.js` y se suben al publicar. Necesita una API mínima autenticada, que va en su propio stack |
-| Los tickets de soporte en la consola | Es la única parte que toca datos personales: lleva su propio plazo de conservación y su propio control de acceso (`docs/soporte-tickets.md` §13) |
-| Que la salud se calcule sola | Hoy el script se corre a mano. Lo natural es una tarea programada que publique el JSON y avise si el estado no es «Bien» |
-| MFA | Los usuarios IAM no tienen MFA registrada (`docs/consola-infra.md` §7) |
+| Que la salud se calcule sola | Hoy el script se corre a mano, y en la consola publicada Salud no tiene datos (sección 2). Hacerla en vivo exige que la API lea CloudWatch y CloudFormation: permisos nuevos y otro proceso |
+| Tendencia | La tabla guarda una corrida por noche y la consola muestra solo la última |
+| MFA en el ingreso | Para dos personas y una consola de lectura se aceptó (`docs/consola-login.md` §8) |
+| Revocar una sesión antes de que venza | El token dura 8 horas y no se puede revocar antes (`docs/consola-login.md` §8) |
+
+La puerta del borde y los tickets, que esta tabla daba como pendientes, ya
+están: el ingreso propio y la API autenticada son `docs/consola-login.md`, y los
+tickets son la pantalla de Soporte.
 
 ### Se puede ver antes de todo eso
 

@@ -79,9 +79,7 @@ test('el agregado trae todos los campos que la pantalla de Empresas dibuja', () 
     for (const ruta of CAMPOS_EMPRESA) enRuta(a, ruta);
 });
 
-test('el global trae todos los campos de los indicadores de arriba', () => {
-    const g = agregados.agregadoGlobal([agregadoDeEjemplo()], '2026-11-29T06:10:00Z');
-    for (const ruta of [
+const CAMPOS_GLOBAL = [
         'calculadoEl', 'empresas', 'personas', 'personasConAcceso', 'obras',
         'accesos.pendientes', 'accesos.conCorreo', 'accesos.sinCorreo', 'accesos.vencidas',
         'licencias',
@@ -89,7 +87,11 @@ test('el global trae todos los campos de los indicadores de arriba', () => {
         'cumplimiento.progreso', 'cumplimiento.cumplidos', 'cumplimiento.exigibles',
         'siniestralidad.accidentes', 'siniestralidad.diasPerdidos',
         'registros.total', 'registros.porTabla',
-    ]) enRuta(g, ruta);
+    ];
+
+test('el global trae todos los campos de los indicadores de arriba', () => {
+    const g = agregados.agregadoGlobal([agregadoDeEjemplo()], '2026-11-29T06:10:00Z');
+    for (const ruta of CAMPOS_GLOBAL) enRuta(g, ruta);
 });
 
 /* ─── Los valores que pueden faltar, faltan como null ────────────────────── */
@@ -247,4 +249,40 @@ test('el cumplimiento viene obra por obra y no solo consolidado', () => {
     assert.equal(peor[0], 'chica');
     assert.ok(a.cumplimiento.consolidado.progreso > 80,
         'el consolidado se ve bien y esconde la obra en 20%: por eso se muestra la peor');
+});
+
+/* ─── Los datos de ejemplo del servidor local ───────────────────────────── */
+
+const EJEMPLO = path.join(aqui, '..', 'datos-ejemplo');
+const ejemplo = (nombre) => JSON.parse(fs.readFileSync(path.join(EJEMPLO, nombre), 'utf8'));
+
+test('los datos de ejemplo traen todo lo que las pantallas dibujan', () => {
+    const { global, empresas } = ejemplo('agregados.json');
+    for (const ruta of CAMPOS_GLOBAL) enRuta(global, ruta);
+    assert.ok(empresas.length > 0);
+    const hastaNull = (o, ruta) => ruta.split('.').reduce((a, k) => (a === null ? null : enRuta(a, k)), o);
+    for (const ruta of CAMPOS_EMPRESA) {
+        for (const e of empresas) hastaNull(e, ruta);
+        assert.ok(empresas.some((e) => hastaNull(e, ruta) !== null), `${ruta}: ninguna empresa de ejemplo lo trae`);
+    }
+    const salud = ejemplo('salud.json');
+    for (const ruta of ['generadoEl', 'estado', 'ambientes', 'certificados.items', 'frontend']) enRuta(salud, ruta);
+});
+
+test('los datos de ejemplo son los que produce su generador, con el código del backend', async () => {
+    const { generarAgregados, generarTickets, generarSalud } = await import('../datos-ejemplo/generar.mjs');
+    const igual = (nombre, datos) => assert.deepEqual(ejemplo(nombre), JSON.parse(JSON.stringify(datos)),
+        `${nombre} no está al día: corre node datos-ejemplo/generar.mjs`);
+    igual('agregados.json', generarAgregados());
+    igual('tickets.json', generarTickets());
+    igual('salud.json', generarSalud());
+});
+
+test('los datos de ejemplo son inventados y no entran al build', () => {
+    const texto = ['agregados.json', 'tickets.json', 'salud.json'].map((f) => fs.readFileSync(path.join(EJEMPLO, f), 'utf8')).join('\n');
+    assert.doesNotMatch(texto, /\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/, 'parece haber un RUT');
+    for (const correo of texto.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []) assert.fail(`hay un correo: ${correo}`);
+    for (const e of ejemplo('agregados.json').empresas) assert.match(e.empresa, /\(ejemplo\)$/, `${e.empresa} no se ve inventada`);
+    for (const t of ejemplo('tickets.json')) assert.match(t.mensaje, /^Mensaje de ejemplo/);
+    assert.ok(!path.relative(path.join(aqui, '..', 'public'), EJEMPLO).match(/^[^.]/), 'datos-ejemplo no puede vivir dentro de public/');
 });

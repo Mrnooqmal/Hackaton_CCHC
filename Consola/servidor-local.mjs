@@ -2,7 +2,11 @@
 /**
  * Mira la consola en local, detras de la MISMA puerta que en CloudFront.
  *
- *   node Consola/servidor-local.mjs [--puerto 8099] [--datos <carpeta>]
+ *   node Consola/servidor-local.mjs [--puerto 8099] [--datos <carpeta>] [--tickets <archivo.json>] [--ejemplo] [--dist <carpeta>]
+ *
+ * Nunca llega a AWS: todas las tablas viven en memoria y cualquier salida del
+ * SDK se corta (Backend/tests/sin-aws.js), aunque la terminal tenga AWS_PROFILE.
+ * `--ejemplo` carga los datos inventados de Consola/datos-ejemplo/.
  *
  * No simula la autenticacion: saca el codigo de la funcion de borde de
  * infra/consola.yml y lo corre tal cual en cada peticion. Si la puerta se
@@ -20,11 +24,11 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.join(aqui, '..');
-const DIST = path.join(aqui, 'dist');
 
 const requerir = createRequire(import.meta.url);
 // Enraizado en Backend/: sus modulos y, sobre todo, SUS dependencias. El
@@ -32,7 +36,13 @@ const requerir = createRequire(import.meta.url);
 const requerirBack = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Backend', 'package.json'));
 const arg = (n, pd) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : pd; };
 const PUERTO = Number(arg('--puerto', 8099));
-const DATOS = arg('--datos', null);
+const DIST = path.resolve(arg('--dist', path.join(aqui, 'dist')));
+const EJEMPLO = process.argv.includes('--ejemplo') ? path.join(aqui, 'datos-ejemplo') : null;
+const SEMILLA = arg('--tickets', EJEMPLO && path.join(EJEMPLO, 'tickets.json'));
+
+for (const k of Object.keys(process.env)) if (/^AWS_/.test(k)) delete process.env[k];
+requerirBack('./tests/sin-aws.js');
+process.env.CAMPO_HMAC_KEY = process.env.CAMPO_HMAC_KEY || crypto.randomBytes(32).toString('hex');
 
 if (!fs.existsSync(path.join(DIST, 'index.html'))) {
     console.error('Falta el build: cd Consola && npm run build');
@@ -73,38 +83,60 @@ const puerta = new Function('require', 'Buffer', `${js}\nreturn handler;`)(
 
 /* ─── La API, con el handler de verdad ───────────────────────────────────── */
 //
-// El ingreso lo atiende el MISMO handler que corre en Lambda, con el mismo
-// scrypt: no hay un login de mentira para desarrollo. Lo unico local son los
-// agregados, porque su tabla todavia no existe en ningun ambiente.
+// El ingreso, los agregados y los tickets los atiende el MISMO handler que corre
+// en Lambda. Lo unico simulado es el almacenamiento: el doble de DynamoDB de las
+// pruebas (Backend/tests/doble-dynamo-tablas.js), vacio salvo lo que se siembre.
+
+const { prepararEntorno, crearDobleTablas } = requerirBack('./tests/doble-dynamo-tablas.js');
+const esquemas = prepararEntorno();
+const { docClient } = requerirBack('./lib/clients/dynamodb.js');
+crearDobleTablas(docClient, esquemas, { proyecciones: true });
+const { PutCommand } = requerirBack('@aws-sdk/lib-dynamodb');
 
 let apiBackend = null;
-let sesionBackend = null;
 try {
     apiBackend = requerirBack('./handlers/consola/api.js');
-    sesionBackend = requerirBack('./lib/consola/sesion.js');
 } catch (e) {
     console.error(`No pude cargar el backend de la consola: ${e.message}`);
-    console.error('Vive en la rama feat/consola-agregados; este servidor necesita esa rama y la de la app.');
     process.exit(1);
 }
 
-// Los tickets: el handler de verdad, contra una tabla EN MEMORIA.
-//
-// Se usa el mismo doble de DynamoDB que las pruebas (Backend/tests/
-// doble-dynamo-tablas.js), asi que lo que corre es el handler de produccion
-// —proyecciones, condiciones de escritura y traza incluidas— y lo unico
-// simulado es el almacenamiento. Con `--tickets <archivo.json>` se siembra.
-const SEMILLA = arg('--tickets', null);
-if (SEMILLA) {
-    const { prepararEntorno, crearDobleTablas } = requerirBack('./tests/doble-dynamo-tablas.js');
-    const esquemas = prepararEntorno();
-    const { docClient } = requerirBack('./lib/clients/dynamodb.js');
-    crearDobleTablas(docClient, esquemas, { proyecciones: true });
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+function desplazar(valor, ms) {
+    if (typeof valor === 'string' && ISO.test(valor)) return new Date(Date.parse(valor) + ms).toISOString();
+    if (Array.isArray(valor)) return valor.map((v) => desplazar(v, ms));
+    if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, desplazar(v, ms)]));
+    return valor;
+}
 
-    const { PutCommand } = requerirBack('@aws-sdk/lib-dynamodb');
-    const semilla = JSON.parse(fs.readFileSync(SEMILLA, 'utf8'));
-    for (const t of semilla) await docClient.send(new PutCommand({ TableName: process.env.SOPORTE_TABLE, Item: t }));
-    console.log(`  Tickets en memoria: ${semilla.length} (del handler real, almacenamiento simulado)`);
+const corrimiento = (() => {
+    if (!EJEMPLO) return 0;
+    const { global } = JSON.parse(fs.readFileSync(path.join(EJEMPLO, 'agregados.json'), 'utf8'));
+    return Date.now() - 3 * 3600000 - Date.parse(global.calculadoEl);
+})();
+const leerJson = (archivo) => desplazar(JSON.parse(fs.readFileSync(archivo, 'utf8')), corrimiento);
+
+let DATOS = arg('--datos', null);
+if (EJEMPLO && !DATOS) {
+    DATOS = fs.mkdtempSync(path.join(os.tmpdir(), 'consola-ejemplo-'));
+    for (const f of ['salud.json', 'agregados.json']) fs.writeFileSync(path.join(DATOS, f), JSON.stringify(leerJson(path.join(EJEMPLO, f))));
+    process.on('exit', () => fs.rmSync(DATOS, { recursive: true, force: true }));
+}
+for (const senal of ['SIGINT', 'SIGTERM']) process.on(senal, () => process.exit(0));
+
+const guardar = (tabla, item) => docClient.send(new PutCommand({ TableName: process.env[tabla], Item: item }));
+
+let sembrados = { agregados: 0, tickets: 0 };
+const archivoAgregados = DATOS && path.join(DATOS, 'agregados.json');
+if (archivoAgregados && fs.existsSync(archivoAgregados)) {
+    const { global, empresas } = JSON.parse(fs.readFileSync(archivoAgregados, 'utf8'));
+    for (const fila of [...(global ? [global] : []), ...(empresas || [])]) await guardar('AGREGADOS_TABLE', fila);
+    sembrados.agregados = (empresas || []).length;
+}
+if (SEMILLA) {
+    const tickets = leerJson(SEMILLA);
+    for (const t of tickets) await guardar('SOPORTE_TABLE', t);
+    sembrados.tickets = tickets.length;
 }
 
 // Usuarios de prueba para el servidor local. Si CONSOLA_USUARIOS ya viene
@@ -131,23 +163,6 @@ async function atenderApi(pedido, respuesta, uri) {
         headers: Object.fromEntries(Object.entries(pedido.headers)
             .map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : String(v)])),
     };
-
-    // Los agregados: su tabla no existe todavia, asi que salen de --datos. La
-    // sesion SI se comprueba con el codigo real, para que la pantalla se
-    // comporte igual que contra la API desplegada.
-    if (uri === '/consola/agregados') {
-        const cab = evento.headers.authorization || '';
-        const { usuario } = cab.startsWith('Bearer ')
-            ? sesionBackend.leer(cab.slice(7).trim(), process.env.CONSOLA_FIRMA)
-            : { usuario: null };
-        if (!usuario) { json(respuesta, 401, { success: false, error: 'Sesión inválida.' }); return; }
-
-        const archivo = DATOS ? path.join(DATOS, 'agregados.json') : null;
-        if (!archivo || !fs.existsSync(archivo)) { json(respuesta, 200, { success: true, data: { global: null, empresas: [] } }); return; }
-        json(respuesta, 200, { success: true, data: JSON.parse(fs.readFileSync(archivo, 'utf8')) });
-        return;
-    }
-
     const r = await apiBackend.enrutar(evento);
     respuesta.writeHead(r.statusCode, { ...(r.headers || {}), 'content-type': 'application/json; charset=utf-8' });
     respuesta.end(r.body || '');
@@ -221,5 +236,6 @@ http.createServer((pedido, respuesta) => {
     console.log(HASHES
         ? '  Puerta del borde: ACTIVA (pide clave básica antes de la pantalla).\n'
         : '  Puerta del borde: apagada. La puerta es la pantalla de ingreso.\n');
-    console.log(`  Datos: ${DATOS || 'ninguno (la consola lo explica en pantalla)'}\n`);
+    console.log(`  Datos: ${EJEMPLO ? 'de ejemplo (Consola/datos-ejemplo, inventados)' : DATOS || 'ninguno (la consola lo explica en pantalla)'}`);
+    console.log(`  En memoria: ${sembrados.agregados} empresa(s) en agregados, ${sembrados.tickets} ticket(s). AWS bloqueado.\n`);
 });
