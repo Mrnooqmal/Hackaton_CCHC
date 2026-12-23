@@ -543,10 +543,16 @@ class PersonaService {
             params.ExpressionAttributeNames = expressionNames;
         }
 
-        const result = await this.dynamo.send(new QueryCommand(params));
+        const items = [];
+        let desde;
+        do {
+            const result = await this.dynamo.send(new QueryCommand({ ...params, ...(desde ? { ExclusiveStartKey: desde } : {}) }));
+            items.push(...(result.Items || []));
+            desde = result.LastEvaluatedKey;
+        } while (desde);
         // Descifra RUT y salud del plantel completo con 2 llamadas a KMS —una
         // por tenant, no una por persona— gracias a la llave compartida (D-10).
-        return this._hidratar((result.Items || []).map(item => Persona.fromDynamoItem(item)));
+        return this._hidratar(items.map(item => Persona.fromDynamoItem(item)));
     }
 
     /**

@@ -203,6 +203,32 @@ La contrasena temporal viaja por correo (SES) y se cambia en el primer ingreso;
 solo se imprime en pantalla si el envio falla. Roles, cargos y preferencias
 quedan en sus valores por defecto y se configuran despues desde Mi Empresa.
 
+## medir-carga-masiva.js
+
+Mide cuánto demora una carga masiva grande en dev, con una empresa desechable que
+se borra al terminar, pase lo que pase (el mismo borrado de la prueba de punta a
+punta). Solo corre en dev.
+
+```
+AWS_PROFILE=<perfil> node scripts/medir-carga-masiva.js --stage dev --filas 400
+AWS_PROFILE=<perfil> node scripts/medir-carga-masiva.js --stage dev --filas 400 --modo local
+```
+
+Sube un PDF de una página como plantilla de los ítems de empresa del catálogo
+(así cada persona recibe sus documentos de verdad), crea una obra y confirma una
+carga de filas con RUT sintéticos (desde 45.000.000), cargo Carpintero, sin
+correo. Sigue la carga hasta que termina y entrega un JSON con:
+
+- el tiempo total y cuántas filas quedaron creadas, fallidas o pendientes;
+- la duración de las tandas del trabajador de la cola y si alguna agotó el tiempo;
+- cuántos documentos quedaron por persona y cuántas personas tienen alguno repetido.
+
+`--modo desplegado` (por omisión) mide el código que está desplegado en dev.
+`--modo local` crea la carga con el código del checkout y la procesa en esta
+máquina en tandas de 10, cinco a la vez, como la cola: sirve para comparar un
+arreglo contra dev antes de desplegarlo. Las dos modalidades escriben en las
+tablas de dev, solo dentro de la empresa desechable.
+
 ## La pimienta de las credenciales (no es un script, pero se opera a mano)
 
 El PIN y la contrasena se hashean con scrypt mas una **pimienta**: una llave de

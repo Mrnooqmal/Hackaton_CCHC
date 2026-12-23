@@ -269,15 +269,24 @@ async function terminar(meta, fila, estado, extra = {}, tenantsTable = null) {
             },
         });
     }
-    try {
-        await docClient.send(new TransactWriteCommand({ TransactItems: operaciones }));
-    } catch (err) {
-        if (err.name === 'TransactionCanceledException' && err.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed') return false;
-        throw err;
+    for (let intento = 1; ; intento++) {
+        try {
+            await docClient.send(new TransactWriteCommand({ TransactItems: operaciones }));
+            break;
+        } catch (err) {
+            if (err.name === 'TransactionCanceledException' && err.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed') return false;
+            if (!esConflicto(err) || intento >= INTENTOS_CONFLICTO) throw err;
+            await esperar(intento * (40 + Math.floor(Math.random() * 80)));
+        }
     }
     await verificarTermino(cargaId);
     return true;
 }
+
+const INTENTOS_CONFLICTO = 8;
+const esConflicto = (err) => err.name === 'TransactionCanceledException'
+    && (err.CancellationReasons || []).some((r) => r?.Code === 'TransactionConflict');
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Si ya terminó la última fila, encola la fase 2 (una vez; duplicarla no daña). */
 async function verificarTermino(cargaId) {

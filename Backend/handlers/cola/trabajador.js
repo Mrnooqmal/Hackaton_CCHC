@@ -18,12 +18,12 @@ const { eventBus } = require('../../lib/events/EventBus');
 const cargas = require('../../lib/cargas');
 const { registrarFallo } = require('../../lib/degradacion');
 
-// Las dependencias de la carga viven en el módulo de personas; se cargan al
-// primer uso para que un evento no pague el costo de ese módulo.
-let depsCarga = null;
-const deps = () => (depsCarga ||= require('../personas-module/handler').dependenciasCarga());
+const depsDeLaTanda = () => {
+    let deps = null;
+    return () => (deps ||= require('../personas-module/handler').dependenciasCarga());
+};
 
-async function procesar(record) {
+async function procesar(record, deps) {
     const msg = JSON.parse(record.body);
     const intento = Number(record.attributes?.ApproximateReceiveCount || 1);
     switch (msg.tipo) {
@@ -44,9 +44,10 @@ async function procesar(record) {
 
 module.exports.handler = async (event) => {
     const batchItemFailures = [];
+    const deps = depsDeLaTanda();
     await Promise.all((event.Records || []).map(async (record) => {
         try {
-            await procesar(record);
+            await procesar(record, deps);
         } catch (err) {
             let tipo = 'desconocido';
             try { tipo = JSON.parse(record.body).tipo; } catch { /* cuerpo ilegible */ }
