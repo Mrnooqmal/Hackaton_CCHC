@@ -401,8 +401,7 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
    número lleno; lo demás se separa con una línea.
    Paso 1, las preguntas (`sf-`): al modo de Google Forms, se edita sobre lo que
    verá quien responda. Solo la pregunta abierta muestra sus controles.
-   Paso 2, los destinatarios (`sd-`): la misma lista para cargos, cuadrillas y
-   personas. Un grupo se marca entero o se despliega para elegir dentro. */
+   Paso 2, los destinatarios: `SelectorPersonas` (selector-personas.css). */
 
 .sf-form {
   --tinte: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
@@ -589,7 +588,7 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sf-interruptor input:checked::after { transform: translateX(16px); }
 
-.sf-icono:focus-visible, .sf-enlace:focus-visible, .sf-agregar:focus-visible, .sf-interruptor input:focus-visible, .sd-desplegar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sf-icono:focus-visible, .sf-enlace:focus-visible, .sf-agregar:focus-visible, .sf-interruptor input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Ocupa el lugar de la pregunta que sigue: el signo va en la columna de los números. */
 .sf-agregar { display: flex; align-items: center; gap: var(--space-4); min-height: 64px; margin: var(--space-2) calc(-1 * var(--vuelo)) 0; padding: 0 var(--vuelo); border: none; border-radius: var(--radius-lg); background: none; font: inherit; font-size: var(--text-base); font-weight: 500; color: var(--accent-text); cursor: pointer; transition: background var(--transition-fast); }
@@ -598,7 +597,7 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sf-agregar:hover { background: color-mix(in srgb, var(--text-primary) 3%, transparent); }
 
-.sf-editor, .sd { display: flex; flex-direction: column; }
+.sf-editor, .sf-destinatarios { display: flex; flex-direction: column; }
 
 .sf-form .ui-form-page-header { display: none; }
 
@@ -651,106 +650,16 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
 
 .sf-campo.sf-campo--respuesta:not(:focus) { border-bottom-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
 
-/* Destinatarios */
+/* Destinatarios: lo propio de la encuesta, antes del selector */
 
-.sd-anonima { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid var(--surface-border); cursor: pointer; }
+.sf-anonima { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid var(--surface-border); cursor: pointer; }
 
-.sd-anonima strong { display: block; font-size: var(--text-base); font-weight: 600; color: var(--text-primary); }
+.sf-anonima strong { display: block; font-size: var(--text-base); font-weight: 600; color: var(--text-primary); }
 
-.sd-anonima small { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-secondary); }
-
-.sd-modos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: none; }
-
-.sd-modos legend { margin-bottom: var(--space-4); padding: 0; font-size: 18px; font-weight: 600; color: var(--text-primary); }
-
-.sd-modo { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface-hover) 45%, var(--surface-card)); font-size: var(--text-sm); font-weight: 500; line-height: 1.35; color: var(--text-secondary); cursor: pointer; transition: background 180ms ease-out, color 180ms ease-out; }
-
-.sd-modo svg { flex-shrink: 0; }
-
-.sd-modo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-
-.sd-modo:hover { color: var(--text-primary); }
-
-.sd-modo:not(:has(:checked)):hover { background: var(--surface-hover); }
-
-.sd-modo:has(:checked) { background: var(--accent-tint); font-weight: 600; color: var(--accent-text); }
-
-.sd-modo:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-.sd-nota { margin: var(--space-6) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
-
-.sd-nota:first-child { margin-top: 0; }
-
-.sd-caja { margin-top: var(--space-5); }
-
-.sd-buscar { display: flex; align-items: center; gap: var(--space-3); border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 45%, transparent); color: var(--text-muted); }
-
-.sd-buscar svg { flex: 0 0 18px; }
-
-.sd-buscar input { flex: 1; min-width: 0; height: 44px; border: none; background: none; font: inherit; font-size: var(--text-sm); color: var(--text-primary); }
-
-.sd-buscar input:focus { outline: none; }
-
-.sd-buscar:focus-within { border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
-
-.sd-caja > .sd-grupos, .sd-caja > .sd-grupo { margin-top: var(--space-3); }
-
-.sd-grupos, .sd-personas { margin: 0; padding: 0; list-style: none; }
-
-.sd-grupo { position: relative; scroll-margin: calc(var(--header-height, 94px) + var(--space-4)) 0 100px; margin: 0 calc(-1 * var(--vuelo)); padding: 0 var(--vuelo); border-radius: var(--radius-lg); transition: background 180ms ease-out; }
-
-.sd-grupo:not(.is-abierto) + .sd-grupo:not(.is-abierto)::before { content: ''; position: absolute; top: 0; left: var(--vuelo); right: var(--vuelo); height: 1px; background: var(--surface-border); }
-
-.sd-grupo:not(.is-abierto):hover { background: color-mix(in srgb, var(--text-primary) 3%, transparent); }
-
-/* El grupo abierto se tiñe igual que la pregunta que se edita. */
-.sd-grupo.is-abierto { padding-top: var(--space-2); padding-bottom: var(--space-3); background: var(--tinte); }
-
-.sd-grupo.is-abierto + .sd-grupo.is-abierto { margin-top: var(--space-2); }
-
-.sd-grupo-fila { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 52px; font-size: var(--text-sm); color: var(--text-secondary); }
-
-.sd-grupo-fila label { display: flex; align-items: center; flex: 1; gap: var(--space-3); min-width: 0; min-height: 52px; padding: var(--space-1) 0; color: var(--text-secondary); cursor: pointer; }
-
-/* Con un margen alrededor para acertarle, por encima de la fila que despliega. */
-.sd-grupo-fila .sd-casilla { position: relative; z-index: 1; flex: none; margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }
-
-.sd-casilla + .sd-grupo-texto { flex: 1; }
-
-.sd-grupo-texto, .sd-persona { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-
-.sd-grupo-texto small, .sd-persona small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
-
-.is-elegido .sd-grupo-nombre { font-weight: 600; color: var(--text-primary); }
-
-.sd-grupo-total { flex-shrink: 0; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-
-.sd-desplegar { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; min-height: 36px; margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; font: inherit; font-size: 13px; color: var(--accent-text); font-variant-numeric: tabular-nums; cursor: pointer; }
-
-/* Toda la fila despliega, de borde a borde. */
-.sd-desplegar::after { content: ''; position: absolute; inset: 0 calc(-1 * var(--vuelo)); }
-
-.is-abierto .sd-desplegar::after { top: calc(-1 * var(--space-2)); }
-
-.sd-desplegar svg { flex-shrink: 0; transition: transform var(--transition-fast); }
-
-.sd-desplegar[aria-expanded='true'] svg { transform: rotate(180deg); }
-
-/* Alineada con el nombre del grupo: casillero (18px) y su espacio. */
-.sd-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 var(--space-5); max-height: 320px; overflow-y: auto; margin-left: calc(18px + var(--space-3) - 3px); padding: 3px; }
-
-.sd-personas--larga { max-height: max(320px, 60vh); }
-
-.sd-personas label { display: flex; align-items: center; gap: var(--space-3); min-height: 46px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
-
-.sd-personas label:has(:checked) .sd-persona > span { color: var(--text-primary); }
-
-.sd mark { border-radius: 2px; background: color-mix(in srgb, var(--accent) 24%, transparent); color: inherit; }
-
-.sd-vacio { margin: 0; padding: var(--space-4) 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.sf-anonima small { display: block; margin-top: 2px; font-size: var(--text-sm); color: var(--text-secondary); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sf-interruptor input::after, .sd-desplegar svg, .sf-q, .sf-q-num, .sd-grupo, .sd-modo { transition: none; }
+  .sf-interruptor input::after, .sf-q, .sf-q-num { transition: none; }
 }
 
 @media (max-width: 640px) {
@@ -765,11 +674,6 @@ a.survey-row:hover .survey-row-accion { background: var(--primary-500); color: #
   .sf-opciones li { min-height: 44px; }
   .sf-opciones--vista li { min-height: 30px; }
   .sf-q-abrir, .sf-q-titulo { flex-direction: column; gap: 0; }
-  .sd-modos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sd-modo:first-of-type { grid-column: 1 / -1; }
-  .sd-buscar input { font-size: 16px; }
-  .sd-personas { grid-template-columns: minmax(0, 1fr); }
-  .sd-desplegar { min-height: 44px; }
   .sf-form .ui-form-page-actions-inner { flex-wrap: wrap; }
   .sf-form .sf-pie { flex: 1 0 100%; }
   .sf-form .sf-pie:empty { display: none; }

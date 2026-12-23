@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '../utils/plural';
-import { LARGO_PIN } from '../utils/pin';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { activitiesApi, documentsApi, incidentsApi, obrasApi, uploadsApi, workersApi, signatureRequestsApi, tenantsApi, surveysApi } from '../api/client';
@@ -10,21 +9,24 @@ import { publicarNuevaVersion, esVersionable, ENTIDADES_REVISION } from '../util
 import { AVISO_REEMPLAZO_FIRMADO, copiaDePersona, tieneFirmas } from '../utils/documentoDePersona';
 import { mensajeDeError } from '../api/client';
 import { caducidadPorDefecto, tiempoRelativo, revisionVencida, MESES_VIGENCIA_DEFECTO } from '../utils/vigenciaDocumento';
-import ObraAplicabilidadKit from '../components/ObraAplicabilidadKit';
-import ObraPlantillasOnboarding from '../components/ObraPlantillasOnboarding';
 import { estadoPtp, aprobadoPorRepresentanteLegal } from '../utils/ptp';
 import { incidenteAbierto, incidenteCerrado } from '../utils/incidentes';
-import { esHallazgo } from '../utils/casos';
-import { abrirHtmlEnPestana, htmlRegistroATEP } from '../utils/informesHtml';
-import { LuFileText, LuShieldAlert, LuClock, LuCircleCheck, LuDownload, LuHistory } from 'react-icons/lu';
+import { LuShieldAlert, LuClock, LuCircleCheck, LuDownload, LuHistory } from 'react-icons/lu';
 import { FiUploadCloud, FiEye } from 'react-icons/fi';
-import { Modal, Select, SegmentedControl } from '../components/ui';
-import { DS44_ACT_ACTUALIZACIONES, DS44_DO_REGISTROS_GESTION, esRegistroEjecucion, DS44_DO_EVENTOS, evalAplicabilidad, DS44_ONBOARDING_ITEMS, type Ds44DoContext } from '../utils/ds44';
+import { Modal, SegmentedControl } from '../components/ui';
+import { DS44_ACT_ACTUALIZACIONES, DS44_DO_REGISTROS_GESTION, DS44_DO_EVENTOS, type Ds44DoEvento, evalAplicabilidad, DS44_ONBOARDING_ITEMS, type Ds44DoContext } from '../utils/ds44';
 import { computeOnboardingSummary } from '../utils/onboardingObra';
 
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useObraContext } from '../context/ObraContext';
 import EstructuraPreventivaPanel from '../components/EstructuraPreventivaPanel';
+import { EventosSobrevinientes, RegistrosGestion } from '../components/obra/ModulosHacer';
+import RegistroActividad from '../components/obra/RegistroActividad';
+import OnboardingObra from '../components/obra/OnboardingObra';
+import { ConsolidadoPeriodo, Investigaciones, type Consolidado } from '../components/obra/ModulosVerificar';
+import { Actualizaciones, MedidasCorrectivas } from '../components/obra/ModulosActuar';
+import ProgramarActividad, { type ActividadPorProgramar } from '../components/obra/ProgramarActividad';
+import RegistrarEvento from '../components/obra/RegistrarEvento';
 import { requisitosDeFase, resumenDeFase, type FaseDeming } from '../components/FufPorFase';
 import ObraCabecera from '../components/obra/ObraCabecera';
 import ObraDetalleSkeleton from '../components/obra/ObraDetalleSkeleton';
@@ -188,23 +190,16 @@ export default function ObraDetalle() {
   const [obraDocs, setObraDocs] = useState<any[]>([]); // documentos clasificacion 'obra' (incluye procedimientos DO)
   const [tenantSize, setTenantSize] = useState<number | null>(null); // cantidadTrabajadores de la entidad (condicionales DO)
   const [representanteLegal, setRepresentanteLegal] = useState<{ personaId?: string; nombre?: string | null } | null>(null);
-  // Modal inline de creacion DO (procedimiento/evento => documento; capacitacion => actividad)
-  const [doCreateModal, setDoCreateModal] = useState<{ mode: 'documento' | 'actividad'; el: any; existingDoc?: any } | null>(null);
-  const [doCreateForm, setDoCreateForm] = useState<{ titulo: string; descripcion: string; fecha: string; relatorId: string; file: File | null; motivo: string }>({ titulo: '', descripcion: '', fecha: '', relatorId: '', file: null, motivo: '' });
-  const [doCreateSaving, setDoCreateSaving] = useState(false);
-  const [doCreateError, setDoCreateError] = useState<string | null>(null);
+  // Desde los módulos de la fase: registrar un evento o programar una actividad.
+  const [eventoPorRegistrar, setEventoPorRegistrar] = useState<Ds44DoEvento | null>(null);
+  const [actividadPorProgramar, setActividadPorProgramar] = useState<ActividadPorProgramar | null>(null);
   const [reloadTick, setReloadTick] = useState(0); // bump para recargar datos de la obra
   const [obraToast, setObraToast] = useState<string | null>(null); // confirmacion breve de acciones inline
-  const [checkConsolidado, setCheckConsolidado] = useState<any | null>(null);
+  const [checkConsolidado, setCheckConsolidado] = useState<Consolidado | null>(null);
+  const [falloCheck, setFalloCheck] = useState(false);
   const [medidas, setMedidas] = useState<any | null>(null); // read-model medidas correctivas (ACT)
   const [loadingMedidas, setLoadingMedidas] = useState(false);
-  const [savingMedida, setSavingMedida] = useState<string | null>(null);
   // Cierre de investigacion Art. 71 (genera informe firmado)
-  const [cerrarInvModal, setCerrarInvModal] = useState<{ incidentId: string; descripcion: string } | null>(null);
-  const [cerrarInvPin, setCerrarInvPin] = useState('');
-  const [cerrarInvSaving, setCerrarInvSaving] = useState(false);
-  const [cerrarInvError, setCerrarInvError] = useState<string | null>(null);
-  const [cerrarInvResult, setCerrarInvResult] = useState<{ token: string; hash: string } | null>(null);
   const [loadingCheck, setLoadingCheck] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [isDs44ModalOpen, setIsDs44ModalOpen] = useState(false);
@@ -253,7 +248,6 @@ export default function ObraDetalle() {
   const [doWorkerIds, setDoWorkerIds] = useState<string[]>([]);
   const [doPreviewing, setDoPreviewing] = useState(false);
   const doFileInputRef = useRef<HTMLInputElement | null>(null);
-  const doCreateFileRef = useRef<HTMLInputElement | null>(null);
   const autoAdvanceRef = useRef<string | null>(null); // fase desde la que ya se auto-avanzó
   const [planToast, setPlanToast] = useState(false);
   // Modal de onboarding post-asignación
@@ -261,13 +255,7 @@ export default function ObraDetalle() {
   const [bulkUploadingTipo, setBulkUploadingTipo] = useState<string | null>(null);
   const [bulkUploadDone, setBulkUploadDone] = useState<Record<string, boolean>>({});
   // Registro AT/EP export
-  const [registroSignModal, setRegistroSignModal] = useState(false);
   // Expediente consolidado (Art. 72 inc. 1 — puesta a disposición).
-  const [expedienteLoading, setExpedienteLoading] = useState(false);
-  const [exportingRegistro, setExportingRegistro] = useState(false);
-  const [registroPin, setRegistroPin] = useState('');
-  const [registroError, setRegistroError] = useState<string | null>(null);
-  const [registroResult, setRegistroResult] = useState<{ documentId: string; token: string; hash: string } | null>(null);
 
   const faseDeming = obra?.faseDeming || 'plan';
   const [selectedDemingPhase, setSelectedDemingPhase] = useState(faseDeming);
@@ -531,7 +519,7 @@ export default function ObraDetalle() {
         // El Art. 8 exige que el PTP esté aprobado por el representante legal, y
         // esa aprobación es su firma real sobre el documento, no una casilla.
         aprobacionPendiente: esPtp && Boolean(doc) && !ptpAprobado,
-        detalle: esPtp ? ptpEstado.detalle : null,
+        detalle: esPtp && ptpEstado.estado === 'desactualizado' ? 'La MIPER se revisó después de esta versión' : null,
       };
     }), [obraDocs, ptpEstado, ptpAprobado]);
 
@@ -581,52 +569,6 @@ export default function ObraDetalle() {
     if (selectedDemingPhase === 'actuar' && medidas === null) loadMedidas();
   }, [selectedDemingPhase, medidas, loadMedidas]);
 
-  // Avanza el estado de una medida correctiva (seguimiento ACT).
-  const avanzarMedida = async (incidentId: string, numero: string | number, estado: 'pendiente' | 'en_proceso' | 'completada' | 'verificada') => {
-    const key = `${incidentId}:${numero}`;
-    setSavingMedida(key);
-    try {
-      const res = await incidentsApi.updateMedidaEstado(incidentId, numero, estado);
-      if (res.success) {
-        await loadMedidas();
-        setObraToast('Medida correctiva actualizada.');
-      }
-    } catch (err) {
-      console.error('Error actualizando medida:', err);
-    } finally {
-      setSavingMedida(null);
-    }
-  };
-
-  // Cierra la investigacion (Art. 71): genera y firma el informe, lo guarda como
-  // documento de la obra y marca el incidente como cerrado.
-  const handleCerrarInvestigacion = async () => {
-    if (!cerrarInvModal || !obraId) return;
-    const firmanteId = user?.personaId;
-    if (!firmanteId) { setCerrarInvError('No se pudo identificar al firmante.'); return; }
-    if (!cerrarInvPin || cerrarInvPin.length < LARGO_PIN) { setCerrarInvError('Ingresa tu PIN para firmar el informe.'); return; }
-    setCerrarInvSaving(true);
-    setCerrarInvError(null);
-    try {
-      const res = await obrasApi.cerrarInvestigacion(obraId, cerrarInvModal.incidentId, {
-        firmante: { personaId: firmanteId, pin: cerrarInvPin },
-        metodo: 'PIN',
-      });
-      if (!res.success || !res.data) {
-        setCerrarInvError(res.error || 'No se pudo cerrar la investigación. Verifica tu PIN.');
-        return;
-      }
-      setCerrarInvResult(res.data);
-      setCerrarInvPin('');
-      reloadObraData();
-    } catch (err) {
-      console.error('Error cerrando investigación:', err);
-      setCerrarInvError('Error de conexión.');
-    } finally {
-      setCerrarInvSaving(false);
-    }
-  };
-
   // Persiste un flag de la obra (faenaCompartida/tieneMaquinaria/agentesFQB) desde
   // la micro-pregunta de aplicabilidad. Resuelve la visibilidad sin volver a preguntar.
   const handleSetObraFlag = async (flag: 'faenaCompartida' | 'tieneMaquinaria' | 'agentesFQB', value: boolean) => {
@@ -643,162 +585,24 @@ export default function ObraDetalle() {
     }
   };
 
-  // Abre el modal inline pre-rellenado con los datos del elemento DO.
-  const openDoCreate = (mode: 'documento' | 'actividad', el: any, existingDoc?: any) => {
-    setDoCreateForm({
-      titulo: existingDoc?.titulo || el.titulo || '',
-      descripcion: existingDoc?.descripcion || '',
-      // Al corregir un registro ya cargado se abre con SU fecha del hecho, no con
-      // hoy: si no, editar el titulo movia la fecha sin que nadie lo pidiera.
-      fecha: existingDoc?.fecha || new Date().toISOString().slice(0, 10),
-      relatorId: '',
-      file: null,
-      motivo: '',
-    });
-    setDoCreateError(null);
-    setDoCreateModal({ mode, el, existingDoc: existingDoc || null });
-  };
-
-  // Descarga el archivo de una versión concreta (historial) vía URL prefirmada.
-  const descargarVersionArchivo = async (fileKey?: string | null) => {
-    if (!fileKey) { alert('Esta versión no tiene archivo asociado.'); return; }
-    try {
-      const res = await uploadsApi.getDownloadUrl(fileKey);
-      if (res.success && res.data?.downloadUrl) {
-        window.open(res.data.downloadUrl, '_blank', 'noopener');
-      } else {
-        alert('No se pudo obtener el archivo de esa versión.');
-      }
-    } catch (err) {
-      console.error('Error descargando versión:', err);
-      alert('No se pudo obtener el archivo de esa versión.');
-    }
-  };
-
-  // Crea inline el documento (procedimiento/evento) o la actividad (capacitacion).
-  const submitDoCreate = async () => {
-    if (!doCreateModal || !obraId || !obra) return;
-    const { mode, el } = doCreateModal;
-    if (!doCreateForm.titulo.trim()) { setDoCreateError('El título es obligatorio.'); return; }
-    setDoCreateSaving(true);
-    setDoCreateError(null);
-    try {
-      if (mode === 'actividad') {
-        if (!doCreateForm.relatorId) { setDoCreateError('Selecciona un relator.'); setDoCreateSaving(false); return; }
-        const tipoAct = el.activityTipo || 'CAPACITACION';
-        const r = await activitiesApi.create({
-          tipo: tipoAct,
-          subtipo: tipoAct === 'CAPACITACION' ? el.subtipo : undefined,
-          titulo: doCreateForm.titulo,
-          fecha: doCreateForm.fecha, relatorId: doCreateForm.relatorId,
-          obraId, tenantId: obra.tenantId,
-        } as any);
-        if (!r.success) { setDoCreateError(r.error || 'No se pudo crear la actividad.'); return; }
-        await reloadActividades();
-        setObraToast(el.activityTipo === 'SIMULACRO' ? 'Simulacro programado.' : 'Capacitación programada. Queda pendiente de firmas de asistencia.');
-      } else {
-        const existingDoc = doCreateModal.existingDoc;
-        // Publicar nueva versión: procedimiento que YA tenía archivo + archivo nuevo.
-        // (La primera subida sobre un doc sin archivo es una actualización normal, no v2.)
-        // Exige motivo (auditoría) y dispara la notificación a la línea de mando.
-        const yaTieneArchivo = Boolean(existingDoc?.s3Key || existingDoc?.archivoUrl);
-        const esNuevaVersion = Boolean(existingDoc?.documentId) && yaTieneArchivo && Boolean(doCreateForm.file) && esProcedimiento(el.tipo);
-        if (esNuevaVersion && !doCreateForm.motivo.trim()) {
-          setDoCreateError('Indica el motivo del cambio para publicar la nueva versión.');
-          setDoCreateSaving(false);
-          return;
-        }
-        if (doCreateForm.file && !esNuevaVersion && existingDoc?.documentId && tieneFirmas(existingDoc)
-          && !window.confirm(AVISO_REEMPLAZO_FIRMADO)) {
-          setDoCreateSaving(false);
-          return;
-        }
-
-        let s3Key: string | undefined;
-        let archivoNombre: string | undefined;
-        if (doCreateForm.file) {
-          const up = await uploadsApi.getUploadUrl({
-            archivo: doCreateForm.file, fileName: doCreateForm.file.name, fileType: doCreateForm.file.type,
-            fileSize: doCreateForm.file.size, categoria: CATEGORIA_EVIDENCIA_DS44, empresaId: obra.tenantId,
-          });
-          if (up.success && up.data) {
-            await fetch(up.data.uploadUrl, { method: 'PUT', body: doCreateForm.file, headers: up.data.uploadHeaders });
-            await uploadsApi.confirmUpload({ fileKey: up.data.fileKey, fileName: doCreateForm.file.name, fileType: doCreateForm.file.type, fileSize: doCreateForm.file.size });
-            s3Key = up.data.fileKey;
-            archivoNombre = doCreateForm.file.name;
-          }
-        }
-
-        const autorNombre = user ? `${user.nombre} ${user.apellido || ''}`.trim() : undefined;
-        if (esNuevaVersion && s3Key) {
-          const r = await publicarNuevaVersion({
-            documentId: existingDoc.documentId,
-            versionActual: existingDoc.version || 1,
-            s3Key, archivoNombre,
-            motivo: doCreateForm.motivo,
-            notasCambio: doCreateForm.descripcion || undefined,
-            titulo: el.titulo || doCreateForm.titulo || 'Procedimiento',
-            asignaciones: existingDoc.asignaciones || [],
-            autorId: user?.personaId,
-            autorNombre,
-            tenantId: obra.tenantId,
-            obraId,
-            fechaLimite: existingDoc.fechaCaducidad,
-            tamanoArchivo: doCreateForm.file?.size,
-          });
-          if (!r.ok) { setDoCreateError(r.error || 'No se pudo publicar la nueva versión.'); return; }
-
-          await reloadDocs();
-          setObraToast('Nueva versión publicada. Se notificó a la línea de mando y el personal debe re-firmar.');
-        } else if (existingDoc?.documentId) {
-          // Actualización de metadatos/archivo sin versionar (doc no procedimiento).
-          const r = await documentsApi.update(existingDoc.documentId, {
-            titulo: doCreateForm.titulo, descripcion: doCreateForm.descripcion,
-            // Sin esto, corregir la fecha de un acta ya cargada no hacia nada.
-            ...(esRegistroEjecucion(el.tipo) ? { fecha: doCreateForm.fecha } : {}),
-            ...(s3Key ? { s3Key, archivoUrl: s3Key, archivoNombre } : {}),
-          } as any);
-          if (!r.success) { setDoCreateError(r.error || 'No se pudo actualizar el documento.'); return; }
-          await reloadDocs();
-          setObraToast('Documento actualizado.');
-        } else {
-          const r = await documentsApi.create({
-            obraId, tenantId: obra.tenantId, tipo: el.tipo, titulo: doCreateForm.titulo,
-            descripcion: doCreateForm.descripcion, clasificacion: 'obra', fase: 'hacer',
-            // El modal ya pedia la fecha y la descartaba para documentos: sin ella
-            // la vigencia se media contra la fecha de subida.
-            fecha: doCreateForm.fecha,
-            s3Key, archivoUrl: s3Key, archivoNombre,
-            createdBy: user?.personaId, creatorName: autorNombre,
-          } as any);
-          if (!r.success) { setDoCreateError(r.error || 'No se pudo crear el documento.'); return; }
-          await reloadDocs();
-          setObraToast('Documento creado.');
-        }
-      }
-      setDoCreateModal(null);
-    } catch (err) {
-      console.error('Error creando elemento DO:', err);
-      setDoCreateError('Error de conexión.');
-    } finally {
-      setDoCreateSaving(false);
-    }
-  };
-
-
   const loadCheckConsolidado = useCallback(async () => {
     if (!obraId) return;
     setLoadingCheck(true);
+    const year = new Date().getFullYear();
     try {
-      const year = new Date().getFullYear();
       const res = await obrasApi.getCheckConsolidado(obraId, { desde: `${year}-01-01`, hasta: `${year}-12-31` });
       if (res.success && res.data) setCheckConsolidado(res.data);
-    } catch (err) {
-      console.error('Error cargando consolidado CHECK:', err);
+      setFalloCheck(!res.success);
+    } catch {
+      setFalloCheck(true);
     } finally {
       setLoadingCheck(false);
     }
   }, [obraId]);
+
+  useEffect(() => {
+    if (selectedDemingPhase === 'verificar' && checkConsolidado === null) void loadCheckConsolidado();
+  }, [selectedDemingPhase, checkConsolidado, loadCheckConsolidado]);
 
   const handleActivarFaseHacer = useCallback(async () => {
     if (!obraId) return;
@@ -998,54 +802,6 @@ export default function ObraDetalle() {
       setBulkUploadingTipo(null);
     }
   };
-
-  const handleExportRegistroAT = async () => {
-    if (!obraId) return;
-    const firmanteId = user?.personaId;
-    if (!firmanteId) {
-      setRegistroError('No se pudo identificar al firmante.');
-      return;
-    }
-    if (!registroPin || registroPin.length < LARGO_PIN) {
-      setRegistroError('Ingresa tu PIN para firmar el registro.');
-      return;
-    }
-    setRegistroError(null);
-    setExportingRegistro(true);
-    try {
-      // El backend consolida incidentes+actividades+ indicadores, firma via
-      // FirmaService (firma real, no decorativa) y persiste el snapshot inmutable
-      // con hash verificable. El periodo por defecto cubre el anio en curso.
-      const year = new Date().getFullYear();
-      const res = await obrasApi.generarRegistroATEP(obraId, {
-        periodo: { desde: `${year}-01-01`, hasta: `${year}-12-31` },
-        firmante: { personaId: firmanteId, pin: registroPin },
-        metodo: 'PIN',
-      });
-
-      if (!res.success || !res.data) {
-        setRegistroError(res.error || 'No se pudo generar el registro. Verifica tu PIN.');
-        return;
-      }
-
-      setRegistroResult(res.data);
-      setRegistroPin('');
-
-      // Vista imprimible del snapshot retornado (solo presentacion).
-      abrirHtmlEnPestana(htmlRegistroATEP({
-        obraNombre: obra?.nombre,
-        incidentes,
-        firmante: user ? `${user.nombre} ${user.apellido || ''}`.trim() : null,
-      }));
-    } catch (err) {
-      console.error('Error exportando Registro AT/EP:', err);
-      setRegistroError('Error de conexion al generar el registro.');
-    } finally {
-      setExportingRegistro(false);
-    }
-  };
-
-
 
   const getDocExpiryDate = (doc: any) => {
     if (!doc) return null;
@@ -1341,17 +1097,7 @@ export default function ObraDetalle() {
    * dictada fuera son dos vías válidas: ésta es la primera.
    */
   const abrirAgendaDesdeFuf = (criterio: { subtipo?: string; titulo?: string; tipos?: string[] }) => {
-    setDoCreateModal({
-      mode: 'actividad',
-      el: {
-        key: criterio.subtipo || 'CAPACITACION',
-        tipo: (criterio.tipos || ['CAPACITACION'])[0],
-        titulo: criterio.titulo || 'Capacitación',
-        subtipo: criterio.subtipo,
-        actividadTipos: criterio.tipos || ['CAPACITACION'],
-        fuente: 'actividad',
-      },
-    });
+    setActividadPorProgramar({ tipo: 'CAPACITACION', titulo: criterio.titulo || 'Capacitación', subtipo: criterio.subtipo });
   };
 
   /** Lleva al módulo que resuelve un requisito que no se acredita con documento. */
@@ -1718,6 +1464,8 @@ export default function ObraDetalle() {
       />
     ),
   } : null;
+  const porRevisar = actActualizaciones.filter((a) => a.estado !== 'al_dia' || a.aprobacionPendiente).length;
+
   const modulosDs44: Record<FaseDeming, ModuloFase[]> = {
     plan: moduloEstructura ? [moduloEstructura] : [],
     hacer: [
@@ -1727,70 +1475,16 @@ export default function ObraDetalle() {
         que: 'Consolida capacitaciones, EPP, inducciones e incidentes del período (Art. 72).',
         estado: `${actividades.length} actividades · ${incidentes.length} incidentes`,
         contenido: (
-          <div className="ds44-activity-block">
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-              {/* Info */}
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: '4px' }}>
-                  <LuShieldAlert size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
-                  <div className="font-medium">Registro de Actividad Preventiva (Art. 72)</div>
-                </div>
-                <div className="text-muted" style={{ fontSize: '0.8rem', marginBottom: 'var(--space-2)' }}>
-                  Arts. 71-72 DS44 &middot; Documento formal del DO. Consolida toda la actividad preventiva
-                  del periodo (capacitaciones, EPP, inducciones, vigilancia) más incidentes e indicadores,
-                  firmado con hash verificable. No se reduce a incidentes.
-                </div>
-                <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.82rem' }}>
-                    <span style={{ fontWeight: 600 }}>{actividades.length}</span>
-                    <span className="text-muted"> actividad{actividades.length !== 1 ? 'es' : ''} preventiva{actividades.length !== 1 ? 's' : ''}</span>
-                  </span>
-                  <span style={{ fontSize: '0.82rem' }}>
-                    <span style={{ fontWeight: 600 }}>{incidentes.length}</span>
-                    <span className="text-muted"> incidente{incidentes.length !== 1 ? 's' : ''}</span>
-                  </span>
-                  {incidentes.filter(incidenteAbierto).length > 0 && (
-                    <span style={{ fontSize: '0.82rem', color: '#f59e0b', fontWeight: 500 }}>
-                      {incidentes.filter(incidenteAbierto).length} abierto{incidentes.filter(incidenteAbierto).length !== 1 ? 's' : ''}
-                    </span>
-                  )}
-                </div>
-              </div>
-              {/* Acciones */}
-              <div style={{ display: 'flex', gap: 'var(--space-2)', flexShrink: 0, alignItems: 'center' }}>
-                <button
-                  className="btn btn-secondary"
-                  style={{ padding: '6px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-                  onClick={() => navigate(`/incidents?obraId=${obraId}`)}
-                >
-                  <LuFileText size={14} /> Ver incidentes
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  style={{ padding: '6px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-                  title="Expediente consolidado para fiscalizadores y Organismo Administrador (Art. 72 inc. 1)"
-                  disabled={expedienteLoading || !obra?.tenantId}
-                  onClick={async () => {
-                    if (!obra?.tenantId || !obraId) return;
-                    setExpedienteLoading(true);
-                    const res = await obrasApi.abrirExpediente(obraId, obra.tenantId);
-                    setExpedienteLoading(false);
-                    if (!res.ok) alert(res.error || 'No se pudo generar el expediente.');
-                  }}
-                >
-                  <LuFileText size={14} /> {expedienteLoading ? 'Generando…' : 'Descargar expediente'}
-                </button>
-                <button
-                  className="btn btn-primary"
-                  style={{ padding: '6px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-                  onClick={() => setRegistroSignModal(true)}
-                  disabled={exportingRegistro}
-                >
-                  <LuDownload size={14} /> Exportar y Firmar
-                </button>
-              </div>
-            </div>
-          </div>
+          <RegistroActividad
+            obraId={obraId || ''}
+            tenantId={obra?.tenantId}
+            obraNombre={obra?.nombre}
+            incidentes={incidentes}
+            actividades={actividades}
+            documentos={obraDocs}
+            onVerIncidentes={() => navigate(`/incidents?obraId=${obraId}`)}
+            onFirmado={async () => { setObraToast('Registro firmado.'); await recargarDs44(); }}
+          />
         ),
       },
       {
@@ -1799,23 +1493,15 @@ export default function ObraDetalle() {
         que: 'Qué documentos recibe cada cargo al ingresar a esta obra.',
         estado: onboardingSummary.total > 0 ? `Onboarding al ${onboardingSummary.progress}%` : null,
         contenido: (
-          <>
-            <ObraPlantillasOnboarding
-              obraId={obraId || ''}
-              tenantId={obra?.tenantId}
-              cargos={cargoCatalog}
-              initial={obra?.plantillasOnboarding}
-              canEdit={canSubirDocumentos}
-              onSaved={(map) => setObra((prev: any) => (prev ? { ...prev, plantillasOnboarding: map } : prev))}
-            />
-            <ObraAplicabilidadKit
-              obraId={obraId || ''}
-              cargos={cargoCatalog}
-              initial={obra?.aplicabilidadKit}
-              canEdit={canSubirDocumentos}
-              onSaved={(map) => setObra((prev: any) => (prev ? { ...prev, aplicabilidadKit: map } : prev))}
-            />
-          </>
+          <OnboardingObra
+            obraId={obraId || ''}
+            tenantId={obra?.tenantId}
+            cargos={cargoCatalog}
+            plantillas={obra?.plantillasOnboarding}
+            aplicabilidad={obra?.aplicabilidadKit}
+            puedeEditar={canSubirDocumentos}
+            onGuardado={(cambios) => setObra((prev: any) => (prev ? { ...prev, ...cambios } : prev))}
+          />
         ),
       },
       ...(moduloEstructura ? [moduloEstructura] : []),
@@ -1825,52 +1511,16 @@ export default function ObraDetalle() {
         que: 'Se nutren de los datos del sistema: incidentes, investigaciones, simulacros y vigilancia.',
         estado: `${doRegistros.length} registros`,
         contenido: (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
-            {doRegistros.map(({ el }) => {
-              // Conteo/estado real segun la naturaleza del registro.
-              const incCount = incidentes.length;
-              const invPend = incidentes.filter((i: any) => ['grave', 'fatal'].includes(i.gravedad) && i.estado !== 'cerrado').length;
-              // Art. 19: el ensayo vale "al menos una vez al año". Preguntar solo si existe
-              // alguno daba por cumplido un simulacro de hace tres años.
-              const hasSimulacro = actividades.some((a: any) => a.tipo === 'SIMULACRO'
-                && !revisionVencida(a.fecha || a.createdAt, 12));
-              const enVigilancia = trabajadores.filter((w: any) => w.vigilanciaSalud?.enVigilancia).length;
-              return (
-                <div key={el.key} className="ds44-doc-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="font-medium" style={{ fontSize: '0.9rem' }}>{el.titulo}</div>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>
-                      {el.articulo}
-                      {el.accion === 'incidentes' && ` · ${plural(incCount, 'incidente', 'incidentes')}`}
-                      {el.accion === 'investigaciones' && ` · ${plural(invPend, 'investigación pendiente', 'investigaciones pendientes')}`}
-                      {el.accion === 'simulacro' && ` · ${hasSimulacro ? 'Ensayo registrado' : 'Sin ensayo en el periodo'}`}
-                      {el.key === 'REG_VIGILANCIA' && ` · ${enVigilancia} en vigilancia`}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
-                    {el.moduloPendiente && <span className="badge badge-warning">Módulo pendiente</span>}
-                    {el.accion === 'incidentes' && (
-                      <>
-                        <button className="btn btn-secondary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}`)}>Ver incidentes</button>
-                        <button className="btn btn-primary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}&nuevo=1`)}>Reportar</button>
-                      </>
-                    )}
-                    {el.accion === 'investigaciones' && (
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}&tab=investigaciones`)}>Ver investigaciones</button>
-                    )}
-                    {el.accion === 'simulacro' && (
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => openDoCreate('actividad', { titulo: 'Ensayo anual del plan de emergencias', activityTipo: 'SIMULACRO', tipo: 'SIMULACRO' })}>
-                        Programar simulacro
-                      </button>
-                    )}
-                    {el.accion === 'consulta' && (
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => el.modulo && navigate(el.modulo)}>Ver</button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <RegistrosGestion
+            registros={doRegistros.map(({ el }) => el)}
+            incidentes={incidentes.length}
+            investigacionesPendientes={investigacionesPendientes.length}
+            enVigilancia={trabajadores.filter((w: any) => w.vigilanciaSalud?.enVigilancia).length}
+            actividades={actividades}
+            onAbrir={(destino) => navigate(destino === 'personas' ? '/personas' : `/incidents?obraId=${obraId}${destino === 'investigaciones' ? '&tab=investigaciones' : ''}`)}
+            onReportar={() => navigate(`/incidents?obraId=${obraId}&nuevo=1`)}
+            onProgramarSimulacro={() => setActividadPorProgramar({ tipo: 'SIMULACRO', titulo: 'Ensayo anual del plan de emergencias' })}
+          />
         ),
       },
       {
@@ -1879,22 +1529,11 @@ export default function ObraDetalle() {
         que: 'Registros que solo se crean cuando ocurre el hecho. No cuentan como faltante.',
         estado: eventosRegistrados > 0 ? plural(eventosRegistrados, 'registro', 'registros') : 'Sin eventos en el período',
         contenido: (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
-            {DS44_DO_EVENTOS.map((ev) => {
-              const ocurrencias = obraDocs.filter((d: any) => d.tipo === ev.tipo).length;
-              return (
-                <div key={ev.key} className="ds44-doc-row">
-                  <div style={{ minWidth: 0 }}>
-                    <div className="font-medium" style={{ fontSize: '0.9rem' }}>{ev.titulo}</div>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>{ev.articulo} · {ocurrencias > 0 ? plural(ocurrencias, 'registro', 'registros') : 'Sin eventos'}</div>
-                  </div>
-                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => openDoCreate('documento', ev)}>
-                    Registrar
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <EventosSobrevinientes
+            documentos={obraDocs}
+            onRegistrar={setEventoPorRegistrar}
+            onVerDocumento={handlePreviewDoc}
+          />
         ),
       },
     ],
@@ -1903,109 +1542,29 @@ export default function ObraDetalle() {
         key: 'consolidado',
         nombre: 'Consolidado del período',
         que: 'Siniestralidad, investigaciones, medidas y vigilancia del período (Arts. 14 y 22).',
-        estado: checkConsolidado ? 'Período consolidado' : 'Sin consolidar',
-        contenido: (
-          <div className="card" style={{ padding: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', marginBottom: 'var(--space-2)' }}>
-              <div className="font-medium">Consolidado del periodo (Arts. 14, 22.4)</div>
-              <button className="btn btn-secondary btn-sm" type="button" onClick={loadCheckConsolidado} disabled={loadingCheck}>
-                {loadingCheck ? 'Cargando…' : checkConsolidado ? 'Actualizar' :'Consolidar periodo'}
-              </button>
-            </div>
-            {checkConsolidado ? (
-              <>
-                <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: '120px' }}>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>Accidentes</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{checkConsolidado.indicadores?.numeroAccidentes ?? 0}</div>
-                  </div>
-                  <div style={{ flex: 1, minWidth: '120px' }}>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>Tasa frecuencia</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{checkConsolidado.indicadores?.tasaFrecuencia ?? 0}</div>
-                  </div>
-                  <div style={{ flex: 1, minWidth: '120px' }}>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>Investigaciones (pend./cerr.)</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>
-                      <span style={{ color: (checkConsolidado.investigacionesATEP?.pendientes ?? 0) > 0 ? '#f59e0b' : undefined }}>{checkConsolidado.investigacionesATEP?.pendientes ?? 0}</span>
-                      {' / '}{checkConsolidado.investigacionesATEP?.cerradas ?? 0}
-                    </div>
-                  </div>
-                  <div style={{ flex: 1, minWidth: '120px' }}>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>Medidas vencidas</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 700, color: (checkConsolidado.medidasCorrectivas?.vencidas ?? 0) > 0 ? '#ef4444' : undefined }}>{checkConsolidado.medidasCorrectivas?.vencidas ?? 0}</div>
-                  </div>
-                  <div style={{ flex: 1, minWidth: '120px' }}>
-                    <div className="text-muted" style={{ fontSize: '0.78rem' }}>En vigilancia salud</div>
-                    <div style={{ fontSize: '1.3rem', fontWeight: 700 }}>{checkConsolidado.vigilancia?.enVigilancia ?? 0}</div>
-                  </div>
-                </div>
-                {(checkConsolidado.medidasCorrectivas?.total ?? 0) > 0 && (
-                  <div className="text-muted" style={{ fontSize: '0.8rem', marginTop: 'var(--space-2)' }}>
-                    Medidas correctivas: {checkConsolidado.medidasCorrectivas.implementadas}/{checkConsolidado.medidasCorrectivas.total} implementadas · {checkConsolidado.medidasCorrectivas.verificadas} verificadas
-                  </div>
-                )}
-                {(checkConsolidado.causasRecurrentes?.length ?? 0) > 0 && (
-                  <div style={{ marginTop: 'var(--space-2)', padding: '8px 12px', borderRadius: '8px', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)', fontSize: '0.8rem', color: '#92400e' }}>
-                    <strong>Causas raíz recurrentes (desviación sistémica):</strong>
-                    <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
-                      {checkConsolidado.causasRecurrentes.map((c: any, i: number) => (
-                        <li key={i}>{c.descripcion} <span className="text-muted">({c.incidentes} incidentes)</span></li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="text-muted" style={{ fontSize: '0.85rem' }}>
-                Consolida los indicadores de siniestralidad, investigaciones y vigilancia del periodo.
-              </div>
-            )}
-          </div>
-        ),
+        estado: checkConsolidado ? plural(checkConsolidado.indicadores?.numeroAccidentes ?? 0, 'accidente', 'accidentes') : null,
+        contenido: <ConsolidadoPeriodo consolidado={checkConsolidado} cargando={loadingCheck} fallo={falloCheck} onActualizar={loadCheckConsolidado} />,
       },
       {
         key: 'investigaciones',
         nombre: 'Investigaciones AT/EP',
         que: 'Informes obligatorios de incidentes graves y fatales, con árbol de causas (Art. 71).',
         estado: investigacionesPendientes.length > 0 ? plural(investigacionesPendientes.length, 'pendiente', 'pendientes') : 'Sin investigaciones pendientes',
-        contenido: investigacionesPendientes.length === 0
-          ? <p className="text-muted" style={{ margin: 0, fontSize: '0.875rem' }}>No hay investigaciones AT/EP pendientes en esta obra.</p>
-          : (
-            <>
-            {(() => {
-              const pendientes = incidentes.filter((i: any) => (['grave', 'fatal'].includes(i.gravedad) || i.esFatal) && i.estado !== 'cerrado');
-              if (pendientes.length === 0) return null;
-              return (
-                <div className="card" style={{ padding: 'var(--space-4)' }}>
-                  <div className="font-medium" style={{ marginBottom: 'var(--space-1)' }}>Investigaciones AT/EP pendientes (Art. 71)</div>
-                  <div className="text-muted" style={{ fontSize: '0.8rem', marginBottom: 'var(--space-2)' }}>
-                    Obligatorias para incidentes graves/fatales. Cerrar genera el informe firmado (árbol de causas) como respaldo del Registro Art. 72.
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                    {pendientes.map((inc: any) => (
-                      <div key={inc.incidentId} className="card" style={{ padding: 'var(--space-3)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="font-medium" style={{ fontSize: '0.9rem' }}>{inc.descripcion || inc.incidentId}</div>
-                          <div className="text-muted" style={{ fontSize: '0.78rem' }}>{inc.fecha || ''} · {inc.gravedad}{inc.esFatal ? ' (fatal)' : ''}{(inc.medidasCorrectivas || []).length > 0
-                            ? ` · ${plural(inc.medidasCorrectivas.length, 'medida', 'medidas')}`
-                            : inc.incidentId in planPorCaso ? ` · ${planPorCaso[inc.incidentId] ? 'Plan de medidas subido' : 'Sin plan de medidas'}` : ''}</div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexShrink: 0 }}>
-                          <button className="btn btn-secondary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}`)}>Ver / investigar</button>
-                          {hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE) && !esHallazgo(inc) && (
-                          <button className="btn btn-primary btn-sm" type="button" onClick={() => { setCerrarInvModal({ incidentId: inc.incidentId, descripcion: inc.descripcion || inc.incidentId }); setCerrarInvPin(''); setCerrarInvError(null); setCerrarInvResult(null); }}>
-                            Cerrar y firmar informe
-                          </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-            </>
-          ),
+        contenido: (
+          <Investigaciones
+            obraId={obraId || ''}
+            casos={investigacionesPendientes}
+            planPorCaso={planPorCaso}
+            puedeCerrar={hasPermission(PERMISSIONS.INCIDENTES_CALIFICAR_ACCIDENTE)}
+            onVer={(id) => navigate(`/incidents/${id}`)}
+            onCerrada={async (id) => {
+              setObraToast('Investigación cerrada. El informe firmado está en los archivos del caso.');
+              setIncidentes((prev) => prev.map((i: any) => (i.incidentId === id ? { ...i, estado: 'cerrado' } : i)));
+              setCheckConsolidado(null);
+              await recargarDs44();
+            }}
+          />
+        ),
       },
     ],
     actuar: [
@@ -2014,116 +1573,23 @@ export default function ObraDetalle() {
         nombre: 'Medidas correctivas',
         que: 'Las medidas que salen de las investigaciones de accidentes (Art. 71).',
         estado: medidas?.resumen?.total ? `${medidas.resumen.verificadas} de ${medidas.resumen.total} verificadas` : 'Sin medidas registradas',
-        contenido: !loadingMedidas && (medidas?.medidas?.length ?? 0) === 0
-          ? <p className="text-muted" style={{ margin: 0, fontSize: '0.875rem' }}>No hay medidas correctivas registradas en esta obra.</p>
-          : (
-            <>
-              {(loadingMedidas || (medidas?.medidas?.length ?? 0) > 0) && (
-                <div className="card" style={{ padding: 'var(--space-4)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-2)', marginBottom: loadingMedidas ? 0 : 'var(--space-3)' }}>
-                    <div>
-                      <div className="font-medium">Medidas correctivas</div>
-                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>De investigaciones AT/EP · Art. 71</div>
-                    </div>
-                    {medidas?.resumen && (
-                      <div className="text-muted" style={{ fontSize: '0.8rem', flexShrink: 0 }}>
-                        {medidas.resumen.verificadas}/{medidas.resumen.total} verificadas
-                        {medidas.resumen.vencidas > 0 && ` · ${plural(medidas.resumen.vencidas, 'vencida', 'vencidas')}`}
-                      </div>
-                    )}
-                  </div>
-                  {loadingMedidas ? (
-                    <div className="text-muted" style={{ fontSize: '0.85rem' }}>Cargando medidas…</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {medidas!.medidas.map((m: any, idx: number) => {
-                        const nextEstado: Record<string, 'en_proceso' | 'completada' | 'verificada'> = { pendiente: 'en_proceso', en_proceso: 'completada', completada: 'verificada' };
-                        const next = nextEstado[m.estado as string];
-                        const nextLabel: Record<string, string> = { en_proceso: 'Marcar en proceso', completada: 'Marcar implementada', verificada: 'Marcar verificada' };
-                        const estadoLabel: Record<string, string> = { pendiente: 'Pendiente', en_proceso: 'En proceso', completada: 'Implementada', verificada: 'Verificada' };
-                        const estadoClass = m.estado === 'verificada' ? 'badge-success' : m.vencida ? 'badge-danger' : m.estado === 'completada' ? 'badge-info' : 'badge-warning';
-                        const key = `${m.incidentId}:${m.numero}`;
-                        return (
-                          <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)', padding: 'var(--space-2) 0', borderBottom: idx < medidas!.medidas.length - 1 ? '1px solid var(--surface-border)' : 'none', flexWrap: 'wrap' }}>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: '2px', flexWrap: 'wrap' }}>
-                                <span className={`badge ${estadoClass}`}>{m.vencida && m.estado !== 'verificada' ? 'Vencida' : estadoLabel[m.estado]}</span>
-                                <div className="font-medium" style={{ fontSize: '0.9rem' }}>{m.medida || '(sin descripción)'}</div>
-                              </div>
-                              <div className="text-muted" style={{ fontSize: '0.78rem' }}>
-                                Causa raíz: {m.causaRaiz || '—'}
-                                {m.responsableNombre && ` · Responsable: ${m.responsableNombre}`}
-                                {m.fechaMaxEjecucion && ` · Plazo: ${m.fechaMaxEjecucion}`}
-                              </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexShrink: 0 }}>
-                              <button className="btn btn-secondary btn-sm" type="button" onClick={() => navigate(`/incidents?obraId=${obraId}`)}>Ver origen</button>
-                              {next && (
-                                <button className="btn btn-primary btn-sm" type="button" disabled={savingMedida === key} onClick={() => avanzarMedida(m.incidentId, m.numero, next)}>
-                                  {savingMedida === key ? '...' : nextLabel[next]}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ),
+        contenido: (
+          <MedidasCorrectivas
+            medidas={medidas?.medidas ?? null}
+            cargando={loadingMedidas}
+            casoCerrado={(id) => incidentes.some((i: any) => i.incidentId === id && incidenteCerrado(i))}
+            puedeAvanzar={hasPermission(PERMISSIONS.INCIDENTES_REPORTAR)}
+            onVer={(id) => navigate(`/incidents/${id}`)}
+            onRecargar={loadMedidas}
+          />
+        ),
       },
       {
         key: 'actualizaciones',
         nombre: 'Actualizaciones hacia Planificar',
         que: 'Documentos base que se revisan para cerrar el ciclo: MIPER, programa, reglamento.',
-        estado: `${actActualizaciones.filter((a) => a.estado !== 'al_dia').length} por revisar`,
-        contenido: (
-          <div className="card" style={{ padding: 'var(--space-4)' }}>
-            <div className="font-medium" style={{ marginBottom: 'var(--space-3)' }}>Actualizaciones (cierre de ciclo hacia PLAN)</div>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              {actActualizaciones.map(({ act, estado, actualizadoEn, aprobacionPendiente, detalle }, idx) => (
-                <div key={act.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-2) 0', borderBottom: idx < actActualizaciones.length - 1 ? '1px solid var(--surface-border)' : 'none', flexWrap: 'wrap' }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="font-medium" style={{ fontSize: '0.88rem' }}>{act.titulo}</div>
-                    <div className="text-muted ds44-doc-meta" style={{ fontSize: '0.78rem' }}>
-                      <span>{act.articulo}</span>
-                      {estado === 'sin_documento'
-                        ? <span>Sin documento cargado</span>
-                        : actualizadoEn && tiempoRelativo(actualizadoEn) && (
-                          <span title={`Última actualización: ${formatDate(actualizadoEn)}`}>
-                            Revisado {tiempoRelativo(actualizadoEn)}
-                          </span>
-                        )}
-                      {detalle && <span title={detalle}>{detalle}</span>}
-                      {aprobacionPendiente && (
-                        <span style={{ color: 'var(--danger-500, #dc2626)' }}>
-                          Falta la firma del representante legal
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, flexWrap: 'wrap' }}>
-                    {estado === 'sin_documento' && <span className="badge badge-danger">Sin documento</span>}
-                    {estado === 'vencida' && <span className="badge badge-danger">Vencida</span>}
-                    {estado === 'al_dia' && !aprobacionPendiente && <span className="badge badge-success">Al día</span>}
-                    {/* La ruta /documents no existe (solo /documents-repository),
-                        así que este botón caía en el catch-all y devolvía al
-                        dashboard. Estos documentos son de ESTA obra y ya están
-                        en pantalla: lo correcto es llevar a su fase, no salir. */}
-                    <button className="btn btn-secondary btn-sm" type="button" onClick={() => setSelectedDemingPhase('plan')}>
-                      Revisar documento
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div style={{ marginTop: 'var(--space-3)', padding: '8px 12px', borderRadius: '6px', background: 'var(--surface-base)', border: '1px solid var(--surface-border)', fontSize: '0.78rem' }} className="text-muted">
-              Nota: la evaluación OAL de cotización adicional (DS67/1999) es un proceso externo al SGSST; no se modela como documento obligatorio del sistema.
-            </div>
-          </div>
-        ),
+        estado: porRevisar > 0 ? `${porRevisar} por revisar` : 'Al día',
+        contenido: <Actualizaciones filas={actActualizaciones} onVerDocumento={handlePreviewDoc} onIrAPlanificar={() => setSelectedDemingPhase('plan')} />,
       },
       {
         key: 'prescripciones',
@@ -2189,7 +1655,6 @@ export default function ObraDetalle() {
             faseActual={faseDeming as FaseDeming}
             onFase={setSelectedDemingPhase}
             modulos={modulosDs44}
-            personas={activeWorkers}
             onRecargar={recargarDs44}
             onVerDocumento={(d) => handlePreviewDoc(d as any)}
             onAgendarActividad={abrirAgendaDesdeFuf}
@@ -2483,285 +1948,30 @@ export default function ObraDetalle() {
         style={{ display: 'none' }}
       />
 
-      {/* ── Modal inline: crear procedimiento/evento (documento) o programar capacitación (actividad) ── */}
-      <Modal
-        isOpen={!!doCreateModal}
-        onClose={() => setDoCreateModal(null)}
-        title={doCreateModal?.mode === 'actividad' ? (doCreateModal?.el?.activityTipo === 'SIMULACRO' ? 'Programar simulacro' : 'Programar capacitación') : 'Crear / subir documento'}
-        subtitle={doCreateModal ? `${doCreateModal.el.titulo} · ${doCreateModal.el.articulo}` : ''}
-        size="lg"
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', width: '100%' }}>
-            <button className="btn btn-secondary" onClick={() => setDoCreateModal(null)}>Cancelar</button>
-            <button className="btn btn-primary" onClick={submitDoCreate} disabled={doCreateSaving}>
-              {doCreateSaving ? 'Guardando…' : doCreateModal?.mode === 'actividad' ? 'Programar' : 'Guardar'}
-            </button>
-          </div>
-        }
-      >
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          {doCreateError && (
-            <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', fontSize: '0.82rem', color: '#b91c1c' }}>
-              {doCreateError}
-            </div>
-          )}
-          <div className="form-group">
-            <label className="form-label">Título</label>
-            <input className="form-input" value={doCreateForm.titulo} onChange={(e) => setDoCreateForm((p) => ({ ...p, titulo: e.target.value }))} />
-          </div>
+      {eventoPorRegistrar && obra?.tenantId && obraId && (
+        <RegistrarEvento
+          evento={eventoPorRegistrar}
+          tenantId={obra.tenantId}
+          obraId={obraId}
+          onCerrar={() => setEventoPorRegistrar(null)}
+          onListo={async () => { setObraToast('Evento registrado.'); await recargarDs44(); }}
+        />
+      )}
 
-          {doCreateModal?.mode === 'actividad' ? (
-            <>
-              <div className="form-group">
-                <label className="form-label">Fecha</label>
-                <input type="date" className="form-input" value={doCreateForm.fecha} onChange={(e) => setDoCreateForm((p) => ({ ...p, fecha: e.target.value }))} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Relator</label>
-                <Select
-                  ariaLabel="Relator"
-                  placeholder="Selecciona un relator"
-                  searchable
-                  value={doCreateForm.relatorId}
-                  onChange={(v) => setDoCreateForm((p) => ({ ...p, relatorId: v }))}
-                  options={activeWorkers.map((w) => ({
-                    value: w.personaId,
-                    label: `${w.nombre} ${w.apellido || ''}`.trim(),
-                    description: nombreCargo(w.cargo) || undefined,
-                  }))}
-                />
-              </div>
-              <div className="text-muted" style={{ fontSize: '0.8rem' }}>
-                La actividad queda "Programada" hasta que los asistentes firmen su asistencia. Solo entonces cuenta como ejecutada.
-              </div>
-            </>
-          ) : (() => {
-            const versionActual = doCreateModal?.existingDoc?.version || 0;
-            const yaTieneArchivo = Boolean(doCreateModal?.existingDoc?.s3Key || doCreateModal?.existingDoc?.archivoUrl);
-            const puedeVersionar = Boolean(doCreateModal?.existingDoc?.documentId) && yaTieneArchivo && esProcedimiento(doCreateModal?.el?.tipo);
-            const publicandoVersion = puedeVersionar && Boolean(doCreateForm.file);
-            return (
-            <>
-              {puedeVersionar && (
-                <div style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)', fontSize: '0.8rem', lineHeight: 1.55 }}>
-                  <div style={{ fontWeight: 600, marginBottom: '2px' }}>Versión vigente: v{versionActual}</div>
-                  <div className="text-muted">
-                    Subir un archivo publica la <strong>v{versionActual + 1}</strong>, notifica a la línea de mando y exige re-firma. La versión anterior queda en el historial.
-                  </div>
-                </div>
-              )}
-              {esRegistroEjecucion(doCreateModal?.el?.tipo) && (
-                <div className="form-group">
-                  <label className="form-label">Fecha del hecho</label>
-                  <input type="date" className="form-input" value={doCreateForm.fecha} onChange={(e) => setDoCreateForm((p) => ({ ...p, fecha: e.target.value }))} />
-                  <div className="text-muted" style={{ fontSize: '0.78rem', marginTop: '4px' }}>
-                    Cuándo ocurrió, no cuándo se sube. La vigencia se mide desde esta fecha.
-                  </div>
-                </div>
-              )}
-              <div className="form-group">
-                <label className="form-label">{publicandoVersion ? 'Notas de la versión (opcional)' : 'Descripción'}</label>
-                <textarea className="form-input" rows={3} value={doCreateForm.descripcion} onChange={(e) => setDoCreateForm((p) => ({ ...p, descripcion: e.target.value }))} placeholder="Contenido o resumen del procedimiento…" style={{ resize: 'vertical' }} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">{puedeVersionar ? 'Archivo de la nueva versión' : 'Archivo (opcional)'}</label>
-                <input
-                  ref={doCreateFileRef}
-                  type="file"
-                  accept="application/pdf,image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => setDoCreateForm((p) => ({ ...p, file: e.target.files?.[0] || null }))}
-                />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => doCreateFileRef.current?.click()}>
-                    <FiUploadCloud size={15} style={{ marginRight: '6px' }} />
-                    {doCreateForm.file ? 'Cambiar archivo' : puedeVersionar ? 'Seleccionar nuevo archivo' : 'Seleccionar archivo'}
-                  </button>
-                  <span className="text-muted" style={{ fontSize: '0.8rem', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {doCreateForm.file?.name || 'Ningún archivo seleccionado'}
-                  </span>
-                </div>
-              </div>
-              {publicandoVersion && (
-                <div className="form-group">
-                  <label className="form-label">Motivo del cambio *</label>
-                  <input className="form-input" value={doCreateForm.motivo} onChange={(e) => setDoCreateForm((p) => ({ ...p, motivo: e.target.value }))} placeholder="Ej: actualización por cambio de procedimiento en altura" />
-                </div>
-              )}
-
-              {(() => {
-                const doc = doCreateModal?.existingDoc;
-                const historial = Array.isArray(doc?.versiones) ? doc.versiones : [];
-                if (!doc?.documentId || (historial.length === 0 && (doc.version || 0) <= 1)) return null;
-                // Vigente primero, luego las archivadas de más nueva a más antigua.
-                const filas = [
-                  { version: doc.version || 1, archivoNombre: doc.archivoNombre, s3Key: doc.s3Key || doc.archivoUrl, motivo: doc.ultimoMotivoVersion, publicadaPorNombre: doc.ultimaPublicacionNombre, publicadaEn: doc.updatedAt, vigente: true },
-                  ...[...historial].reverse().map((v: any) => ({ ...v, vigente: false })),
-                ];
-                return (
-                  <div className="form-group">
-                    <label className="form-label">Historial de versiones</label>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                      {filas.map((v: any) => (
-                        <div key={`v-${v.version}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-2)', padding: 'var(--space-2) var(--space-3)', border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', background: v.vigente ? 'var(--surface-elevated)' : 'transparent' }}>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                              v{v.version}
-                              {v.vigente && <span className="badge badge-success" style={{ marginLeft: '6px', fontSize: '0.66rem' }}>Vigente</span>}
-                            </div>
-                            <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-                              {v.publicadaEn ? formatDate(v.publicadaEn) : '—'}
-                              {v.publicadaPorNombre ? ` · ${v.publicadaPorNombre}` : ''}
-                              {v.motivo ? ` · ${v.motivo}` : ''}
-                            </div>
-                          </div>
-                          <button className="btn btn-secondary btn-sm" type="button" disabled={!v.s3Key} onClick={() => descargarVersionArchivo(v.s3Key)}>
-                            Descargar
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
-            </>
-            );
-          })()}
-        </div>
-      </Modal>
-
-      {/* ── Modal: Cerrar investigación Art. 71 (genera informe firmado) ── */}
-      <Modal
-        isOpen={!!cerrarInvModal}
-        onClose={() => { setCerrarInvModal(null); setCerrarInvPin(''); setCerrarInvError(null); setCerrarInvResult(null); }}
-        title="Cerrar investigación (Art. 71)"
-        subtitle={cerrarInvModal?.descripcion}
-        size="sm"
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', width: '100%' }}>
-            <button className="btn btn-secondary" onClick={() => { setCerrarInvModal(null); setCerrarInvPin(''); setCerrarInvError(null); setCerrarInvResult(null); }}>
-              {cerrarInvResult ? 'Cerrar' : 'Cancelar'}
-            </button>
-            {!cerrarInvResult && (
-              <button className="btn btn-primary" onClick={handleCerrarInvestigacion} disabled={cerrarInvSaving}>
-                {cerrarInvSaving ? 'Firmando…' : 'Cerrar y firmar informe'}
-              </button>
-            )}
-          </div>
-        }
-      >
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <p style={{ fontSize: '0.87rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-            Se genera el informe de investigación (árbol de causas) con los datos registrados,
-            firmado con tu PIN y con hash verificable. El incidente queda <strong>cerrado</strong> y
-            el informe se guarda como documento de la obra (respaldo del Registro Art. 72).
-          </p>
-          {!cerrarInvResult && (
-            <div>
-              <label className="text-muted" style={{ fontSize: '0.82rem', display: 'block', marginBottom: '4px' }}>Tu PIN de firma</label>
-              <input
-                type="password"
-                inputMode="numeric"
-                className="form-input"
-                value={cerrarInvPin}
-                onChange={(e) => { setCerrarInvPin(e.target.value.replace(/\D/g, '')); setCerrarInvError(null); }}
-                placeholder="••••"
-                maxLength={8}
-                autoComplete="off"
-              />
-            </div>
-          )}
-          {cerrarInvError && (
-            <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', fontSize: '0.82rem', color: '#b91c1c' }}>
-              {cerrarInvError}
-            </div>
-          )}
-          {cerrarInvResult && (
-            <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', fontSize: '0.82rem', color: '#065f46' }}>
-              Se cerró la investigación y se firmó el informe. Puedes verlo en los papeles del caso (Incidentes → el caso).
-            </div>
-          )}
-        </div>
-      </Modal>
-
-      {/* ── Modal: Confirmar firma y exportar Registro AT/EP ── */}
-      <Modal
-        isOpen={registroSignModal}
-        onClose={() => { setRegistroSignModal(false); setRegistroPin(''); setRegistroError(null); setRegistroResult(null); }}
-        title="Exportar Registro AT/EP"
-        subtitle="Arts. 72-73 DS44 — Registro de Accidentes del Trabajo, Enfermedades Profesionales e Incidentes Peligrosos"
-        size="sm"
-        footer={
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', width: '100%' }}>
-            <button className="btn btn-secondary" onClick={() => setRegistroSignModal(false)}>
-              Cancelar
-            </button>
-            <button className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '6px' }} onClick={handleExportRegistroAT} disabled={exportingRegistro}>
-              <LuDownload size={14} />
-              {exportingRegistro ? 'Generando...' : 'Firmar y Exportar PDF'}
-            </button>
-          </div>
-        }
-      >
-        <div className="modal-body">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div className="card" style={{ padding: 'var(--space-3)', background: 'var(--surface-elevated)', border: '1px solid var(--surface-border)' }}>
-              <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: '120px' }}>
-                  <div className="text-muted" style={{ fontSize: '0.78rem', marginBottom: '2px' }}>Incidentes totales</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700 }}>{incidentes.length}</div>
-                </div>
-                <div style={{ flex: 1, minWidth: '120px' }}>
-                  <div className="text-muted" style={{ fontSize: '0.78rem', marginBottom: '2px' }}>Abiertos</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#f59e0b' }}>
-                    {incidentes.filter(incidenteAbierto).length}
-                  </div>
-                </div>
-                <div style={{ flex: 1, minWidth: '120px' }}>
-                  <div className="text-muted" style={{ fontSize: '0.78rem', marginBottom: '2px' }}>Cerrados</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#10b981' }}>
-                    {incidentes.filter(incidenteCerrado).length}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <p style={{ fontSize: '0.87rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-              Al confirmar, reconoces haber revisado todos los incidentes registrados en esta obra.
-              El sistema consolidará incidentes, actividades e indicadores en un snapshot inmutable
-              y registrará tu firma (verificable, con hash) como responsable.
-            </p>
-            <div>
-              <label className="text-muted" style={{ fontSize: '0.82rem', display: 'block', marginBottom: '4px' }}>
-                Tu PIN de firma
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                className="form-input"
-                value={registroPin}
-                onChange={(e) => { setRegistroPin(e.target.value.replace(/\D/g, '')); setRegistroError(null); }}
-                placeholder="••••"
-                maxLength={8}
-                autoComplete="off"
-              />
-            </div>
-            {registroError && (
-              <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', fontSize: '0.82rem', color: '#b91c1c' }}>
-                {registroError}
-              </div>
-            )}
-            {registroResult && (
-              <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)', fontSize: '0.78rem', color: '#065f46', wordBreak: 'break-all' }}>
-                Registro firmado. Token: <strong>{registroResult.token}</strong><br />
-                Hash: {registroResult.hash}
-              </div>
-            )}
-            <div style={{ padding: '10px 14px', borderRadius: '8px', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.25)', fontSize: '0.82rem', color: '#92400e' }}>
-              El documento se abrirá en una nueva pestaña. Usa <strong>Ctrl+P → Guardar como PDF</strong> para descargarlo.
-            </div>
-          </div>
-        </div>
-      </Modal>
+      {actividadPorProgramar && obra?.tenantId && obraId && (
+        <ProgramarActividad
+          actividad={actividadPorProgramar}
+          tenantId={obra.tenantId}
+          obraId={obraId}
+          personas={activeWorkers}
+          nombreCargo={nombreCargo}
+          onCerrar={() => setActividadPorProgramar(null)}
+          onListo={async () => {
+            setObraToast(actividadPorProgramar.tipo === 'SIMULACRO' ? 'Simulacro programado.' : 'Capacitación programada. Queda pendiente de firmas de asistencia.');
+            await Promise.all([reloadActividades(), recargarCompletitud()]);
+          }}
+        />
+      )}
 
       {/* ── Modal: Documentos de onboarding generados post-asignación ── */}
       <Modal
@@ -3532,18 +2742,6 @@ export default function ObraDetalle() {
           margin-top: var(--space-2);
         }
         .ds44-section-label:first-of-type { border-top: none; padding-top: var(--space-2); margin-top: 0; }
-        .ds44-activity-block {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          flex-wrap: wrap;
-          gap: var(--space-3);
-          padding: var(--space-4);
-          border-radius: var(--radius-md);
-          background: var(--surface-elevated);
-          border: 1px solid var(--surface-border);
-          margin-bottom: var(--space-3);
-        }
         .ds44-alerts {
           display: flex;
           flex-direction: column;

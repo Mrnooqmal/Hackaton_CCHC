@@ -1,24 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { surveysApi, workersApi, type CreateSurveyPayload, type SurveyAudienceType, type Worker } from '../api/client';
+import { surveysApi, type CreateSurveyPayload } from '../api/client';
 import { useToast } from '../context/ToastContext';
-import { useObraContext } from '../context/ObraContext';
-import { useCargoCatalog } from '../hooks/useCargoCatalog';
+import { useSeleccionPersonas } from '../hooks/useSeleccionPersonas';
 import { FormPage, PageHeader } from '../components/ui';
 import EditorPreguntas from '../components/surveys/EditorPreguntas';
 import Renglon from '../components/surveys/Renglon';
-import SelectorDestinatarios from '../components/surveys/SelectorDestinatarios';
+import SelectorPersonas from '../components/SelectorPersonas';
 import { armarPreguntas, idTitulo, nuevaPregunta, problemaDePreguntas } from '../utils/borradorEncuesta';
-import { gruposPorCargo, gruposPorCuadrilla, gruposPorRol, personasElegidas, type SeleccionGrupos, type TipoGrupo } from '../utils/audienciaEncuesta';
+import { esGrupo, faltaElegir } from '../utils/gruposPersonas';
 import { plural } from '../utils/plural';
 
 type Pestana = 'preguntas' | 'destinatarios';
 /** Con qué llega desde el Equipo de la obra ("Asignar encuesta" a una persona). */
 interface Prefill { rut?: string; titulo?: string; kitItemKey?: string }
-
-const SIN_GRUPOS: SeleccionGrupos = { elegidos: [], excluidos: [] };
-const FALTA_GRUPO: Record<TipoGrupo, string> = { rol: 'Elige al menos un rol.', cargo: 'Elige al menos un cargo.', cuadrilla: 'Elige al menos una cuadrilla.' };
-const esGrupo = (tipo: SurveyAudienceType | null): tipo is TipoGrupo => tipo === 'rol' || tipo === 'cargo' || tipo === 'cuadrilla';
 
 /**
  * Crear una encuesta en dos pasos, como se hace en Google Forms: primero las
@@ -29,8 +24,7 @@ export default function SurveyNueva() {
     const navigate = useNavigate();
     const location = useLocation();
     const { toast } = useToast();
-    const { obras, selectedObra, selectedObraId } = useObraContext();
-    const { nombreCargo } = useCargoCatalog();
+    const prefillPendiente = useRef((location.state as { prefill?: Prefill } | null)?.prefill);
 
     const [pestana, setPestana] = useState<Pestana>('preguntas');
     const [titulo, setTitulo] = useState('');
@@ -40,51 +34,27 @@ export default function SurveyNueva() {
     // Vínculo con un ítem de onboarding (si se asignó desde el Equipo).
     const [kitItemKey, setKitItemKey] = useState('');
 
-    /** Las personas de la obra elegida; mirando la empresa, todas. */
-    const [workers, setWorkers] = useState<Worker[]>([]);
-    const [carga, setCarga] = useState<'cargando' | 'lista' | 'fallo'>('cargando');
-    const [tipo, setTipo] = useState<SurveyAudienceType | null>(null);
-    const [seleccion, setSeleccion] = useState<Record<TipoGrupo, SeleccionGrupos>>({ rol: SIN_GRUPOS, cargo: SIN_GRUPOS, cuadrilla: SIN_GRUPOS });
-    const [personas, setPersonas] = useState<string[]>([]);
+    // El prefill llega por RUT: resolverlo necesita la lista cargada.
+    const destinatarios = useSeleccionPersonas({
+        alCargar: (workers) => {
+            const prefill = prefillPendiente.current;
+            prefillPendiente.current = undefined; // no se reaplica al reintentar ni al volver
+            if (!prefill?.rut) return;
+            const persona = workers.find((w) => w.rut === prefill.rut);
+            destinatarios.setModo('personalizado');
+            if (persona) destinatarios.setPersonas([persona.personaId]);
+            if (prefill.titulo) setTitulo(`Encuesta: ${prefill.titulo}`);
+            setKitItemKey(prefill.kitItemKey || '');
+            window.history.replaceState({}, '');
+        },
+    });
+    const { workers, modo: tipo, obraId: selectedObraId, grupos, seleccion } = destinatarios;
+    const total = destinatarios.ids.length;
 
     const [anonima, setAnonima] = useState(false);
 
     const [creando, setCreando] = useState(false);
     const [error, setError] = useState('');
-
-    const cargarPersonas = () => {
-        setCarga('cargando');
-        workersApi.list({ obraId: selectedObraId ?? undefined }).then((res) => {
-            if (!res.success || !res.data) { setCarga('fallo'); return; }
-            const data: Worker[] = res.data;
-            setWorkers(data);
-            setCarga('lista');
-
-            // El prefill llega por RUT: resolverlo necesita la lista cargada.
-            const prefill = (location.state as { prefill?: Prefill } | null)?.prefill;
-            if (!prefill?.rut) return;
-            const persona = data.find((w) => w.rut === prefill.rut);
-            setTipo('personalizado');
-            if (persona) setPersonas([persona.personaId]);
-            if (prefill.titulo) setTitulo(`Encuesta: ${prefill.titulo}`);
-            setKitItemKey(prefill.kitItemKey || '');
-            window.history.replaceState({}, ''); // evita reaplicar el prefill al volver
-        }).catch(() => setCarga('fallo'));
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(cargarPersonas, []);
-
-    const grupos = useMemo(() => ({
-        rol: gruposPorRol(workers),
-        cargo: gruposPorCargo(workers, nombreCargo),
-        // Con una obra elegida, sus cuadrillas; mirando la empresa, las de todas.
-        cuadrilla: gruposPorCuadrilla(workers, selectedObraId ? obras.filter((o) => o.obraId === selectedObraId) : obras),
-    }), [workers, nombreCargo, obras, selectedObraId]);
-
-    const total = tipo === 'todos' || tipo === 'obra' ? workers.length
-        : tipo === 'personalizado' ? personas.length
-            : esGrupo(tipo) ? personasElegidas(grupos[tipo], seleccion[tipo].elegidos, seleccion[tipo].excluidos).length
-                : 0;
 
     const irA = (destino: Pestana) => {
         setPestana(destino);
@@ -107,10 +77,10 @@ export default function SurveyNueva() {
     };
 
     const crear = async () => {
-        if (carga !== 'lista') { setError('Espera a que cargue la lista de personas.'); return; }
+        if (destinatarios.carga !== 'lista') { setError('Espera a que cargue la lista de personas.'); return; }
         if (!tipo) { setError('Elige a quién le llega la encuesta.'); return; }
         if (total === 0) {
-            setError(selectedObraId && workers.length === 0 ? 'Esta obra todavía no tiene personas asignadas.' : esGrupo(tipo) ? FALTA_GRUPO[tipo] : 'Elige al menos a una persona.');
+            setError(selectedObraId && workers.length === 0 ? 'Esta obra todavía no tiene personas asignadas.' : faltaElegir(tipo));
             return;
         }
 
@@ -130,7 +100,7 @@ export default function SurveyNueva() {
             payload.cuadrillas = grupos.cuadrilla.filter((g) => seleccion.cuadrilla.elegidos.includes(g.id)).flatMap((g) => g.cuadrilla ?? []);
         }
         if (esGrupo(tipo)) payload.excluidos = seleccion[tipo].excluidos;
-        if (tipo === 'personalizado') payload.ruts = workers.filter((w) => personas.includes(w.personaId)).map((w) => w.rut);
+        if (tipo === 'personalizado') payload.ruts = workers.filter((w) => destinatarios.personas.includes(w.personaId)).map((w) => w.rut);
 
         setCreando(true);
         try {
@@ -226,8 +196,8 @@ export default function SurveyNueva() {
                         <EditorPreguntas preguntas={preguntas} onChange={setPreguntas} activa={activa} onActivar={setActiva} />
                     </div>
                 ) : (
-                    <div className="sd">
-                        <label className="sd-anonima">
+                    <div className="sf-destinatarios">
+                        <label className="sf-anonima">
                             <span>
                                 <strong>Respuestas anónimas</strong>
                                 <small>
@@ -240,27 +210,12 @@ export default function SurveyNueva() {
                                 <input type="checkbox" role="switch" aria-label="Respuestas anónimas" checked={anonima} onChange={(e) => setAnonima(e.target.checked)} />
                             </span>
                         </label>
-                        {carga === 'lista' ? (
-                            <SelectorDestinatarios
-                                workers={workers}
-                                obra={selectedObraId ? selectedObra?.nombre || 'esta obra' : null}
-                                tipo={tipo}
-                                onTipo={(t) => { setTipo(t); setError(''); }}
-                                grupos={grupos}
-                                seleccion={seleccion}
-                                onSeleccion={(t, s) => { setSeleccion((prev) => ({ ...prev, [t]: s })); setError(''); }}
-                                personas={personas}
-                                onPersonas={(ids) => { setPersonas(ids); setError(''); }}
-                                nombreCargo={nombreCargo}
-                            />
-                        ) : carga === 'cargando' ? (
-                            <p className="sd-nota">Cargando a las personas…</p>
-                        ) : (
-                            <p className="sd-nota">
-                                No se pudo cargar a las personas. Tus preguntas siguen aquí.{' '}
-                                <button type="button" className="sf-enlace" onClick={cargarPersonas}>Reintentar</button>
-                            </p>
-                        )}
+                        <SelectorPersonas
+                            seleccion={destinatarios}
+                            pregunta="¿A quién le llega?"
+                            resumenTodas={(quienes) => `Le llega a ${quienes}.`}
+                            onCambio={() => setError('')}
+                        />
                     </div>
                 )}
             </FormPage>

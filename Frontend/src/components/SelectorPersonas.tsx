@@ -1,19 +1,18 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { FiChevronDown, FiSearch } from 'react-icons/fi';
 import { LuBuilding2, LuHardHat, LuIdCard, LuUserRoundCheck, LuUsersRound } from 'react-icons/lu';
-import type { SurveyAudienceType, Worker } from '../../api/client';
-import { plural } from '../../utils/plural';
-import { coincide, palabrasDe, tramos } from '../../utils/buscarPersonas';
+import type { Worker } from '../api/client';
+import type { SeleccionPersonas } from '../hooks/useSeleccionPersonas';
+import { plural } from '../utils/plural';
+import { coincide, palabrasDe, tramos } from '../utils/buscarPersonas';
 import {
-    alternarGrupo, alternarPersona, buscarEnGrupos, nombrar, nombrePersona, personasElegidas, resumenParcial,
-    type GrupoDestino, type GrupoEncontrado, type SeleccionGrupos, type TipoGrupo,
-} from '../../utils/audienciaEncuesta';
+    alternarGrupo, alternarPersona, buscarEnGrupos, esGrupo, nombrar, nombrePersona, personasElegidas, resumenParcial,
+    type GrupoDestino, type GrupoEncontrado, type ModoSeleccion, type SeleccionGrupos, type TipoGrupo,
+} from '../utils/gruposPersonas';
 
-const modos = (conObra: boolean): { value: SurveyAudienceType; label: string; icon: React.ReactNode }[] => [
-    // Sin una obra elegida (vista de empresa) no hay "la obra".
-    conObra
-        ? { value: 'obra', label: 'Toda la obra', icon: <LuBuilding2 size={20} /> }
-        : { value: 'todos', label: 'Toda la empresa', icon: <LuBuilding2 size={20} /> },
+const MODOS: { value: ModoSeleccion; label: string; icon: React.ReactNode }[] = [
+    { value: 'obra', label: 'Toda la obra', icon: <LuBuilding2 size={20} /> },
+    { value: 'todos', label: 'Toda la empresa', icon: <LuBuilding2 size={20} /> },
     { value: 'rol', label: 'Por rol', icon: <LuIdCard size={20} /> },
     { value: 'cargo', label: 'Por cargo', icon: <LuHardHat size={20} /> },
     { value: 'cuadrilla', label: 'Por cuadrilla', icon: <LuUsersRound size={20} /> },
@@ -22,18 +21,23 @@ const modos = (conObra: boolean): { value: SurveyAudienceType; label: string; ic
 
 type NombreCargo = (codigo?: string | null) => string;
 
+/** Lo que hay que saber de una persona al elegirla ("Sin enrolar"). */
+type NotaPersona = (w: Worker) => string | false | undefined;
+
 interface Props {
-    workers: Worker[];
-    /** Nombre de la obra en la que se está trabajando; `workers` son las suyas. */
-    obra: string | null;
-    tipo: SurveyAudienceType | null;
-    onTipo: (tipo: SurveyAudienceType) => void;
-    grupos: Record<TipoGrupo, GrupoDestino[]>;
-    seleccion: Record<TipoGrupo, SeleccionGrupos>;
-    onSeleccion: (tipo: TipoGrupo, seleccion: SeleccionGrupos) => void;
-    personas: string[];
-    onPersonas: (personaIds: string[]) => void;
-    nombreCargo: NombreCargo;
+    /** De `useSeleccionPersonas`. */
+    seleccion: SeleccionPersonas;
+    /** Qué se está eligiendo: "¿A quién le llega?". */
+    pregunta: string;
+    /** La pantalla ya la muestra como título: queda solo para lectores de pantalla. */
+    preguntaOculta?: boolean;
+    /** Qué pasa al elegirlas a todas: ("las 12 personas de Edificio Norte", 12) → "Le llega a las 12…". */
+    resumenTodas: (quienes: string, total: number) => string;
+    /** Formas de elegir que esta pantalla no ofrece. */
+    sinModos?: ModoSeleccion[];
+    /** Después de cualquier cambio, por ejemplo para quitar un error. */
+    onCambio?: () => void;
+    notaPersona?: NotaPersona;
 }
 
 /** Por qué no hay grupos que mostrar. */
@@ -46,69 +50,87 @@ const sinGrupos = (tipo: TipoGrupo, workers: Worker[]): string => {
         : 'No hay cuadrillas todavía. Se arman en el Equipo de la obra, asignando trabajadores a un supervisor.';
 };
 
-export default function SelectorDestinatarios({
-    workers, obra, tipo, onTipo, grupos: porTipo, seleccion, onSeleccion, personas, onPersonas, nombreCargo,
+/**
+ * Elegir a un grupo de personas: todas, por rol, cargo o cuadrilla, o una por una.
+ * Es el mismo en todas las pantallas; el estado vive en `useSeleccionPersonas` y
+ * los estilos en `css/selector-personas.css`.
+ */
+export default function SelectorPersonas({
+    seleccion: sel, pregunta, preguntaOculta = false, resumenTodas, sinModos = [], onCambio, notaPersona,
 }: Props) {
+    const { workers, obra, modo, nombreCargo } = sel;
     // Una sola búsqueda para todas las listas: al cambiar de una a otra se conserva.
     const [busqueda, setBusqueda] = useState('');
     const buscador = useRef<HTMLInputElement>(null);
+    const nombreRadio = useId();
+
+    if (sel.carga === 'cargando') return <p className="sp-nota">Cargando a las personas…</p>;
+    if (sel.carga === 'fallo') {
+        return (
+            <p className="sp-nota">
+                No se pudo cargar a las personas. Lo que llevas escrito sigue aquí.{' '}
+                <button type="button" className="sp-enlace" onClick={sel.reintentar}>Reintentar</button>
+            </p>
+        );
+    }
+
     const obraVacia = !!obra && workers.length === 0;
-    const tipoGrupo = tipo === 'rol' || tipo === 'cargo' || tipo === 'cuadrilla' ? tipo : null;
-    const hayLista = tipoGrupo ? porTipo[tipoGrupo].length > 0 : tipo === 'personalizado' && workers.length > 0;
+    const tipoGrupo = esGrupo(modo) ? modo : null;
+    const hayLista = tipoGrupo ? sel.grupos[tipoGrupo].length > 0 : modo === 'personalizado' && workers.length > 0;
+    // Sin una obra elegida (vista de empresa) no hay "la obra".
+    const modos = MODOS.filter((m) => m.value !== (obra ? 'todos' : 'obra') && !sinModos.includes(m.value));
+    const elegirModo = (m: ModoSeleccion) => { sel.setModo(m); onCambio?.(); };
+    const quienes = `${workers.length === 1 ? 'la única persona' : `las ${workers.length} personas`} de ${obra ?? 'la empresa, de todas las obras'}`;
 
     return (
-        <>
-            <fieldset className="sd-modos">
-                <legend>¿A quién le llega?</legend>
-                {modos(!!obra).map((m) => (
-                    <label key={m.value} className="sd-modo">
-                        <input type="radio" name="destinatarios" value={m.value} checked={tipo === m.value} onChange={() => onTipo(m.value)} />
+        <div className="sp">
+            <fieldset className="sp-modos" style={{ '--sp-columnas': modos.length } as React.CSSProperties}>
+                <legend className={preguntaOculta ? 'sp-oculta' : undefined}>{pregunta}</legend>
+                {modos.map((m) => (
+                    <label key={m.value} className="sp-modo">
+                        <input type="radio" name={nombreRadio} value={m.value} checked={modo === m.value} onChange={() => elegirModo(m.value)} />
                         {m.icon}
                         <span>{m.label}</span>
                     </label>
                 ))}
             </fieldset>
 
-            {obraVacia && <p className="sd-nota">{obra} todavía no tiene personas asignadas. Se agregan en el Equipo de la obra.</p>}
+            {obraVacia && <p className="sp-nota">{obra} todavía no tiene personas asignadas. Se agregan en el Equipo de la obra.</p>}
 
-            {tipo === 'obra' && !obraVacia && (
-                <p className="sd-nota">Le llega a {workers.length === 1 ? 'la única persona' : `las ${workers.length} personas`} de {obra}.</p>
-            )}
+            {(modo === 'obra' || modo === 'todos') && workers.length > 0 && <p className="sp-nota">{resumenTodas(quienes, workers.length)}</p>}
 
-            {tipo === 'todos' && (
-                <p className="sd-nota">Le llega a {workers.length === 1 ? 'la única persona' : `las ${workers.length} personas`} de la empresa, de todas las obras.</p>
-            )}
-
-            {!obraVacia && tipoGrupo && !hayLista && <p className="sd-nota">{sinGrupos(tipoGrupo, workers)}</p>}
+            {!obraVacia && tipoGrupo && !hayLista && <p className="sp-nota">{sinGrupos(tipoGrupo, workers)}</p>}
 
             {!obraVacia && hayLista && (
-                <div className="sd-caja">
-                    <Buscador ref={buscador} etiqueta={tipo === 'rol' ? 'Buscar por nombre, RUT, cargo o rol' : 'Buscar por nombre, RUT o cargo'} valor={busqueda} onChange={setBusqueda} />
+                <div className="sp-caja">
+                    <Buscador ref={buscador} etiqueta={modo === 'rol' ? 'Buscar por nombre, RUT, cargo o rol' : 'Buscar por nombre, RUT o cargo'} valor={busqueda} onChange={setBusqueda} />
                     {tipoGrupo ? (
                         <ListaGrupos
                             key={tipoGrupo}
                             tipo={tipoGrupo}
-                            grupos={porTipo[tipoGrupo]}
+                            grupos={sel.grupos[tipoGrupo]}
                             workers={workers}
-                            seleccion={seleccion[tipoGrupo]}
-                            onSeleccion={(s) => onSeleccion(tipoGrupo, s)}
+                            seleccion={sel.seleccion[tipoGrupo]}
+                            onSeleccion={(s) => { sel.setGrupos(tipoGrupo, s); onCambio?.(); }}
                             busqueda={busqueda}
-                            onIrAPersonas={() => { onTipo('personalizado'); buscador.current?.focus(); }}
+                            onIrAPersonas={sinModos.includes('personalizado') ? undefined : () => { elegirModo('personalizado'); buscador.current?.focus(); }}
                             nombreCargo={nombreCargo}
+                            notaPersona={notaPersona}
                         />
                     ) : (
                         <ListaPersonas
                             workers={workers}
                             titulo={obra ? `Todas las personas de ${obra}` : 'Todas las personas de la empresa'}
-                            elegidas={personas}
-                            onElegidas={onPersonas}
+                            elegidas={sel.personas}
+                            onElegidas={(ids) => { sel.setPersonas(ids); onCambio?.(); }}
                             busqueda={busqueda}
                             nombreCargo={nombreCargo}
+                            notaPersona={notaPersona}
                         />
                     )}
                 </div>
             )}
-        </>
+        </div>
     );
 }
 
@@ -117,15 +139,16 @@ export default function SelectorDestinatarios({
  * persona. El que se marca se despliega y sube con los ya elegidos, en el orden
  * en que se eligieron.
  */
-function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, onIrAPersonas, nombreCargo }: {
+function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, onIrAPersonas, nombreCargo, notaPersona }: {
     tipo: TipoGrupo;
     grupos: GrupoDestino[];
     workers: Worker[];
     seleccion: SeleccionGrupos;
     onSeleccion: (s: SeleccionGrupos) => void;
     busqueda: string;
-    onIrAPersonas: () => void;
+    onIrAPersonas?: () => void;
     nombreCargo: NombreCargo;
+    notaPersona?: NotaPersona;
 }) {
     const [abiertos, setAbiertos] = useState<string[]>([]);
     // Los que van arriba. No sigue a cada cambio de `seleccion`: al elegir solo a
@@ -183,7 +206,7 @@ function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, 
 
     return (
         <>
-            <ul className="sd-grupos" ref={lista}>
+            <ul className="sp-grupos" ref={lista}>
                 {enOrden.map((encontrado) => {
                     const { grupo: g, coinciden } = encontrado;
                     const elegido = seleccion.elegidos.includes(g.id);
@@ -192,8 +215,8 @@ function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, 
                     const parcial = elegido && fuera.length > 0;
                     const desplegado = buscando ? (coinciden.length > 0) !== cambiados.includes(g.id) : abiertos.includes(g.id);
                     return (
-                        <li key={g.id} data-grupo={g.id} className={`sd-grupo${elegido ? ' is-elegido' : ''}${desplegado ? ' is-abierto' : ''}`}>
-                            <div className="sd-grupo-fila">
+                        <li key={g.id} data-grupo={g.id} className={`sp-grupo${elegido ? ' is-elegido' : ''}${desplegado ? ' is-abierto' : ''}`}>
+                            <div className="sp-grupo-fila">
                                 <Casilla
                                     enFilaDesplegable
                                     nombre={<Resaltado texto={g.nombre} palabras={palabras} />}
@@ -204,7 +227,7 @@ function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, 
                                 />
                                 <button
                                     type="button"
-                                    className="sd-desplegar"
+                                    className="sp-desplegar"
                                     aria-expanded={desplegado}
                                     aria-label={`${desplegado ? 'Ocultar' : 'Ver'} personas de ${g.nombre}`}
                                     onClick={() => desplegar(g.id)}
@@ -223,6 +246,7 @@ function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, 
                                     // Con el cargo de título, no se repite en cada persona.
                                     nombreCargo={tipo === 'cargo' ? undefined : nombreCargo}
                                     supervisorId={g.supervisorId}
+                                    notaPersona={notaPersona}
                                 />
                             )}
                         </li>
@@ -230,12 +254,12 @@ function ListaGrupos({ tipo, grupos, workers, seleccion, onSeleccion, busqueda, 
                 })}
             </ul>
             {sueltas.length > 0 ? (
-                <p className="sd-vacio" role="status">
+                <p className="sp-vacio" role="status">
                     {nombrar(sueltas)} {sueltas.length === 1 ? 'no tiene' : 'no tienen'} {tipo}.{' '}
-                    <button type="button" className="sf-enlace" onClick={onIrAPersonas}>Buscar en Personas específicas</button>
+                    {onIrAPersonas && <button type="button" className="sp-enlace" onClick={onIrAPersonas}>Buscar en Personas específicas</button>}
                 </p>
             ) : encontrados.length === 0 && (
-                <p className="sd-vacio" role="status">Ningún cargo{tipo !== 'cargo' && `, ${tipo}`} ni persona coincide con «{busqueda.trim()}».</p>
+                <p className="sp-vacio" role="status">Ningún cargo{tipo !== 'cargo' && `, ${tipo}`} ni persona coincide con «{busqueda.trim()}».</p>
             )}
         </>
     );
@@ -285,13 +309,14 @@ function useMovimiento() {
 }
 
 /** Todas las personas, como un grupo siempre abierto: se marcan todas y se quita a quien no va, o al revés. */
-function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombreCargo }: {
+function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombreCargo, notaPersona }: {
     workers: Worker[];
     titulo: string;
     elegidas: string[];
     onElegidas: (personaIds: string[]) => void;
     busqueda: string;
     nombreCargo: NombreCargo;
+    notaPersona?: NotaPersona;
 }) {
     const palabras = useMemo(() => palabrasDe(busqueda), [busqueda]);
     const ordenadas = useMemo(() => [...workers].sort((a, b) => nombrePersona(a).localeCompare(nombrePersona(b), 'es')), [workers]);
@@ -301,7 +326,7 @@ function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombre
     );
     const marcadas = useMemo(() => new Set(elegidas), [elegidas]);
 
-    if (visibles.length === 0) return <p className="sd-vacio" role="status">Nadie coincide con «{busqueda.trim()}».</p>;
+    if (visibles.length === 0) return <p className="sp-vacio" role="status">Nadie coincide con «{busqueda.trim()}».</p>;
 
     const dentro = visibles.filter((w) => marcadas.has(w.personaId));
     const fuera = visibles.filter((w) => !marcadas.has(w.personaId));
@@ -313,8 +338,8 @@ function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombre
     };
 
     return (
-        <div className={`sd-grupo is-abierto${dentro.length > 0 ? ' is-elegido' : ''}`}>
-            <div className="sd-grupo-fila">
+        <div className={`sp-grupo is-abierto${dentro.length > 0 ? ' is-elegido' : ''}`}>
+            <div className="sp-grupo-fila">
                 <Casilla
                     nombre={palabras.length === 0 ? titulo : visibles.length === 1 ? 'La persona que coincide' : `Las ${visibles.length} personas que coinciden`}
                     detalle={resumenParcial(dentro, fuera)}
@@ -322,7 +347,7 @@ function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombre
                     parcial={dentro.length > 0 && fuera.length > 0}
                     onChange={alternarTodas}
                 />
-                <span className="sd-grupo-total">{elegidas.length > 0 && `${elegidas.length} de `}{plural(workers.length, 'persona', 'personas')}</span>
+                <span className="sp-grupo-total">{elegidas.length > 0 && `${elegidas.length} de `}{plural(workers.length, 'persona', 'personas')}</span>
             </div>
             <Personas
                 larga
@@ -332,6 +357,7 @@ function ListaPersonas({ workers, titulo, elegidas, onElegidas, busqueda, nombre
                 onAlternar={(id) => onElegidas(marcadas.has(id) ? elegidas.filter((x) => x !== id) : [...elegidas, id])}
                 palabras={palabras}
                 nombreCargo={nombreCargo}
+                notaPersona={notaPersona}
             />
         </div>
     );
@@ -359,18 +385,18 @@ function Casilla({ nombre, detalle, marcada, parcial, onChange, enFilaDesplegabl
         />
     );
     const texto = (
-        <span className="sd-grupo-texto" id={idTexto}>
-            <span className="sd-grupo-nombre">{nombre}</span>
+        <span className="sp-grupo-texto" id={idTexto}>
+            <span className="sp-grupo-nombre">{nombre}</span>
             {detalle && <small>{detalle}</small>}
         </span>
     );
     return enFilaDesplegable
-        ? <><label className="sd-casilla">{casilla}</label>{texto}</>
+        ? <><label className="sp-casilla">{casilla}</label>{texto}</>
         : <label>{casilla}{texto}</label>;
 }
 
 /** Las personas de un grupo, con una casilla cada una. Es la misma lista en todos los casos. */
-function Personas({ etiqueta, personas, elegidas, onAlternar, palabras, nombreCargo, supervisorId, larga = false }: {
+function Personas({ etiqueta, personas, elegidas, onAlternar, palabras, nombreCargo, supervisorId, notaPersona, larga = false }: {
     etiqueta: string;
     personas: Worker[];
     elegidas: Set<string>;
@@ -379,11 +405,12 @@ function Personas({ etiqueta, personas, elegidas, onAlternar, palabras, nombreCa
     /** Para mostrar el cargo de cada persona; sin esto, solo el RUT. */
     nombreCargo?: NombreCargo;
     supervisorId?: string;
+    notaPersona?: NotaPersona;
     /** Es la única lista de la pantalla: puede ocupar más alto. */
     larga?: boolean;
 }) {
     return (
-        <ul className={`sd-personas${larga ? ' sd-personas--larga' : ''}`} role="group" aria-label={etiqueta}>
+        <ul className={`sp-personas${larga ? ' sp-personas--larga' : ''}`} role="group" aria-label={etiqueta}>
             {personas.map((w) => (
                 <li key={w.personaId}>
                     <label>
@@ -393,11 +420,11 @@ function Personas({ etiqueta, personas, elegidas, onAlternar, palabras, nombreCa
                             checked={elegidas.has(w.personaId)}
                             onChange={() => onAlternar(w.personaId)}
                         />
-                        <span className="sd-persona">
+                        <span className="sp-persona">
                             <span><Resaltado texto={nombrePersona(w)} palabras={palabras} /></span>
                             <small>
                                 <Resaltado
-                                    texto={[w.personaId === supervisorId && 'Supervisor', nombreCargo?.(w.cargo), w.rut].filter(Boolean).join(' · ')}
+                                    texto={[w.personaId === supervisorId && 'Supervisor', nombreCargo?.(w.cargo), w.rut, notaPersona?.(w)].filter(Boolean).join(' · ')}
                                     palabras={palabras}
                                 />
                             </small>
@@ -416,7 +443,7 @@ function Resaltado({ texto, palabras }: { texto: string; palabras: string[] }) {
 
 function Buscador({ etiqueta, valor, onChange, ref }: { etiqueta: string; valor: string; onChange: (v: string) => void; ref: Ref<HTMLInputElement> }) {
     return (
-        <div className="sd-buscar">
+        <div className="sp-buscar">
             <FiSearch size={18} aria-hidden="true" />
             <input
                 ref={ref}

@@ -22,8 +22,8 @@ pueden constituir igual, como voluntarios.
 - **En la obra**: **Detalle de obra → Cumplimiento DS 44 → Planificar → Estructura preventiva**.
 - **En la empresa**: **Mi Empresa → DS44 → Estructura preventiva**.
 
-Cada órgano aparece con su estado: **Obligatorio · pendiente** si falta constituirlo, **No
-obligatorio**, o **Mandato vencido** si ya pasó su período.
+Cada órgano aparece con su estado: **Obligatorio · pendiente** si falta constituirlo,
+**Vigente**, o **Mandato vencido** si ya pasó su período. Si no es obligatorio, se explica por qué.
 
 :::: solo obras.crear empresa.ver
 ## Constituir un órgano
@@ -36,8 +36,8 @@ la fase **Planificar** y, en **Módulos de Planificar**, toca **Estructura preve
 
 ![Módulo Estructura preventiva en la fase Planificar de la obra](/img/estructura/acceso.png)
 
-Se abre el panel con los órganos de la obra. Toca **Constituir** en el que corresponde (si no es
-obligatorio, el botón dice **Constituir de todas formas**; si el mandato venció, **Renovar**):
+Se abre el panel con los órganos de la obra. Toca **Constituir** en el que corresponde (si el
+mandato venció, **Renovar**):
 
 ![Panel de estructura preventiva con el botón para constituir](/img/estructura/constituir.png)
 

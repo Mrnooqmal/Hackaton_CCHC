@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coincide, palabrasDe, tramos } from '../src/utils/buscarPersonas.ts';
-import { alternarGrupo, alternarPersona, buscarEnGrupos, gruposPorRol, personasElegidas, resumenParcial } from '../src/utils/audienciaEncuesta.ts';
+import { alternarGrupo, alternarPersona, buscarEnGrupos, faltaElegir, gruposPorRol, idsElegidos, personasElegidas, resumenParcial } from '../src/utils/gruposPersonas.ts';
 
 const CAMPOS = ['Antonio Muñoz', '12.345.678-K', 'Jefe de grúa'];
 const calza = (q, campos = CAMPOS) => coincide(palabrasDe(q), campos);
@@ -79,4 +79,15 @@ test('un grupo por rol de sistema, con el nombre de la empresa y sin separar las
     ]);
     // Sin el permiso de ver personas el listado no trae el rol.
     assert.deepEqual(gruposPorRol([ana, beto]), []);
+});
+
+test('a quiénes alcanza cada forma de elegir', () => {
+    const grupos = { rol: [], cargo: [], cuadrilla: cuadrillas };
+    const seleccion = { rol: VACIA, cargo: VACIA, cuadrilla: { elegidos: ['A', 'B'], excluidos: ['2'] } };
+    const ids = (modo) => idsElegidos(modo, [ana, beto, caro], grupos, seleccion, ['5']);
+    assert.deepEqual([ids(null), ids('obra'), ids('todos'), ids('cargo'), ids('personalizado')], [[], ['1', '2', '3'], ['1', '2', '3'], [], ['5']]);
+    // Caro está en las dos cuadrillas: cuenta una vez.
+    assert.deepEqual(ids('cuadrilla').sort(), ['1', '3', '4']);
+    assert.equal(faltaElegir('cuadrilla'), 'Elige al menos una cuadrilla.');
+    assert.equal(faltaElegir('personalizado'), 'Elige al menos a una persona.');
 });

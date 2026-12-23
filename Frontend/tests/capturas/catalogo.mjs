@@ -102,7 +102,7 @@ export const CAPTURAS = [
     { archivo: 'documentos/subir', quien: 'admin', ruta: '/documents-repository', pasos: clic(boton('Subir documento')), ver: /tipo de documento/i, marcar: texto(/tipo de documento/i) },
     { archivo: 'documentos/ds44', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ }))), ver: 'Exportar FUF', marcar: (p) => p.getByPlaceholder(/Buscar documento o ítem/) },
     { archivo: 'documentos/detalle', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ })), clic((p) => p.getByRole('button', { name: /detalle/i }).or(p.getByTitle(/detalle/i)).first())), ver: 'Acredita' },
-    { archivo: 'documentos/nueva-version', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(texto('Publicar nueva versión'))), ver: 'Archivo de la nueva versión', marcar: texto(/^Motivo/) },
+    { archivo: 'documentos/nueva-version', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(texto('Publicar nueva versión'))), ver: 'Motivo de la revisión', marcar: texto(/^Motivo/) },
 
     { archivo: 'obras/listado', quien: 'admin', ambito: 'empresa', ruta: '/obras', ver: TEXTOS.obraSegunda, marcar: boton('Nueva obra') },
     { archivo: 'obras/nueva-obra', quien: 'admin', ambito: 'empresa', ruta: '/obras/nueva', ver: 'Características DS44', pasos: async (p) => { await p.getByText('Características DS44').first().evaluate((el) => el.scrollIntoView({ block: 'center' })); }, marcar: texto(/faena compartida/) },
@@ -111,7 +111,7 @@ export const CAPTURAS = [
     { archivo: 'obras/cumplimiento', quien: 'admin', ruta: obra, pasos: temaMiper, ver: 'Requisitos de Planificar', marcar: boton('Registrar') },
     { archivo: 'obras/cargar', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(boton('Cargar'))), ver: 'Cargar documento', marcar: texto('Fecha del hecho') },
     { archivo: 'obras/registrar-envio', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(boton('Registrar'))), ver: 'Destinatarios', marcar: texto(/^Destinatarios$/i) },
-    { archivo: 'obras/modulo-fase', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic((p) => p.getByText('Hacer', { exact: true }).first()), clic(texto('Registro de actividad preventiva'))), ver: 'Descargar expediente' },
+    { archivo: 'obras/modulo-fase', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic((p) => p.getByText('Hacer', { exact: true }).first()), clic(texto('Registro de actividad preventiva'))), ver: 'Expediente para fiscalización' },
     { archivo: 'estructura/acceso', quien: 'admin', ruta: obra, pasos: cumplimiento, ver: 'Estructura preventiva', marcar: texto('Estructura preventiva') },
     { archivo: 'estructura/constituir', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(texto('Estructura preventiva'))), ver: /Constituir/, marcar: boton(/Constituir/) },
     { archivo: 'estructura/formulario', quien: 'admin', ruta: obra, pasos: seguidos(cumplimiento, clic(texto('Estructura preventiva')), clic(boton(/Constituir/))), ver: 'Fecha de constitución', marcar: texto(/Fecha de constitución/) },

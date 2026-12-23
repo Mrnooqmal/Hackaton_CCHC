@@ -1,27 +1,23 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { mensajeDeError } from '../../api/client';
 import { plural } from '../../utils/plural';
-import { LuPaperclip, LuSearch, LuUpload } from 'react-icons/lu';
 import { Drawer } from '../ui';
-import { useCargoCatalog } from '../../hooks/useCargoCatalog';
+import { CampoArchivo, CampoCaducidad } from './CamposDocumento';
+import SelectorPersonas from '../SelectorPersonas';
+import { useSeleccionPersonas } from '../../hooks/useSeleccionPersonas';
+import { faltaElegir } from '../../utils/gruposPersonas';
 import { documentsApi } from '../../api/documents.api';
 import { subirComoDocumento } from '../../utils/subirDocumento';
 import { caducidadPorDefecto } from '../../utils/vigenciaDocumento';
 // El día en hora de Chile: en UTC salta a mañana desde las ~20:00.
 import { hoyISO as hoy } from '../../utils/seguimientoActividad';
 
-export interface PersonaFirmante {
-    personaId: string;
-    nombre: string;
-    apellido?: string;
-    cargo?: string;
-}
-
 export interface CargaEvidenciaProps {
     /** `cargar`: sube el archivo y, si se eligen, asigna firmantes.
      *  `firmantes`: el documento ya está; solo se eligen quiénes lo firman. */
     modo: 'cargar' | 'firmantes';
     tenantId: string;
+    /** Obra del requisito, y de quienes pueden firmarlo; sin ella, toda la empresa. */
     obraId?: string | null;
     /** Nombre del requisito: va de título del documento y del panel. */
     titulo: string;
@@ -31,14 +27,9 @@ export interface CargaEvidenciaProps {
     tipo?: string;
     /** Documento existente (modo `firmantes`). */
     documentId?: string;
-    personas: PersonaFirmante[];
     onCerrar: () => void;
     onListo: () => void | Promise<void>;
 }
-
-// El mismo tope que aplica el backend (handlers/uploads): mejor avisarlo antes de subir.
-const MAX_BYTES = 10 * 1024 * 1024;
-const nombreDe = (p: PersonaFirmante) => `${p.nombre} ${p.apellido || ''}`.trim();
 
 /**
  * Carga de evidencia de un requisito del DS 44, con sus firmantes.
@@ -50,193 +41,131 @@ const nombreDe = (p: PersonaFirmante) => `${p.nombre} ${p.apellido || ''}`.trim(
  * inc. 4), y el requisito no se podía cerrar.
  */
 export default function CargaEvidencia({
-    modo, tenantId, obraId = null, titulo, que, tipo, documentId, personas, onCerrar, onListo,
+    modo, tenantId, obraId = null, titulo, que, tipo, documentId, onCerrar, onListo,
 }: CargaEvidenciaProps) {
-    const { nombreCargo } = useCargoCatalog();
-    const inputArchivo = useRef<HTMLInputElement | null>(null);
     const [archivo, setArchivo] = useState<File | null>(null);
     const [fecha, setFecha] = useState(hoy());
     const [conCaducidad, setConCaducidad] = useState(true);
     const [caducidad, setCaducidad] = useState(caducidadPorDefecto());
-    const [firmantes, setFirmantes] = useState<Set<string>>(new Set());
-    const [filtro, setFiltro] = useState('');
+    const firmantes = useSeleccionPersonas({ obraId, soloActivas: true });
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [arrastrando, setArrastrando] = useState(false);
+    // El documento ya se creó pero falló asignar a sus firmantes: solo queda eso
+    // por reintentar. Repetir la carga lo dejaría duplicado.
+    const [idCargado, setIdCargado] = useState<string | null>(null);
+    const cargando = modo === 'cargar' && !idCargado;
 
     // En una capacitación los firmantes son los asistentes: es lo que el
     // registro tiene que acreditar.
     const esCapacitacion = Boolean(tipo?.startsWith('CAPACITACION') || /capacitaci/i.test(titulo));
-    const rotuloFirmantes = esCapacitacion ? 'Asistentes (firman el registro)' : 'Quiénes deben firmarlo';
+    const rotuloFirmantes = esCapacitacion ? 'Asistentes' : 'Firmantes';
+    const seccionFirmantes = useRef<HTMLElement | null>(null);
+    const quitarFirmantes = () => {
+        firmantes.reiniciar();
+        setError(null);
+        // El botón desaparece: el foco sigue en las formas de elegir.
+        seccionFirmantes.current?.querySelector<HTMLInputElement>('input[type=radio]')?.focus();
+    };
 
-    const visibles = useMemo(() => {
-        const q = filtro.trim().toLowerCase();
-        return q ? personas.filter((p) => `${nombreDe(p)} ${nombreCargo(p.cargo)}`.toLowerCase().includes(q)) : personas;
-    }, [personas, filtro, nombreCargo]);
-
-    const alternar = (id: string) => setFirmantes((prev) => {
-        const s = new Set(prev);
-        if (s.has(id)) s.delete(id); else s.add(id);
-        return s;
-    });
-    const todosVisibles = visibles.length > 0 && visibles.every((p) => firmantes.has(p.personaId));
-    const alternarTodos = () => setFirmantes((prev) => {
-        const s = new Set(prev);
-        visibles.forEach((p) => (todosVisibles ? s.delete(p.personaId) : s.add(p.personaId)));
-        return s;
-    });
+    const terminar = async () => {
+        // Lo guardado ya está guardado: que falle refrescar la lista no es motivo para reintentar.
+        try { await onListo(); } catch (e) { console.warn('No se pudo actualizar la lista:', e); }
+        onCerrar();
+    };
 
     const guardar = async () => {
         setError(null);
-        if (modo === 'cargar' && !archivo) { setError('Selecciona el archivo.'); return; }
-        if (modo === 'firmantes' && firmantes.size === 0) { setError('Elige al menos a una persona.'); return; }
+        const { ids } = firmantes;
+        if (cargando && !archivo) { setError('Selecciona el archivo.'); return; }
+        // Al cargar, los firmantes son opcionales; pero si se partió eligiendo, falta terminar.
+        if (ids.length === 0 && (!cargando || firmantes.modo)) { setError(faltaElegir(firmantes.modo)); return; }
         setGuardando(true);
+        let id = documentId || idCargado;
         try {
-            let id = documentId || null;
-            if (modo === 'cargar') {
+            if (cargando) {
                 if (!tipo || !archivo) return;
                 id = await subirComoDocumento({
                     file: archivo, tipo, titulo, tenantId, obraId,
                     fecha, fechaCaducidad: conCaducidad ? caducidad : null,
                 });
             }
-            if (id && firmantes.size > 0) {
-                const ids = [...firmantes];
+            if (id && ids.length > 0) {
                 const res = await documentsApi.assign(id, { workerIds: ids, personaIds: ids, notificar: true });
-                if (!res.success) throw new Error(res.error || 'El documento se cargó, pero no se pudieron asignar los firmantes.');
+                if (!res.success) throw new Error(res.error || 'No se pudieron asignar los firmantes.');
             }
-            await onListo();
-            onCerrar();
+            await terminar();
         } catch (e) {
+            if (cargando && id) setIdCargado(id);
             setError(mensajeDeError(e, 'No se pudo guardar.'));
         } finally {
             setGuardando(false);
         }
     };
 
-    const elegir = (f: File | null | undefined) => {
-        if (!f) return;
-        if (f.size > MAX_BYTES) { setError('El archivo pesa más de 10 MB.'); return; }
-        setError(null);
-        setArchivo(f);
-    };
-    const alSoltar = (e: React.DragEvent) => {
-        e.preventDefault();
-        setArrastrando(false);
-        elegir(e.dataTransfer.files?.[0]);
-    };
-
     return (
         <Drawer
             isOpen
-            onClose={guardando ? () => undefined : onCerrar}
+            onClose={guardando ? () => undefined : idCargado ? terminar : onCerrar}
             title={modo === 'cargar' ? 'Cargar documento' : 'Elegir firmantes'}
             subtitle={titulo}
-            width={520}
+            width={560}
             footer={(
                 <>
-                    <button type="button" className="btn btn-ghost" onClick={onCerrar} disabled={guardando}>Cancelar</button>
+                    {error
+                        ? <p className="sf-pie ce-pie is-error" role="alert">{error}</p>
+                        : <p className="sf-pie ce-pie" aria-live="polite">{firmantes.ids.length > 0 && <>{firmantes.ids.length === 1 ? 'Lo firma' : 'Lo firman'} <strong>{plural(firmantes.ids.length, 'persona', 'personas')}</strong></>}</p>}
+                    <button type="button" className="btn btn-ghost" onClick={idCargado ? terminar : onCerrar} disabled={guardando}>{idCargado ? 'Cerrar' : 'Cancelar'}</button>
                     <button type="button" className="btn btn-primary" onClick={guardar} disabled={guardando}>
-                        {guardando ? 'Guardando…' : modo === 'cargar' ? 'Cargar documento' : 'Asignar firmantes'}
+                        {guardando ? 'Guardando…' : cargando ? 'Cargar documento' : 'Asignar firmantes'}
                     </button>
                 </>
             )}
         >
-            <div className="ce">
-                {que && <p className="ce-falta">Falta {que}.</p>}
+            <div className="ce-form">
+                {idCargado
+                    ? <p className="ce-falta" role="status">El documento quedó cargado, pero sin sus {rotuloFirmantes.toLowerCase()}. Vuelve a asignarlos, o cierra y hazlo después.</p>
+                    : que && <p className="ce-falta">Falta {que}.</p>}
 
-                {modo === 'cargar' && (
+                {cargando && (
                     <>
-                        <section className="dp-bloque" aria-label="Archivo">
-                            <span className="ob-rotulo">Archivo</span>
-                            <input
-                                ref={inputArchivo} type="file" accept="application/pdf,image/jpeg,image/png,image/gif,image/webp,.doc,.docx,.xls,.xlsx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style={{ display: 'none' }}
-                                onChange={(e) => { elegir(e.target.files?.[0]); e.target.value = ''; }}
-                            />
-                            {archivo ? (
-                                <div className="ce-archivo">
-                                    <LuPaperclip size={16} aria-hidden="true" />
-                                    <span className="ce-archivo__texto">
-                                        <span className="ce-archivo__nombre">{archivo.name}</span>
-                                        <span className="ce-archivo__peso">{(archivo.size / 1024 / 1024).toFixed(2)} MB</span>
-                                    </span>
-                                    <button type="button" className="ob-btn" onClick={() => inputArchivo.current?.click()}>Cambiar</button>
-                                </div>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className={`ce-zona${arrastrando ? ' ce-zona--activa' : ''}`}
-                                    onClick={() => inputArchivo.current?.click()}
-                                    onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
-                                    onDragLeave={() => setArrastrando(false)}
-                                    onDrop={alSoltar}
-                                >
-                                    <LuUpload size={22} aria-hidden="true" />
-                                    <span className="ce-zona__titulo">Selecciona o arrastra el archivo</span>
-                                    <span className="ce-zona__nota">PDF, imagen, Word o Excel, hasta 10 MB</span>
-                                </button>
-                            )}
-                        </section>
+                        <CampoArchivo archivo={archivo} onArchivo={setArchivo} onError={setError} />
 
-                        <section className="dp-bloque" aria-label="Fechas">
-                            <span className="ob-rotulo">Fechas</span>
-                            <div className="dp-campos">
-                                <label className="dp-campo dp-campo--fecha">
-                                    <span className="form-label">Fecha del hecho</span>
-                                    <input type="date" className="form-input" max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} />
-                                </label>
-                                <div className="dp-campo dp-campo--fecha">
-                                    <label className="ce-check">
-                                        <input type="checkbox" checked={conCaducidad} onChange={(e) => setConCaducidad(e.target.checked)} />
-                                        <span className="form-label" style={{ margin: 0 }}>Caduca el</span>
-                                    </label>
-                                    <input type="date" className="form-input" min={fecha} value={caducidad} disabled={!conCaducidad}
-                                        onChange={(e) => setCaducidad(e.target.value)} aria-label="Fecha de caducidad" />
-                                </div>
-                            </div>
-                            <p className="dp-nota">
-                                La fecha del hecho es cuándo ocurrió lo que el documento acredita (la capacitación, el ensayo), no el día en que se sube.
-                            </p>
-                        </section>
+                        <div className="ce-renglones">
+                            <label className="ce-renglon">
+                                <span className="ce-renglon__texto">
+                                    <strong>Fecha del hecho</strong>
+                                    <small>Cuándo ocurrió lo que acredita, no cuándo lo subes.</small>
+                                </span>
+                                <input type="date" className="form-input ce-fecha" aria-label="Fecha del hecho" max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} />
+                            </label>
+
+                            <CampoCaducidad activa={conCaducidad} onActiva={setConCaducidad} fecha={caducidad} onFecha={setCaducidad} min={fecha} />
+                        </div>
                     </>
                 )}
 
-                <section className="dp-bloque" aria-label={rotuloFirmantes}>
-                    <span className="ce-firmantes__cabeza">
-                        <span className="ob-rotulo">{rotuloFirmantes}</span>
-                        <span className="dp-nota">{firmantes.size > 0 ? plural(firmantes.size, 'seleccionada', 'seleccionadas') : modo === 'cargar' ? 'Opcional' : ''}</span>
-                    </span>
-                    {personas.length === 0 ? (
-                        <p className="dp-nota">No hay personas asignadas a esta obra.</p>
-                    ) : (
-                        <>
-                            <label className="rd-buscar" style={{ margin: 0 }}>
-                                <LuSearch size={14} aria-hidden="true" />
-                                <input type="search" placeholder="Buscar por nombre o cargo" aria-label="Buscar persona"
-                                    value={filtro} onChange={(e) => setFiltro(e.target.value)} />
-                            </label>
-                            <div className="ce-firmantes" role="group" aria-label={rotuloFirmantes}>
-                                <label className="ce-firmante ce-firmante--todos">
-                                    <input type="checkbox" checked={todosVisibles} onChange={alternarTodos} />
-                                    <span>{filtro ? 'Todos los resultados' : 'Todas las personas de la obra'}</span>
-                                </label>
-                                {visibles.map((p) => (
-                                    <label key={p.personaId} className="ce-firmante">
-                                        <input type="checkbox" checked={firmantes.has(p.personaId)} onChange={() => alternar(p.personaId)} />
-                                        <span className="ce-firmante__texto">
-                                            <span>{nombreDe(p)}</span>
-                                            {p.cargo && <span className="ce-firmante__cargo">{nombreCargo(p.cargo)}</span>}
-                                        </span>
-                                    </label>
-                                ))}
-                                {visibles.length === 0 && <p className="dp-nota" style={{ padding: '12px' }}>Nadie coincide con la búsqueda.</p>}
-                            </div>
-                        </>
-                    )}
-                    <p className="dp-nota">Cada persona elegida lo recibe en "Mis firmas" y lo firma con su PIN.</p>
+                <section className="ce-firman" aria-label={rotuloFirmantes} ref={seccionFirmantes}>
+                    <div className="ce-renglon">
+                        <span className="ce-renglon__texto">
+                            <span className="ce-renglon__titulo">
+                                <strong>{rotuloFirmantes}</strong>
+                                {cargando && <span className="ce-opcional">Opcional</span>}
+                            </span>
+                            <small>Cada persona lo recibe en Mis firmas y lo firma con su PIN.</small>
+                        </span>
+                        {cargando && firmantes.modo && (
+                            <button type="button" className="sp-enlace ce-quitar" aria-label={`Quitar a los ${rotuloFirmantes.toLowerCase()}`} onClick={quitarFirmantes}>Quitar</button>
+                        )}
+                    </div>
+                    <SelectorPersonas
+                        seleccion={firmantes}
+                        pregunta={esCapacitacion ? '¿Quiénes asistieron?' : '¿Quiénes deben firmarlo?'}
+                        preguntaOculta
+                        resumenTodas={(quienes, total) => `${total === 1 ? 'Firma' : 'Firman'} ${quienes}.`}
+                        onCambio={() => setError(null)}
+                        notaPersona={(w) => w.habilitado === false && 'Sin enrolar'}
+                    />
                 </section>
-
-                {error && <div className="ds44-alert ds44-alert-danger" style={{ fontSize: '0.85rem' }}>{error}</div>}
             </div>
         </Drawer>
     );

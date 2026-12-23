@@ -80,6 +80,7 @@ import './css/layout.css';
 import './css/ds44.css';
 import './css/base.css';
 import './css/encuestas.css';
+import './css/selector-personas.css';
 import './css/responsive.css';
 import './css/utilidades.css';
 import './css/incidentes.css';

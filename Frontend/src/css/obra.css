@@ -405,54 +405,146 @@
 .dp-archivo { font-size: 0.8125rem; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 
 /* ── Carga de evidencia con firmantes (panel lateral) ─────────────────────── */
-/* Mismo lenguaje que Constancias de envío: secciones con rótulo, controles con
-   ancho propio. En pantallas angostas el panel ocupa todo el ancho (ui/Drawer). */
+/* Primero el archivo; después, un renglón por dato: qué es a la izquierda y su
+   control a la derecha, como en Encuestas. Las dos fechas caen en la misma
+   columna. Lo comparten CargaEvidencia y NuevaVersion. */
 
-.ce { display: flex; flex-direction: column; gap: var(--space-6); }
-.ce-falta {
-  margin: 0; padding: 10px 12px; border-radius: 10px;
-  font-size: 0.8125rem; font-weight: 500; line-height: 1.45;
-  color: var(--ob-par); background: var(--ob-par-bg);
-}
-.ce-zona {
-  width: 100%; min-height: 128px; padding: 20px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  border: 1.5px dashed var(--surface-border); border-radius: 12px;
-  background: var(--surface-elevated); color: var(--text-secondary); cursor: pointer; text-align: center;
+.ce-form { display: flex; flex-direction: column; }
+.ce-falta { margin: 0 0 var(--space-4); font-size: var(--text-sm); line-height: 1.45; color: var(--text-secondary); }
+
+/* Vacía y con el archivo puesto miden lo mismo: al elegirlo, nada salta. */
+.ce-zona, .ce-archivo {
+  width: 100%; min-height: 76px; padding: var(--space-3) var(--space-4);
+  display: grid; align-items: center; column-gap: var(--space-4);
+  border: 1.5px dashed color-mix(in srgb, var(--text-muted) 55%, transparent); border-radius: var(--radius-lg);
+  background: none; color: var(--text-secondary); font-family: inherit; text-align: left;
   transition: border-color 150ms, background 150ms;
 }
-.ce-zona:hover, .ce-zona--activa { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); }
-.ce-zona__titulo { font-size: 0.875rem; font-weight: 500; color: var(--text-primary); }
-.ce-zona__nota { font-size: 0.75rem; }
-.ce-archivo {
-  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-  border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-elevated);
+.ce-zona { grid-template-columns: 20px minmax(0, 1fr); align-content: center; row-gap: 2px; cursor: pointer; }
+.ce-zona > svg { grid-row: 1 / 3; color: var(--accent-text); }
+.ce-zona:hover, .ce-zona--activa, .ce-archivo--activo { border-color: var(--accent); background: var(--accent-tint); }
+.ce-zona:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ce-zona__titulo { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+.ce-zona__nota, .ce-archivo__peso { font-size: 0.75rem; color: var(--text-secondary); }
+.ce-archivo { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.ce-archivo:not(.ce-archivo--activo) { border-style: solid; border-color: var(--surface-border); }
+.ce-archivo__texto { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ce-archivo__nombre { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ce-renglones { margin-top: var(--space-3); }
+.ce-renglones--primero { margin-top: calc(-1 * var(--space-3)); }
+.ce-renglones--primero > .ce-renglon:last-child { border-bottom: none; }
+.ce-renglon { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 80px; padding: var(--space-3) 0; }
+.ce-renglones > .ce-renglon { border-bottom: 1px solid var(--surface-border); }
+.ce-renglon__texto { flex: 1; min-width: 0; }
+label.ce-renglon__texto { cursor: pointer; }
+.ce-renglon__texto strong { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+.ce-renglon__texto small { display: block; margin-top: 2px; font-size: 0.8125rem; line-height: 1.4; color: var(--text-secondary); }
+.ce-renglon__titulo { display: flex; align-items: center; gap: var(--space-3); }
+.ce-renglon .sf-interruptor { min-height: 20px; margin: 0; }
+.ce-opcional { font-size: 0.75rem; color: var(--text-secondary); }
+.form-input.ce-fecha { flex: 0 0 150px; width: 150px; color-scheme: dark; }
+:root.theme-light .form-input.ce-fecha { color-scheme: light; }
+
+.ce-firman .ce-renglon { min-height: 44px; padding: 0; }
+.ce-firman .sp { margin-top: var(--space-4); }
+.ce-firman .ce-quitar { flex-shrink: 0; min-height: 44px; margin-right: -6px; padding: 0 6px; font-weight: 500; }
+
+.ce-renglones + .ce-firman { margin-top: var(--space-5); }
+
+/* Quiénes firman, o qué falta: siempre a la vista, junto a los botones. */
+@media (max-width: 640px) {
+  .ui-drawer-footer:has(.ce-pie) { flex-wrap: wrap; }
+  .ui-drawer-footer .ce-pie { flex: 1 0 100%; }
+  .ui-drawer-footer .ce-pie:empty { display: none; }
 }
-.ce-archivo > svg { flex-shrink: 0; color: var(--text-secondary); }
-.ce-archivo__texto { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ce-archivo__nombre { font-size: 0.8125rem; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ce-archivo__peso { font-size: 0.75rem; color: var(--text-secondary); }
-.ce-check { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; }
-.ce-firmantes__cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-/* Sin scroll propio: la lista fluye y el que desplaza es el panel. */
-.ce-firmantes { border: 1px solid var(--surface-border); border-radius: 10px; overflow: hidden; }
-/* La lista para agregar puede ser toda la empresa: con tope, para que el resto
-   del formulario (y el resumen de firmantes) no quede decenas de filas abajo. */
-.ce-firmantes--acotada { max-height: 264px; overflow-y: auto; }
-.ce-firmante {
-  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px;
-  cursor: pointer; font-size: 0.8125rem; color: var(--text-primary);
-}
-.ce-firmante input { width: 16px; height: 16px; flex-shrink: 0; }
-.ce-firmante + .ce-firmante { border-top: 1px solid var(--surface-border); }
-.ce-firmante:hover { background: var(--surface-elevated); }
-.ce-firmante--todos { font-weight: 500; background: var(--surface-elevated); }
-.ce-firmante__texto { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.ce-firmante__cargo { font-size: 0.75rem; color: var(--text-secondary); }
+
+/* Un dato que necesita todo el ancho: su control va debajo. */
+.ce-renglon--alto { flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-4) 0; }
+.ce-renglon--dentro { min-height: 0; padding: 0; }
+.ce-renglon--alto textarea.form-input { min-height: 64px; resize: vertical; }
+.ce-casillas label, .ce-otras { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
+.ce-casillas label:has(:checked) { color: var(--text-primary); }
+.ce-otras { margin-top: var(--space-2); }
+.ce-otras .sf-interruptor { min-height: 20px; margin: 0; }
 
 @media (max-width: 480px) {
   .dp-campo, .dp-campo--fecha { width: 100%; }
-  .ce-archivo { flex-wrap: wrap; }
+}
+
+/* ── Módulos de la fase (panel lateral) ───────────────────────────────────── */
+/* Una lista sin cajas: el título manda, una línea dice cómo está y la acción va a
+   la derecha. Botón si crea algo; enlace si solo lleva a verlo. El color es solo
+   para el estado. También en Mi Empresa (EstructuraPreventivaPanel). */
+
+.pm-resumen { padding-bottom: var(--space-5); }
+.pm-resumen p { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5; color: var(--text-primary); }
+.pm-resumen small { display: block; margin-top: var(--space-2); font-size: 0.8125rem; line-height: 1.45; color: var(--text-secondary); }
+.pm-resumen small + small { margin-top: 2px; }
+.pm-resumen + .pm-lista { border-top: 1px solid var(--surface-border); }
+.pm-lista > * + * { border-top: 1px solid var(--surface-border); }
+.ui-drawer-body > .pm-lista:first-child { margin-top: calc(-1 * var(--space-3)); }
+
+.pm-fila { display: flex; align-items: center; gap: var(--space-5); min-height: 76px; padding: var(--space-4) 0; }
+.pm-fila--alta { align-items: flex-start; }
+.pm-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.pm-titulo { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; color: var(--text-primary); }
+.pm-dato, .pm-aviso { font-size: 0.8125rem; line-height: 1.45; color: var(--text-secondary); }
+.pm-aviso { margin: 0; }
+.pm-falta { font-weight: 500; color: var(--ob-ven); }
+.pm-bien { font-weight: 500; color: var(--ob-ok); }
+.pm-contenido { margin-top: var(--space-2); }
+.pm-contenido ul { margin: 4px 0 0; padding-left: 1.1rem; }
+
+.pm-acciones { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); flex-shrink: 0; }
+.pm-ver {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0;
+  border: none; border-radius: var(--radius-sm); background: none;
+  font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--accent-text); cursor: pointer;
+}
+.pm-ver:hover { text-decoration: underline; }
+.pm-ver:focus-visible, .pm-acciones .ob-btn:focus-visible, .pm-subir:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pm-principal, .pm-principal:hover:not(:disabled) { background: var(--primary-500); border-color: var(--primary-500); color: #fff; }
+.pm-principal:hover:not(:disabled) { background: var(--primary-600); }
+.pm-subir { position: relative; overflow: hidden; }
+.pm-subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+
+/* Lo ya registrado de un evento, con la fecha al margen. */
+.pm-registros { margin: 0; padding: 0 0 var(--space-4); list-style: none; }
+.pm-registros li { display: flex; align-items: baseline; gap: var(--space-4); padding: 6px 0; }
+.pm-fecha { flex: 0 0 88px; font-size: 0.8125rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pm-registro { font-size: 0.875rem; color: var(--text-primary); }
+.pm-registros .pm-dato { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.pm-registros .pm-ver { min-height: 24px; }
+
+/* Onboarding: los cargos arriba y el kit del elegido debajo. */
+.pm-resumen--cargo { padding-top: var(--space-5); }
+.pm-kit { margin: 0; padding: 0; list-style: none; }
+.pm-fila--compacta { gap: var(--space-3); min-height: 60px; padding: var(--space-3) 0; }
+.pm-fila--compacta > .checkbox-input { accent-color: var(--primary-500); flex-shrink: 0; align-self: flex-start; margin: 2px 0 0; }
+.pm-fila--compacta .pm-titulo { font-size: 0.875rem; font-weight: 500; cursor: pointer; }
+.pm-fila--fuera .pm-titulo { font-weight: 400; color: var(--text-secondary); }
+.pm-ver--quieto { color: var(--text-secondary); }
+
+/* Cifras del período: se leen de arriba abajo por la columna de la derecha. */
+.pm-resumen--accion { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.pm-cifras { margin: 0; }
+.pm-cifras dd { margin: 0; }
+.pm-cifra { flex-shrink: 0; font-size: 1.5rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.pm-causas { padding-top: var(--space-5); border-top: 1px solid var(--surface-border); }
+.pm-causas h3, .pm-causas p { margin: 0 0 3px; }
+
+.fp-form > p { margin: 0 0 var(--space-5); line-height: 1.55; color: var(--text-secondary); }
+.fp-form > label { display: block; text-align: center; margin: 0; }
+.fp-form .pin-casillas { margin-top: var(--space-3); max-width: 260px; }
+.fp-form .pin-casillas + * { margin-top: var(--space-5); }
+
+@media (max-width: 480px) {
+  .pm-fila { gap: var(--space-3); }
+  .pm-acciones { gap: var(--space-3); }
+  .pm-fila--amplia, .pm-kit .pm-fila { flex-wrap: wrap; }
+  .pm-fila--amplia .pm-texto { flex-basis: 100%; }
+  .pm-kit .pm-acciones { flex-basis: 100%; }
 }
 
 /* ── Skeleton screens ─────────────────────────────────────────────────────

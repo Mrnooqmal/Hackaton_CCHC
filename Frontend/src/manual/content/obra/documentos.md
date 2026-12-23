@@ -115,10 +115,13 @@ interno) no se reemplazan: se **versionan**. Al tocar **Publicar nueva versión*
 1. Sube el **archivo de la nueva versión**.
 2. Escribe el **motivo** (obligatorio). Por ejemplo: *revisión anual* o *se incorporó el
    riesgo de sílice tras el cambio de faena*.
-3. Indica la **fecha de la revisión**, su **caducidad** y marca los **participantes de la
-   revisión** (Departamento de Prevención, Comité Paritario, Delegado SST, organizaciones
-   sindicales). En el reglamento interno, sin participantes la revisión queda incompleta.
-4. Revisa los **firmantes**: por defecto son los de la versión anterior, y puedes agregar más.
+3. Indica hasta cuándo vale, en **Caduca**, y marca los **participantes de la revisión**
+   (Departamento de Prevención, Comité Paritario, Delegado SST, organizaciones sindicales). Al
+   marcar alguno se piden la **fecha de la revisión** y, si quieres, los nombres o el acta. En el
+   reglamento interno, sin participantes la revisión queda incompleta.
+4. Revisa los **firmantes**: vienen elegidos los de la versión anterior que siguen en la
+   empresa. Puedes quitar o agregar personas, y con **Incluir personas de otras obras** elegir
+   a cualquiera de la empresa.
 5. Toca **Publicar v2** (o el número de la versión que corresponda).
 
 ![Publicar una nueva versión, con el motivo obligatorio](/img/documentos/nueva-version.png)

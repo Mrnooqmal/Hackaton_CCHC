@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FiX } from 'react-icons/fi';
 import { useBloqueoAyuda } from '../../ayuda/useBloqueoAyuda';
@@ -15,20 +15,27 @@ export interface DrawerProps {
 
 export default function Drawer({ isOpen, onClose, title, subtitle, width = 480, footer, children }: DrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const idTitulo = useId();
 
+  // Al cerrarse, también si se desmonta, el foco vuelve a donde estaba.
   useEffect(() => {
-    if (isOpen) {
-      previousFocusRef.current = document.activeElement as HTMLElement;
-      setTimeout(() => panelRef.current?.focus(), 10);
-    } else {
-      previousFocusRef.current?.focus();
-    }
+    if (!isOpen) return;
+    const antes = document.activeElement as HTMLElement | null;
+    const espera = setTimeout(() => panelRef.current?.focus(), 10);
+    return () => { clearTimeout(espera); antes?.focus(); };
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      // `defaultPrevented`: ya lo usó un desplegable o el diálogo de encima.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // Sobre un panel puede abrirse otro panel o un modal: solo se cierra el de más arriba.
+      const dialogos = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogos[dialogos.length - 1] !== panelRef.current) return;
+      e.preventDefault();
+      onClose();
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
@@ -45,13 +52,13 @@ export default function Drawer({ isOpen, onClose, title, subtitle, width = 480, 
         className="ui-drawer-panel"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="ui-drawer-title"
+        aria-labelledby={idTitulo}
         tabIndex={-1}
         style={{ '--drawer-width': `${width}px` } as React.CSSProperties}
       >
         <div className="ui-drawer-header">
           <div className="ui-drawer-header-text">
-            <h2 id="ui-drawer-title" className="ui-drawer-title">{title}</h2>
+            <h2 id={idTitulo} className="ui-drawer-title">{title}</h2>
             {subtitle && <p className="ui-drawer-subtitle">{subtitle}</p>}
           </div>
           <button

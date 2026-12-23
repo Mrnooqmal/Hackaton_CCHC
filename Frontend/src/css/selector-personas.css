@@ -1,0 +1,133 @@
+/* selector-personas.css — SelectorPersonas: elegir a un grupo de personas (todas,
+   por rol, cargo o cuadrilla, o una por una). Es el mismo en todas las pantallas.
+   Sin cajas: la misma lista para grupos y personas. Un grupo se marca entero o se
+   despliega para elegir dentro; el abierto se distingue por un tinte del acento. */
+
+.sp {
+  position: relative;
+  --tinte: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
+  /* Cuánto se extiende el tinte más allá de la columna, sin mover el texto. */
+  --vuelo: var(--space-5);
+}
+
+.sp-modos { display: grid; grid-template-columns: repeat(var(--sp-columnas, 5), minmax(0, 1fr)); gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: none; }
+
+.sp-modos legend { margin-bottom: var(--space-4); padding: 0; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+
+.sp-modo { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 60px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--surface-hover) 45%, var(--surface-card)); font-size: var(--text-sm); font-weight: 500; line-height: 1.35; color: var(--text-secondary); cursor: pointer; transition: background 180ms ease-out, color 180ms ease-out; }
+
+.sp-modo svg { flex-shrink: 0; }
+
+.sp-modo input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+
+.sp-modo:hover { color: var(--text-primary); }
+
+.sp-modo:not(:has(:checked)):hover { background: var(--surface-hover); }
+
+.sp-modo:has(:checked) { background: var(--accent-tint); font-weight: 600; color: var(--accent-text); }
+
+.sp-modo:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.sp-nota { margin: var(--space-6) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.sp-nota:first-child { margin-top: 0; }
+
+.sp-caja { margin-top: var(--space-5); }
+
+.sp-buscar { display: flex; align-items: center; gap: var(--space-3); border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 45%, transparent); color: var(--text-muted); }
+
+.sp-buscar svg { flex: 0 0 18px; }
+
+.sp-buscar input { flex: 1; min-width: 0; height: 44px; border: none; background: none; font: inherit; font-size: var(--text-sm); color: var(--text-primary); }
+
+.sp-buscar input:focus { outline: none; }
+
+.sp-buscar:focus-within { border-bottom-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+
+.sp-caja > .sp-grupos, .sp-caja > .sp-grupo { margin-top: var(--space-3); }
+
+.sp-grupos, .sp-personas { margin: 0; padding: 0; list-style: none; }
+
+.sp-grupo { position: relative; scroll-margin: calc(var(--header-height, 94px) + var(--space-4)) 0 100px; margin: 0 calc(-1 * var(--vuelo)); padding: 0 var(--vuelo); border-radius: var(--radius-lg); transition: background 180ms ease-out; }
+
+.sp-grupo:not(.is-abierto) + .sp-grupo:not(.is-abierto)::before { content: ''; position: absolute; top: 0; left: var(--vuelo); right: var(--vuelo); height: 1px; background: var(--surface-border); }
+
+.sp-grupo:not(.is-abierto):hover { background: color-mix(in srgb, var(--text-primary) 3%, transparent); }
+
+.sp-grupo.is-abierto { padding-top: var(--space-2); padding-bottom: var(--space-3); background: var(--tinte); }
+
+.sp-grupo.is-abierto + .sp-grupo.is-abierto { margin-top: var(--space-2); }
+
+.sp-grupo-fila { position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 52px; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.sp-grupo-fila label { display: flex; align-items: center; flex: 1; gap: var(--space-3); min-width: 0; min-height: 52px; padding: var(--space-1) 0; color: var(--text-secondary); cursor: pointer; }
+
+/* Con un margen alrededor para acertarle, por encima de la fila que despliega. */
+.sp-grupo-fila .sp-casilla { position: relative; z-index: 1; flex: none; margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); }
+
+.sp-casilla + .sp-grupo-texto { flex: 1; }
+
+.sp-grupo-texto, .sp-persona { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+
+.sp-grupo-texto small, .sp-persona small { font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
+
+.is-elegido .sp-grupo-nombre { font-weight: 600; color: var(--text-primary); }
+
+.sp-grupo-total { flex-shrink: 0; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.sp-desplegar { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; min-height: 36px; margin-right: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: none; border-radius: var(--radius-md); background: none; font: inherit; font-size: 13px; color: var(--accent-text); font-variant-numeric: tabular-nums; cursor: pointer; }
+
+/* Toda la fila despliega, de borde a borde. */
+.sp-desplegar::after { content: ''; position: absolute; inset: 0 calc(-1 * var(--vuelo)); }
+
+.is-abierto .sp-desplegar::after { top: calc(-1 * var(--space-2)); }
+
+.sp-desplegar svg { flex-shrink: 0; transition: transform var(--transition-fast); }
+
+.sp-desplegar[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* Alineada con el nombre del grupo: casillero (18px) y su espacio. */
+.sp-personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 var(--space-5); max-height: 320px; overflow-y: auto; margin-left: calc(18px + var(--space-3) - 3px); padding: 3px; }
+
+.sp-personas--larga { max-height: max(320px, 60vh); }
+
+.sp-personas label { display: flex; align-items: center; gap: var(--space-3); min-height: 46px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
+
+.sp-personas label:has(:checked) .sp-persona > span { color: var(--text-primary); }
+
+.sp mark { border-radius: 2px; background: color-mix(in srgb, var(--accent) 24%, transparent); color: inherit; }
+
+.sp-vacio { margin: 0; padding: var(--space-4) 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.sp-modos .sp-oculta { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.sp-enlace { padding: 6px 0; border: none; border-radius: var(--radius-sm); background: none; font: inherit; font-size: var(--text-sm); color: var(--accent-text); cursor: pointer; }
+
+.sp-enlace:hover { text-decoration: underline; }
+
+.sp-enlace:focus-visible, .sp-desplegar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* En un modal o un panel lateral no hay encabezado ni pie de página que esquivar, y hay menos margen. */
+.modal .sp, .ui-drawer-panel .sp { --vuelo: var(--space-3); }
+
+.modal .sp-grupo, .ui-drawer-panel .sp-grupo { scroll-margin: var(--space-4) 0; }
+
+/* El panel lateral es angosto en cualquier pantalla. */
+.ui-drawer-panel .sp-modos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.ui-drawer-panel .sp-modo { min-height: 48px; padding: var(--space-2) var(--space-3); }
+
+.ui-drawer-panel .sp-modo:first-of-type:nth-last-of-type(odd) { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-desplegar svg, .sp-grupo, .sp-modo { transition: none; }
+}
+
+@media (max-width: 640px) {
+  .sp { --vuelo: var(--space-3); }
+  .sp-modos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sp-modo:first-of-type:nth-last-of-type(odd) { grid-column: 1 / -1; }
+  .sp-buscar input { font-size: 16px; }
+  .sp-personas { grid-template-columns: minmax(0, 1fr); }
+  .sp-desplegar { min-height: 44px; }
+}

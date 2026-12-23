@@ -1,13 +1,18 @@
 /**
- * A quién le llega una encuesta: los grupos que se pueden elegir (roles, cargos,
+ * Elegir a un grupo de personas: los grupos que se ofrecen (roles, cargos,
  * cuadrillas) y las personas que resultan. Es el mismo criterio con que el
- * backend arma los destinatarios (`handlers/surveys`).
+ * backend arma los destinatarios de una encuesta (`handlers/surveys`).
  */
 import type { SurveyCrew, Worker } from '../api/client';
 import { coincide } from './buscarPersonas.ts';
 
 /** Las formas de elegir por grupos. */
 export type TipoGrupo = 'rol' | 'cargo' | 'cuadrilla';
+
+/** Todas las formas de elegir: 'obra' y 'todos' son todas las personas; 'personalizado', una por una. */
+export type ModoSeleccion = 'todos' | 'obra' | TipoGrupo | 'personalizado';
+
+export const esGrupo = (modo: ModoSeleccion | null): modo is TipoGrupo => modo === 'rol' || modo === 'cargo' || modo === 'cuadrilla';
 
 export interface GrupoDestino {
     id: string;
@@ -97,6 +102,23 @@ export const personasElegidas = (grupos: GrupoDestino[], elegidos: string[], exc
 };
 
 export interface SeleccionGrupos { elegidos: string[]; excluidos: string[] }
+
+export const SIN_SELECCION: SeleccionGrupos = { elegidos: [], excluidos: [] };
+
+/** A quiénes alcanza la selección, según cómo se esté eligiendo. */
+export const idsElegidos = (
+    modo: ModoSeleccion | null, workers: Worker[], grupos: Record<TipoGrupo, GrupoDestino[]>,
+    seleccion: Record<TipoGrupo, SeleccionGrupos>, personas: string[],
+): string[] => {
+    if (modo === 'todos' || modo === 'obra') return workers.map((w) => w.personaId);
+    if (esGrupo(modo)) return personasElegidas(grupos[modo], seleccion[modo].elegidos, seleccion[modo].excluidos);
+    return modo === 'personalizado' ? personas : [];
+};
+
+const FALTA: Record<TipoGrupo, string> = { rol: 'Elige al menos un rol.', cargo: 'Elige al menos un cargo.', cuadrilla: 'Elige al menos una cuadrilla.' };
+
+/** Qué decir cuando ya se eligió la forma pero todavía no hay nadie. */
+export const faltaElegir = (modo: ModoSeleccion | null): string => (esGrupo(modo) ? FALTA[modo] : 'Elige al menos a una persona.');
 
 /**
  * Marca o desmarca un grupo. Marcar uno al que le falta gente la devuelve toda;

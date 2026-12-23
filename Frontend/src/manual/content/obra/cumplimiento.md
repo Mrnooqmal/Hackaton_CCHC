@@ -81,11 +81,14 @@ Al tocar **Cargar** en un requisito:
 
 1. Selecciona o arrastra el **Archivo** (PDF, imagen, Word o Excel, hasta 10 MB).
 2. Indica la **Fecha del hecho**: cuándo ocurrió lo que el documento acredita (la
-   capacitación, el simulacro), no el día en que lo subes. Y su fecha de **caducidad**.
-3. *(Opcional)* Elige **quiénes deben firmarlo**: personas de la obra, una por una, o **Todas
-   las personas de la obra**. Cada persona elegida lo recibe en [Mis firmas](/terreno/firmar) y
-   lo firma con su PIN.
-4. Toca **Cargar documento**.
+   capacitación, el simulacro), no el día en que lo subes. Y hasta cuándo vale, en **Caduca**;
+   si no vence, apágalo.
+3. *(Opcional)* En **Firmantes** (en una capacitación, **Asistentes**), elige quiénes firman: **Toda la obra**, **Por rol**, **Por cargo**,
+   **Por cuadrilla** o **Personas específicas**. Al marcar un cargo, un rol o una cuadrilla se
+   despliegan sus personas y puedes quitar a quien no corresponda. Cada persona elegida lo recibe
+   en [Mis firmas](/terreno/firmar) y lo firma con su PIN.
+4. Toca **Cargar documento**. Si el documento se carga pero falla el envío a firma, el panel lo
+   avisa: basta con volver a asignar a los firmantes, sin subir el archivo otra vez.
 
 ![Cargar el documento de un requisito, con fecha y firmantes](/img/obras/cargar.png)
 
@@ -107,6 +110,17 @@ obra.
 | **Actuar** | **Medidas correctivas** (solo las registradas antes del plan de medidas; el plan de un caso nuevo está en su página de [Incidentes](/obra/incidentes#plan-de-medidas-correctivas)), **Actualizaciones hacia Planificar** (MIPER, programa y reglamento que toca revisar) y **Prescripciones** (Art. 70). |
 
 ![Panel de un módulo de la fase Hacer](/img/obras/modulo-fase.png)
+
+- **Registro de actividad preventiva** — **Firmar y exportar** firma con tu PIN el registro del año
+  en curso y lo abre en otra pestaña, listo para imprimir. **Generar** arma el **expediente para
+  fiscalización**: toda la gestión preventiva de la obra en un documento, sin firma.
+- **Onboarding de la obra** — elige un cargo y verás los documentos que recibe. Desmarca los que no
+  aplican según la MIPER y sube las plantillas propias de esta obra.
+- **Consolidado del período** — se carga solo al entrar a la fase **Verificar**. **Actualizar**
+  vuelve a calcularlo.
+- **Actualizaciones hacia Planificar** — si un documento está al día, **Ver** lo abre; si falta o
+  toca revisarlo, **Ir a Planificar** te lleva a donde se carga. La evaluación de cotización
+  adicional (DS 67) es un trámite externo y no aparece aquí.
 
 :::: solo obra.subir_documentos
 ### Registrar un envío

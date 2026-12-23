@@ -13,8 +13,7 @@ import { documentsApi, type Document, type DocumentAssignment, type DocumentSign
 import { uploadsApi } from '../../api/uploads.api';
 import { agruparPorSeccion, itemFuf } from '../../utils/fuf';
 import { ETIQUETA_ESTADO, etiquetaRequisito, coincideFiltro, FILTROS_ESTADO, type FiltroEstado } from '../../utils/etiquetaEstado';
-import { workersApi } from '../../api/workers.api';
-import CargaEvidencia, { type PersonaFirmante } from './CargaEvidencia';
+import CargaEvidencia from './CargaEvidencia';
 import NuevaVersion from './NuevaVersion';
 import { esVersionable } from '../../utils/versionarDocumento';
 import { requiereFirmaRepresentante, ROL_REPRESENTANTE } from '../../utils/firmaRepresentante';
@@ -116,18 +115,6 @@ export default function RepositorioDs44({
     const [carga, setCarga] = useState<{ modo: 'cargar' | 'firmantes'; r: RequisitoFuf; documentId?: string } | null>(null);
     // Documento del que se publica una versión nueva (revisión de la MIPER, del Reglamento…).
     const [versionDe, setVersionDe] = useState<DocRepo | null>(null);
-    // Personas del ámbito, para elegir quiénes firman lo que se carga.
-    const [personas, setPersonas] = useState<PersonaFirmante[]>([]);
-    useEffect(() => {
-        let vivo = true;
-        workersApi.list(ambito === 'obra' && obraId ? { obraId } : undefined)
-            .then((res) => {
-                if (!vivo || !res.success || !Array.isArray(res.data)) return;
-                setPersonas((res.data as Array<PersonaFirmante & { estado?: string }>).filter((p) => p.estado !== 'inactivo'));
-            })
-            .catch(() => undefined);
-        return () => { vivo = false; };
-    }, [ambito, obraId]);
 
     const cargar = useCallback(async (refresco = false) => {
         if (!tenantId) return;
@@ -663,7 +650,6 @@ export default function RepositorioDs44({
                     que={carga.modo === 'cargar' ? carga.r.cargar?.que : carga.r.accion?.falta}
                     tipo={carga.r.cargar?.tipo}
                     documentId={carga.documentId}
-                    personas={personas}
                     onCerrar={() => setCarga(null)}
                     onListo={() => cargar(true)}
                 />

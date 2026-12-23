@@ -94,6 +94,8 @@ export default function Modal({
         (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || preventClose) return;
             if (pilaModales[pilaModales.length - 1] !== id.current) return;
+            // Avisa al panel lateral de abajo que este Escape ya se usó (ver Drawer).
+            e.preventDefault();
             onClose();
         },
         [onClose, preventClose],

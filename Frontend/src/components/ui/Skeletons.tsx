@@ -267,20 +267,23 @@ export function SgsstSkeleton() {
 }
 
 /** Estructura preventiva: la tarjeta de dotación y una fila por órgano. */
-export function EstructuraPreventivaSkeleton({ filas = 3 }: { filas?: number }) {
+export function EstructuraPreventivaSkeleton({ filas = 2 }: { filas?: number }) {
     return (
-        <div aria-busy="true" aria-live="polite" aria-label="Cargando la estructura preventiva" className="sk-ds44">
-            <div className="card" style={{ padding: 'var(--space-4)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-                    <div className="ui-skel ui-skel--circulo" style={{ width: 16, height: 16 }} />
-                    <div className="ui-skel ui-skel--linea" style={{ width: 170, height: 13 }} />
-                    <div className="ui-skel ui-skel--pildora" style={{ width: 120, height: 22 }} />
-                </div>
-                <div className="ui-skel ui-skel--linea" style={{ width: '88%', height: 11, marginTop: 4 }} />
-                <div className="ui-skel ui-skel--linea" style={{ width: '64%', height: 11, marginTop: 8 }} />
+        <div aria-busy="true" aria-live="polite" aria-label="Cargando la estructura preventiva">
+            <div className="pm-resumen">
+                <div className="ui-skel ui-skel--linea" style={{ width: '92%', height: 14 }} />
+                <div className="ui-skel ui-skel--linea" style={{ width: '70%', height: 11, marginTop: 12 }} />
             </div>
-            <div className="sk-ds44-filas">
-                {Array.from({ length: filas }, (_, i) => <FilaDs44Skel key={i} i={i + 2} />)}
+            <div className="pm-lista">
+                {Array.from({ length: filas }, (_, i) => (
+                    <div key={i} className="pm-fila">
+                        <div className="pm-texto">
+                            <div className="ui-skel ui-skel--linea" style={{ width: ANCHOS[(i + 2) % ANCHOS.length], height: 13 }} />
+                            <div className="ui-skel ui-skel--linea" style={{ width: '46%', height: 10, marginTop: 6 }} />
+                        </div>
+                        <div className="ui-skel" style={{ width: 92, height: 36, borderRadius: 8 }} />
+                    </div>
+                ))}
             </div>
             <EstilosSkeleton />
         </div>

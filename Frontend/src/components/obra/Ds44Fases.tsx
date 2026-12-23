@@ -11,7 +11,7 @@ import { itemFuf } from '../../utils/fuf';
 import { FiSearch, FiX } from 'react-icons/fi';
 import { buscarEnFases } from '../../utils/buscarRequisitos';
 import { PREGUNTA_CONDICION, type CompletitudAmbito, type RequisitoFuf, type EstadoRequisito } from '../../utils/completitud';
-import CargaEvidencia, { type PersonaFirmante } from './CargaEvidencia';
+import CargaEvidencia from './CargaEvidencia';
 import NuevaVersion from './NuevaVersion';
 import { esVersionable } from '../../utils/versionarDocumento';
 import { documentsApi } from '../../api/documents.api';
@@ -43,8 +43,6 @@ export interface Ds44FasesProps {
     faseActual: FaseDeming;
     onFase: (f: FaseDeming) => void;
     modulos: Record<FaseDeming, ModuloFase[]>;
-    /** Personas de la obra, para elegir quiénes firman lo que se carga. */
-    personas: PersonaFirmante[];
     onRecargar: () => void | Promise<void>;
     onVerDocumento: (doc: Document) => void;
     onAgendarActividad: (criterio: { subtipo?: string; titulo?: string; tipos?: string[] }) => void;
@@ -116,7 +114,7 @@ const esEstadoExigible = (e: EstadoRequisito) => e !== 'NoAplica' && e !== 'Fuer
  * componente solo decide cómo mostrarlo.
  */
 export default function Ds44Fases({
-    tenantId, obraId, completitud, documentos, fase, faseActual, onFase, modulos, personas,
+    tenantId, obraId, completitud, documentos, fase, faseActual, onFase, modulos,
     onRecargar, onVerDocumento, onAgendarActividad, onIrAModulo, onDeclarar,
 }: Ds44FasesProps) {
     const [filtro, setFiltro] = useState<Filtro>('todos');
@@ -585,7 +583,6 @@ export default function Ds44Fases({
                     que={carga.modo === 'cargar' ? carga.r.cargar?.que : carga.r.accion?.falta}
                     tipo={carga.r.cargar?.tipo}
                     documentId={carga.documentId}
-                    personas={personas}
                     onCerrar={() => setCarga(null)}
                     onListo={onRecargar}
                 />

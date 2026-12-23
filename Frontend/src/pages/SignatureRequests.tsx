@@ -23,28 +23,26 @@ import {
 import {
     signatureRequestsApi,
     signaturesApi,
-    workersApi,
     uploadsApi,
     type SignatureRequest,
-    type Worker,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { PERMISSIONS } from '../permissions';
 import ConfirmModal from '../components/ConfirmModal';
 import PinInput from '../components/PinInput';
 import { useOfflineSignature, type OfflinePendingSignature } from '../hooks/useOfflineSignature';
-import { useCargoCatalog } from '../hooks/useCargoCatalog';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
 import { Modal, AlertBanner, PageHeader } from '../components/ui';
 import { useNuevaSolicitudFirma } from '../hooks/useNuevaSolicitudFirma';
+import { useSeleccionPersonas } from '../hooks/useSeleccionPersonas';
+import SelectorPersonas from '../components/SelectorPersonas';
 import { REQUEST_TYPES } from '../utils/solicitudFirma';
 
 type TabType = 'pendientes' | 'historial';
 
 export default function SignatureRequests() {
     const { user, hasPermission } = useAuth();
-    const { nombreCargo } = useCargoCatalog();
     const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
     const { isOnline, pendingCount, getPendingSignatures } = useOfflineSignature();
     // La lista no se pudo cargar por falta de señal: ni "0 solicitudes" ni "No hay pendientes".
@@ -52,7 +50,6 @@ export default function SignatureRequests() {
     const [activeTab, setActiveTab] = useState<TabType>('pendientes');
     const [requests, setRequests] = useState<SignatureRequest[]>([]);
     const [offlinePending, setOfflinePending] = useState<OfflinePendingSignature[]>([]);
-    const [workers, setWorkers] = useState<Worker[]>([]);
     const [loading, setLoading] = useState(true);
     const [showModal, setShowModal] = useState(false);
     const [selectedRequest, setSelectedRequest] = useState<SignatureRequest | null>(null);
@@ -71,7 +68,9 @@ export default function SignatureRequests() {
     // Formulario, archivos y envío: compartidos con la ficha de la persona.
     const solicitud = useNuevaSolicitudFirma();
     const { form: newRequest, setForm: setNewRequest, documentos: uploadedDocs, subiendo: uploading, enviando: submitting } = solicitud;
-    const [selectedWorkers, setSelectedWorkers] = useState<string[]>([]);
+    const firmantes = useSeleccionPersonas({ activo: showModal });
+    const totalFirmantes = firmantes.ids.length;
+    const sinEnrolar = firmantes.workers.filter((w) => w.habilitado === false && firmantes.ids.includes(w.personaId)).length;
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -115,14 +114,6 @@ export default function SignatureRequests() {
         }
     };
 
-    // Workers cargados lazy: solo cuando se abre el modal de crear solicitud
-    useEffect(() => {
-        if (!showModal || workers.length > 0) return;
-        workersApi.list().then(res => {
-            if (res.success && res.data) setWorkers(res.data);
-        }).catch(() => {});
-    }, [showModal]);
-
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
         if (!files || files.length === 0) return;
@@ -138,7 +129,7 @@ export default function SignatureRequests() {
 
     const handleCreateRequest = async (e: React.FormEvent) => {
         e.preventDefault();
-        const r = await solicitud.crear({ trabajadoresIds: selectedWorkers });
+        const r = await solicitud.crear({ trabajadoresIds: firmantes.ids });
         if (!r.ok) { setError(r.error); return; }
         // El aviso "Firma requerida" lo manda el backend (evento
         // `signature.requested`, con idempotencia). Este envío extra desde
@@ -152,23 +143,7 @@ export default function SignatureRequests() {
 
     const resetForm = () => {
         solicitud.reset();
-        setSelectedWorkers([]);
-    };
-
-    const toggleWorkerSelection = (workerId: string) => {
-        setSelectedWorkers(prev =>
-            prev.includes(workerId)
-                ? prev.filter(id => id !== workerId)
-                : [...prev, workerId]
-        );
-    };
-
-    const selectAllWorkers = () => {
-        if (selectedWorkers.length === workers.length) {
-            setSelectedWorkers([]);
-        } else {
-            setSelectedWorkers(workers.map(w => w.personaId));
-        }
+        firmantes.reiniciar();
     };
 
     const openSignModal = (request: SignatureRequest, e?: React.MouseEvent) => {
@@ -727,9 +702,9 @@ export default function SignatureRequests() {
                 size="xl"
                 preventClose={submitting}
                 footer={
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                         <div className="flex items-center gap-2">
-                            {selectedWorkers.length === 0 ? (
+                            {totalFirmantes === 0 ? (
                                 <>
                                     <FiAlertCircle style={{ color: 'var(--warning-500)', fontSize: '18px' }} />
                                     <span className="text-sm text-muted">Selecciona al menos un firmante</span>
@@ -737,7 +712,7 @@ export default function SignatureRequests() {
                             ) : (
                                 <>
                                     <FiCheck style={{ color: 'var(--success-500)', fontSize: '18px' }} />
-                                    <span className="text-sm" style={{ color: 'var(--success-600)', fontWeight: 500 }}>{selectedWorkers.length} firmante{selectedWorkers.length !== 1 ? 's' : ''} seleccionado{selectedWorkers.length !== 1 ? 's' : ''}</span>
+                                    <span className="text-sm" style={{ color: 'var(--success-600)', fontWeight: 500 }}>{totalFirmantes} firmante{totalFirmantes !== 1 ? 's' : ''} seleccionado{totalFirmantes !== 1 ? 's' : ''}</span>
                                 </>
                             )}
                         </div>
@@ -753,9 +728,9 @@ export default function SignatureRequests() {
                                 type="submit"
                                 form="signature-request-form"
                                 className="btn btn-primary"
-                                disabled={submitting || selectedWorkers.length === 0 || (REQUEST_TYPES[newRequest.tipo].requiresDoc && uploadedDocs.length === 0)}
+                                disabled={submitting || totalFirmantes === 0 || (REQUEST_TYPES[newRequest.tipo].requiresDoc && uploadedDocs.length === 0)}
                                 style={{
-                                    boxShadow: selectedWorkers.length > 0 ? 'var(--shadow-glow-primary)' : 'none',
+                                    boxShadow: totalFirmantes > 0 ? 'var(--shadow-glow-primary)' : 'none',
                                 }}
                             >
                                 {submitting ? (
@@ -834,9 +809,10 @@ export default function SignatureRequests() {
                                 </div>
 
                                 <div
-                                    className="mb-6 p-5"
+                                    className="mb-6"
                                     style={{
                                         background: 'var(--surface-elevated)',
+                                        padding: 'var(--space-5)',
                                         borderRadius: '16px',
                                         border: '1px solid var(--surface-border)',
                                     }}
@@ -896,9 +872,10 @@ export default function SignatureRequests() {
                                 </div>
 
                                 <div
-                                    className="mb-6 p-5"
+                                    className="mb-6"
                                     style={{
                                         background: 'var(--surface-elevated)',
+                                        padding: 'var(--space-5)',
                                         borderRadius: '16px',
                                         border: '1px solid var(--surface-border)',
                                     }}
@@ -1014,154 +991,33 @@ export default function SignatureRequests() {
                                 </div>
 
                                 <div
-                                    className="p-5"
                                     style={{
-                                        background: 'var(--surface-elevated)',
+                                        padding: 'var(--space-5)',
                                         borderRadius: '16px',
                                         border: '1px solid var(--surface-border)',
                                     }}
                                 >
-                                    <div className="flex items-center justify-between mb-4">
-                                        <div className="flex items-center gap-3">
-                                            <div
-                                                className="avatar avatar-sm"
-                                                style={{ background: 'var(--success-500)', width: '36px', height: '36px' }}
-                                            >
-                                                <span style={{ fontSize: '15px', fontWeight: 700 }}>4</span>
-                                            </div>
-                                            <div>
-                                                <label className="font-medium" style={{ margin: 0, fontSize: '16px' }}>
-                                                    Asignar Firmantes
-                                                    <span style={{ color: 'var(--danger-500)', marginLeft: '4px' }}>*</span>
-                                                </label>
-                                                <p className="text-sm text-muted" style={{ marginTop: '4px' }}>
-                                                    Selecciona los trabajadores que deben firmar
-                                                </p>
-                                            </div>
-                                            <span
-                                                className="badge"
-                                                style={{
-                                                    background: selectedWorkers.length > 0 ? 'var(--primary-500)' : 'var(--surface-hover)',
-                                                    color: selectedWorkers.length > 0 ? 'white' : 'var(--text-muted)',
-                                                    fontSize: '13px',
-                                                    padding: '6px 12px'
-                                                }}
-                                            >
-                                                {selectedWorkers.length} de {workers.length}
-                                            </span>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="btn btn-secondary btn-sm"
-                                            onClick={selectAllWorkers}
-                                            style={{ padding: '8px 16px', height: '36px' }}
+                                    <div className="flex items-center gap-3 mb-4">
+                                        <div
+                                            className="avatar avatar-sm"
+                                            style={{ background: 'var(--success-500)', width: '36px', height: '36px' }}
                                         >
-                                            {selectedWorkers.length === workers.length ? (
-                                                <><FiX size={16} /> Desestimar</>
-                                            ) : (
-                                                <><FiCheck size={16} /> Seleccionar todos</>
-                                            )}
-                                        </button>
+                                            <span style={{ fontSize: '15px', fontWeight: 700 }}>4</span>
+                                        </div>
+                                        <span className="font-medium" style={{ fontSize: '16px' }}>
+                                            ¿Quién debe firmar?
+                                            <span style={{ color: 'var(--danger-500)', marginLeft: '4px' }}>*</span>
+                                        </span>
                                     </div>
-                                    <div
-                                        style={{
-                                            maxHeight: '320px',
-                                            overflowY: 'auto',
-                                            padding: '8px',
-                                            background: 'var(--surface-card)',
-                                            borderRadius: '12px',
-                                            border: '1px solid var(--surface-border)',
-                                            display: 'grid',
-                                            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-                                            gap: '8px'
-                                        }}
-                                    >
-                                        {workers.map((worker) => {
-                                            const isSelected = selectedWorkers.includes(worker.personaId);
-                                            return (
-                                                <label
-                                                    key={worker.personaId}
-                                                    style={{
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: '12px',
-                                                        padding: '12px',
-                                                        borderRadius: '10px',
-                                                        cursor: 'pointer',
-                                                        background: isSelected
-                                                            ? 'linear-gradient(135deg, rgba(76, 175, 80, 0.12), rgba(76, 175, 80, 0.06))'
-                                                            : 'var(--surface-elevated)',
-                                                        border: isSelected
-                                                            ? '1px solid var(--primary-400)'
-                                                            : '1px solid var(--surface-border)',
-                                                        transition: 'all 0.15s',
-                                                        boxShadow: isSelected ? 'var(--shadow-sm)' : 'none',
-                                                    }}
-                                                >
-                                                    <div
-                                                        className="avatar avatar-sm"
-                                                        style={{
-                                                            background: isSelected ? 'var(--primary-500)' : 'var(--surface-hover)',
-                                                            color: isSelected ? 'white' : 'var(--text-muted)',
-                                                            transition: 'all 0.15s',
-                                                            width: '36px',
-                                                            height: '36px'
-                                                        }}
-                                                    >
-                                                        {isSelected ? <FiCheck size={16} /> : <FiUsers size={16} />}
-                                                    </div>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isSelected}
-                                                        onChange={() => toggleWorkerSelection(worker.personaId)}
-                                                        style={{ display: 'none' }}
-                                                    />
-                                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                                        <div style={{
-                                                            fontSize: '14px',
-                                                            fontWeight: 500,
-                                                            display: 'flex',
-                                                            alignItems: 'center',
-                                                            gap: '6px',
-                                                            flexWrap: 'wrap',
-                                                            marginBottom: '4px'
-                                                        }}>
-                                                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                                {worker.nombre} {worker.apellido}
-                                                            </span>
-                                                            {(worker as any).rol && (
-                                                                <span style={{
-                                                                    fontSize: '10px',
-                                                                    padding: '3px 8px',
-                                                                    borderRadius: '12px',
-                                                                    background: (worker as any).rol === 'prevencionista' ? 'var(--primary-500)' : 'var(--info-500)',
-                                                                    color: 'white',
-                                                                    textTransform: 'capitalize'
-                                                                }}>
-                                                                    {(worker as any).rol}
-                                                                </span>
-                                                            )}
-                                                            {!worker.habilitado && (
-                                                                <span style={{
-                                                                    fontSize: '10px',
-                                                                    padding: '3px 8px',
-                                                                    borderRadius: '12px',
-                                                                    background: 'var(--warning-100)',
-                                                                    color: 'var(--warning-700)'
-                                                                }}>
-                                                                    Sin enrolar
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                                                            {[nombreCargo(worker.cargo), worker.rut].filter(Boolean).join(' • ')}
-                                                        </div>
-                                                    </div>
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                    {workers.filter(w => !w.habilitado).length > 0 && (
+                                    <SelectorPersonas
+                                        seleccion={firmantes}
+                                        pregunta="¿Quién debe firmar?"
+                                        preguntaOculta
+                                        resumenTodas={(quienes, total) => `${total === 1 ? 'Firma' : 'Firman'} ${quienes}.`}
+                                        onCambio={() => setError('')}
+                                        notaPersona={(w) => w.habilitado === false && 'Sin enrolar'}
+                                    />
+                                    {sinEnrolar > 0 && (
                                         <div
                                             className="flex items-center gap-3 mt-4 p-4"
                                             style={{
@@ -1172,7 +1028,7 @@ export default function SignatureRequests() {
                                         >
                                             <FiAlertCircle style={{ color: 'var(--warning-600)', flexShrink: 0, fontSize: '18px' }} />
                                             <p className="text-sm" style={{ margin: 0, color: 'var(--warning-700)' }}>
-                                                Las personas sin enrolar pueden ser asignadas pero no podrán firmar hasta completar su enrolamiento
+                                                {sinEnrolar === 1 ? '1 de las personas elegidas está sin enrolar: podrá firmar' : `${sinEnrolar} de las personas elegidas están sin enrolar: podrán firmar`} cuando complete{sinEnrolar === 1 ? '' : 'n'} su enrolamiento.
                                             </p>
                                         </div>
                                     )}

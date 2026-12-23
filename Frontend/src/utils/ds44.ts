@@ -135,7 +135,6 @@ export type Ds44DoElemento = {
     //  'consulta'    -> solo enlace de consulta (dato en Persona.vigilanciaSalud)
     accion?: 'incidentes' | 'simulacro' | 'investigaciones' | 'consulta';
     // true => el modulo aun no existe; mostrar badge "Modulo pendiente", sin crear.
-    moduloPendiente?: boolean;
     // true => cuenta en el % de cumplimiento HACER de la obra.
     cuenta?: boolean;
     // true => admite varios documentos a la vez (ver Ds44DocDefinition.multiple).
@@ -189,40 +188,22 @@ export const DS44_DO_PROCEDIMIENTOS: Ds44DoElemento[] = [
 ];
 
 export const DS44_DO_REGISTROS_GESTION: Ds44DoElemento[] = [
-    { key: 'REG_INCIDENTES', tipo: 'INCIDENTES', titulo: 'Incidentes / sucesos peligrosos', articulo: 'Art. 73', fuente: 'readmodel', condicion: 'siempre', modulo: '/incidents', accion: 'incidentes' },
-    { key: 'REG_INVESTIGACIONES', tipo: 'INVESTIGACIONES', titulo: 'Investigaciones de accidentes y EP', articulo: 'Art. 71', fuente: 'readmodel', condicion: 'siempre', modulo: '/incidents', accion: 'investigaciones' },
-    { key: 'REG_ENSAYO_EMERGENCIA', tipo: 'SIMULACRO', titulo: 'Prueba/ensayo anual del plan de emergencias', articulo: 'Art. 19', fuente: 'readmodel', condicion: 'siempre', modulo: '/activities', accion: 'simulacro' },
+    { key: 'REG_INCIDENTES', tipo: 'INCIDENTES', titulo: 'Incidentes y sucesos peligrosos', articulo: 'Art. 73', fuente: 'readmodel', condicion: 'siempre', modulo: '/incidents', accion: 'incidentes' },
+    { key: 'REG_INVESTIGACIONES', tipo: 'INVESTIGACIONES', titulo: 'Investigaciones de accidentes y enfermedades', articulo: 'Art. 71', fuente: 'readmodel', condicion: 'siempre', modulo: '/incidents', accion: 'investigaciones' },
+    { key: 'REG_ENSAYO_EMERGENCIA', tipo: 'SIMULACRO', titulo: 'Ensayo anual del plan de emergencias', articulo: 'Art. 19', fuente: 'readmodel', condicion: 'siempre', modulo: '/activities', accion: 'simulacro' },
     // El registro (Art. 73) es la lista de quién está en vigilancia; el programa
     // en sí (Art. 67) es un documento aparte, en la sección de procedimientos.
     // El dato sale de la ficha de cada persona, así que no está pendiente.
     { key: 'REG_VIGILANCIA', tipo: 'VIGILANCIA', titulo: 'Personas en vigilancia de la salud', articulo: 'Art. 73', fuente: 'readmodel', condicion: 'siempre', modulo: '/personas', accion: 'consulta' },
-    { key: 'REG_ACTAS_CPHS', tipo: 'ACTAS_CPHS', titulo: 'Actas CPHS, acuerdos y entrega de documentación', articulo: 'Arts. 36-46', fuente: 'readmodel', condicion: 'cphs', modulo: '/activities', accion: 'consulta', moduloPendiente: true }
+    { key: 'REG_ACTAS_CPHS', tipo: 'ACTAS_CPHS', titulo: 'Actas CPHS, acuerdos y entrega de documentación', articulo: 'Arts. 36-46', fuente: 'readmodel', condicion: 'cphs', modulo: '/activities', accion: 'consulta' }
 ];
-
-/**
- * Registros de EJECUCIÓN: acreditan que algo ocurrió, así que llevan la fecha del
- * hecho y no la de carga. Lo usa el modal de creación para pedirla.
- *
- * Su exigibilidad ya no vive acá: la evalúa el motor de completitud. Esta lista
- * solo dice qué tipos necesitan fecha en el formulario de creación.
- */
-const TIPOS_REGISTRO_EJECUCION = new Set([
-    'ACTA_ENSAYO_EMERGENCIA',
-    'REGISTRO_COORDINACION',
-    'PUBLICACION_MAPA_RIESGOS',
-    'REGISTRO_CONSULTA',
-]);
-
-export function esRegistroEjecucion(tipo?: string | null): boolean {
-    return Boolean(tipo && TIPOS_REGISTRO_EJECUCION.has(tipo));
-}
 
 // Eventos sobrevinientes: se crean SOLO ante el hecho. NO cuentan como faltante
 // en el % de cumplimiento.
 export type Ds44DoEvento = { key: string; tipo: string; titulo: string; articulo: string };
 export const DS44_DO_EVENTOS: Ds44DoEvento[] = [
-    { key: 'REGISTRO_RIESGO_GRAVE', tipo: 'REGISTRO_RIESGO_GRAVE', titulo: 'Registro de riesgo grave e inminente', articulo: 'Art. 18' },
-    { key: 'TRASLADO_PUESTO', tipo: 'TRASLADO_PUESTO', titulo: 'Traslado de puesto por EP diagnosticada', articulo: 'Art. 69' }
+    { key: 'REGISTRO_RIESGO_GRAVE', tipo: 'REGISTRO_RIESGO_GRAVE', titulo: 'Riesgo grave e inminente', articulo: 'Art. 18' },
+    { key: 'TRASLADO_PUESTO', tipo: 'TRASLADO_PUESTO', titulo: 'Traslado de puesto por enfermedad profesional', articulo: 'Art. 69' }
 ];
 
 export type Ds44FaseDoc = {
@@ -244,14 +225,14 @@ export type Ds44ActActualizacion = {
 };
 
 export const DS44_ACT_ACTUALIZACIONES: Ds44ActActualizacion[] = [
-    { key: 'MIPER', titulo: 'Actualizar MIPER', articulo: 'Art. 7 inc. final', tipoOrigen: 'MIPER' },
+    { key: 'MIPER', titulo: 'Matriz de riesgos (MIPER)', articulo: 'Art. 7 inc. final', tipoOrigen: 'MIPER' },
     // El origen es el Programa de Trabajo Preventivo, no el procedimiento de
     // trabajo seguro (Art. 10): son documentos distintos y apuntar a PROCEDIMIENTO_TRABAJO
     // llevaba a revisar el equivocado al cerrar el ciclo.
-    { key: 'PTP', titulo: 'Actualizar PTP (≤30 días desde cambio de MIPER)', articulo: 'Art. 8', tipoOrigen: 'PROGRAMA_TRABAJO_PREVENTIVO' },
-    { key: 'REGLAMENTO_INTERNO', titulo: 'Revisar Reglamento Interno (≥1 año)', articulo: 'Art. 57', tipoOrigen: 'REGLAMENTO_INTERNO', revisionMeses: 12 },
-    { key: 'CAPACITACION', titulo: 'Reforzar capacitación', articulo: 'Arts. 15-16', tipoOrigen: 'PLAN_CAPACITACION', revisionMeses: 24 },
-    { key: 'CONSULTA_CPHS', titulo: 'Consulta a CPHS', articulo: 'Art. 17', tipoOrigen: 'CONSULTA_REPRESENTANTES' }
+    { key: 'PTP', titulo: 'Programa de Trabajo Preventivo', articulo: 'Art. 8', tipoOrigen: 'PROGRAMA_TRABAJO_PREVENTIVO' },
+    { key: 'REGLAMENTO_INTERNO', titulo: 'Reglamento interno', articulo: 'Art. 57', tipoOrigen: 'REGLAMENTO_INTERNO', revisionMeses: 12 },
+    { key: 'CAPACITACION', titulo: 'Plan de capacitación', articulo: 'Arts. 15-16', tipoOrigen: 'PLAN_CAPACITACION', revisionMeses: 24 },
+    { key: 'CONSULTA_CPHS', titulo: 'Consulta al comité paritario', articulo: 'Art. 17', tipoOrigen: 'CONSULTA_REPRESENTANTES' }
 ];
 
 // ═══════════════════════════════════════════════════════════════════════════════

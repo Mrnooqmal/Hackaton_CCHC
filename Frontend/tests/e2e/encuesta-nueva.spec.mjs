@@ -88,7 +88,7 @@ test('por cuadrilla: varias a la vez, quitando a una persona de una de ellas', a
     await expect(page.getByRole('alert')).toHaveText('Elige a quién le llega la encuesta.');
 
     await page.getByRole('radio', { name: 'Por cuadrilla' }).check();
-    await expect(page.locator('.sd-grupo')).toHaveCount(2);
+    await expect(page.locator('.sp-grupo')).toHaveCount(2);
     await page.getByRole('checkbox', { name: /Cuadrilla de Antonio Soto/ }).check();
     await page.getByRole('checkbox', { name: /Cuadrilla de Elena Vera/ }).check();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 8 personas');
@@ -97,7 +97,7 @@ test('por cuadrilla: varias a la vez, quitando a una persona de una de ellas', a
     const gente = page.getByRole('group', { name: 'Personas de Cuadrilla de Antonio Soto' });
     await expect(gente.getByRole('listitem').first()).toContainText('Supervisor');
     await gente.getByRole('checkbox', { name: /Antonio Soto/ }).uncheck();
-    await expect(page.locator('.sd-grupo').first()).toContainText('Sin Antonio Soto');
+    await expect(page.locator('.sp-grupo').first()).toContainText('Sin Antonio Soto');
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 7 personas');
 
     await page.getByRole('button', { name: 'Crear encuesta' }).click();
@@ -115,16 +115,16 @@ test('toda la obra: solo las personas de la obra elegida, a todo el ancho de la 
     await escribirPreguntas(page);
     await continuar(page);
     await page.getByRole('switch', { name: 'Respuestas anónimas' }).check();
-    await expect(page.locator('.sd-anonima')).toContainText('no qué respondió cada persona');
+    await expect(page.locator('.sf-anonima')).toContainText('no qué respondió cada persona');
     await expect(page.getByRole('radio', { name: 'Toda la empresa' })).toHaveCount(0);
     await page.getByRole('radio', { name: 'Toda la obra' }).check();
-    await expect(page.locator('.sd-nota')).toHaveText('Le llega a las 11 personas de Edificio Norte.');
+    await expect(page.locator('.sp-nota')).toHaveText('Le llega a las 11 personas de Edificio Norte.');
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 11 personas');
 
     // El contenido y los botones terminan donde termina el encabezado.
     const derecha = (sel) => page.locator(sel).last().evaluate((el) => Math.round(el.getBoundingClientRect().right));
     const borde = await page.locator('[role=tablist]').first().evaluate((el) => Math.round(el.getBoundingClientRect().right));
-    expect(await derecha('.sd-modos')).toBe(borde);
+    expect(await derecha('.sp-modos')).toBe(borde);
     expect(await derecha('.ui-form-page-actions-inner .btn')).toBe(borde);
 
     await page.getByRole('button', { name: 'Crear encuesta' }).click();
@@ -136,11 +136,11 @@ test('por rol de sistema: entre toda la obra y por cargo, quitando a una persona
     const enviados = await abrir(page);
     await escribirPreguntas(page);
     await continuar(page);
-    await expect(page.locator('.sd-modo')).toHaveText(['Toda la obra', 'Por rol', 'Por cargo', 'Por cuadrilla', 'Personas específicas']);
+    await expect(page.locator('.sp-modo')).toHaveText(['Toda la obra', 'Por rol', 'Por cargo', 'Por cuadrilla', 'Personas específicas']);
     await page.getByRole('radio', { name: 'Por rol' }).check();
     await page.getByRole('button', { name: 'Crear encuesta' }).click();
     await expect(page.getByRole('alert')).toHaveText('Elige al menos un rol.');
-    await expect(page.locator('.sd-grupo-nombre')).toHaveText(['Persona trabajadora', 'Supervisor']);
+    await expect(page.locator('.sp-grupo-nombre')).toHaveText(['Persona trabajadora', 'Supervisor']);
     await page.getByRole('checkbox', { name: /^Supervisor/ }).check();
     const gente = page.getByRole('group', { name: 'Personas de Supervisor' });
     await expect(gente.getByRole('listitem')).toHaveText([/Antonio Soto.*Capataz/, /Elena Vera.*Capataz/]);
@@ -160,7 +160,7 @@ test('por cargo: varios cargos; volver a marcar el grupo devuelve a quien se qui
     await continuar(page);
     await page.getByRole('radio', { name: 'Por cargo' }).check();
     await buscar(page, 'carp');
-    await expect(page.locator('.sd-grupo')).toHaveCount(1);
+    await expect(page.locator('.sp-grupo')).toHaveCount(1);
     await page.getByRole('checkbox', { name: /Carpintero/ }).check();
     await buscar(page, '');
     await page.getByRole('checkbox', { name: /Soldador/ }).check();
@@ -170,18 +170,18 @@ test('por cargo: varios cargos; volver a marcar el grupo devuelve a quien se qui
     await page.getByRole('checkbox', { name: /^Carpintero/ }).click();
     await expect(gente.getByRole('checkbox', { name: /Beto Díaz/ })).toBeChecked();
     // Quitar a todos de a uno desmarca el grupo, que se pliega y baja como con su casilla.
-    await expect(page.locator('.sd-grupo-nombre').first()).toHaveText('Carpintero');
+    await expect(page.locator('.sp-grupo-nombre').first()).toHaveText('Carpintero');
     for (const nombre of [/Beto/, /Carla/]) await gente.getByRole('checkbox', { name: nombre }).click();
     await expect(page.getByRole('checkbox', { name: /^Carpintero/ })).not.toBeChecked();
-    await expect(page.locator('.sd-grupo-nombre')).toHaveText(['Soldador', 'Capataz', 'Carpintero', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Jornal', 'Pintor', 'Trazador']);
+    await expect(page.locator('.sp-grupo-nombre')).toHaveText(['Soldador', 'Capataz', 'Carpintero', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Jornal', 'Pintor', 'Trazador']);
     await expect(gente).toHaveCount(0);
     await expect(page.getByRole('checkbox', { name: /^Carpintero/ })).toBeFocused();
     // Y marcarlos a todos de a uno lo sube al completarse.
     await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
     await gente.getByRole('checkbox', { name: /Beto/ }).check();
-    await expect(page.locator('.sd-grupo-nombre').nth(2)).toHaveText('Carpintero');
+    await expect(page.locator('.sp-grupo-nombre').nth(2)).toHaveText('Carpintero');
     await gente.getByRole('checkbox', { name: /Carla/ }).check();
-    await expect(page.locator('.sd-grupo-nombre').nth(1)).toHaveText('Carpintero');
+    await expect(page.locator('.sp-grupo-nombre').nth(1)).toHaveText('Carpintero');
     await page.getByRole('checkbox', { name: /^Carpintero/ }).uncheck();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 1 persona');
     await page.getByRole('button', { name: 'Crear encuesta' }).click();
@@ -200,14 +200,14 @@ test('buscar a una persona la muestra dentro de su grupo, y ahí mismo se elige 
 
     await buscar(page, 'diaz beto');
     const carpinteros = page.getByRole('group', { name: 'Personas de Carpintero' });
-    await expect(page.locator('.sd-grupo')).toHaveCount(1);
+    await expect(page.locator('.sp-grupo')).toHaveCount(1);
     await expect(carpinteros.getByRole('listitem')).toHaveText([/Beto Díaz/]);
     await page.getByRole('button', { name: 'Ocultar personas de Carpintero' }).click();
     await expect(carpinteros).toHaveCount(0);
     await page.getByRole('button', { name: 'Ver personas de Carpintero' }).click();
     await carpinteros.getByRole('checkbox', { name: /Beto Díaz/ }).check();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 1 persona');
-    await expect(page.locator('.sd-grupo')).toContainText('Sin Carla Muñoz');
+    await expect(page.locator('.sp-grupo')).toContainText('Sin Carla Muñoz');
     // Enter en el buscador no crea la encuesta.
     await page.getByRole('searchbox').press('Enter');
     expect(enviados).toHaveLength(0);
@@ -218,7 +218,7 @@ test('buscar a una persona la muestra dentro de su grupo, y ahí mismo se elige 
     await expect(page.getByRole('group', { name: 'Personas de Cuadrilla de Antonio Soto' }).getByRole('listitem')).toHaveText([/Diego Rojas/]);
     // Quien no tiene cuadrilla se encuentra en las personas específicas.
     await buscar(page, 'pintor');
-    await expect(page.locator('.sd-vacio')).toContainText('Juan Paz no tiene cuadrilla.');
+    await expect(page.locator('.sp-vacio')).toContainText('Juan Paz no tiene cuadrilla.');
     await page.getByRole('button', { name: 'Buscar en Personas específicas' }).click();
     await expect(page.getByRole('group', { name: 'Personas', exact: true }).getByRole('listitem')).toHaveText([/Juan Paz/]);
     await expect(page.getByRole('searchbox')).toBeFocused();
@@ -235,14 +235,14 @@ test('al marcar un grupo se despliega y sube con los ya elegidos, en el orden en
     await escribirPreguntas(page);
     await continuar(page);
     await page.getByRole('radio', { name: 'Por cargo' }).check();
-    const nombres = page.locator('.sd-grupo-nombre');
+    const nombres = page.locator('.sp-grupo-nombre');
     const cargo = (nombre) => page.getByRole('checkbox', { name: new RegExp(`^${nombre}`) });
     const personas = (nombre) => page.getByRole('group', { name: `Personas de ${nombre}` });
     const ALFABETICO = ['Capataz', 'Carpintero', 'Electricista', 'Enfierrador', 'Jefe de grúa', 'Jornal', 'Pintor', 'Soldador', 'Trazador'];
     await expect(nombres).toHaveText(ALFABETICO);
 
     // Tocar la fila, en el nombre o en el espacio libre, solo despliega y pliega.
-    const fila = page.locator('.sd-grupo-fila').first();
+    const fila = page.locator('.sp-grupo-fila').first();
     await fila.click({ position: { x: 60, y: 26 } });
     await expect(personas('Capataz')).toBeVisible();
     await expect(cargo('Capataz')).not.toBeChecked();
@@ -298,7 +298,7 @@ test('personas específicas: todas las de la obra elegida, menos a quien se desm
     await page.getByRole('checkbox', { name: /Todas las personas de Edificio Norte/ }).check();
     await expect(page.locator('.sf-pie')).toHaveText('Le llega a 11 personas');
     await lista.getByRole('checkbox', { name: /Elena Vera/ }).uncheck();
-    await expect(page.locator('.sd-grupo-fila')).toContainText('Sin Elena Vera');
+    await expect(page.locator('.sp-grupo-fila')).toContainText('Sin Elena Vera');
     // Con una búsqueda, la casilla marca o quita solo a quienes se ven.
     await buscar(page, 'carpintero');
     await page.getByRole('checkbox', { name: 'Las 2 personas que coinciden' }).uncheck();

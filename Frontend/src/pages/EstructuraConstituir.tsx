@@ -9,10 +9,9 @@ import type { PersonaResponse } from '../api/types';
 import { estructuraApi, type ConstituirOrganoData } from '../api/estructura.api';
 import {
     AMBITO, CALIDAD, CARGO_ORGANO, ESTAMENTO, ORIGEN, TIPO_ORGANO,
-    TIPO_ORGANO_LABEL, dotacionDeEmpresa, dotacionDeObra, dotacionEfectiva,
-    fechaTerminoMandato, hayCphsVigente, obligacionesDeAmbito, origenSegunObligacion,
+    TIPO_ORGANO_LABEL, fechaTerminoMandato, origenSegunObligacion,
     validarMiembros, type Ambito, type Calidad, type CargoOrgano, type Estamento,
-    type MiembroBorrador, type TipoOrgano,
+    type MiembroBorrador, type Obligaciones, type TipoOrgano,
 } from '../utils/estructuraPreventiva';
 import { EstructuraConstituirSkeleton } from '../components/estructura/EstructuraSkeleton';
 
@@ -76,7 +75,8 @@ export default function EstructuraConstituir() {
 
     const [paso, setPaso] = useState<Paso>('datos');
     const [personas, setPersonas] = useState<PersonaResponse[]>([]);
-    const [organosAmbito, setOrganosAmbito] = useState<{ tipo: TipoOrgano; estado?: string; fechaTerminoMandato?: string | null }[]>([]);
+    // null si no se pudo consultar: el aviso no adivina.
+    const [obligaciones, setObligaciones] = useState<Obligaciones | null>(null);
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -92,14 +92,14 @@ export default function EstructuraConstituir() {
         let vivo = true;
         (async () => {
             setCargando(true);
-            const [resPersonas, resOrganos] = await Promise.all([
+            const [resPersonas, resResumen] = await Promise.all([
                 personasApi.list(tenantId).catch(() => null),
-                estructuraApi.listar(tenantId, { ambito, obraId }).catch(() => null),
+                estructuraApi.resumen(tenantId, ambito, obraId).catch(() => null),
             ]);
             if (!vivo) return;
             const lista = (resPersonas as any)?.data?.personas || (resPersonas as any)?.data || [];
             setPersonas(Array.isArray(lista) ? lista : []);
-            setOrganosAmbito(resOrganos?.success ? (resOrganos.data?.organos || []) as any : []);
+            setObligaciones((resResumen?.success && resResumen.data?.obligaciones) || null);
             setCargando(false);
         })();
         return () => { vivo = false; };
@@ -111,19 +111,9 @@ export default function EstructuraConstituir() {
         if (calc) setTerminoMandato(calc.slice(0, 10));
     }, [fechaOrigen]);
 
-    // ── Cálculo local (funciona sin conexión) ────────────────────────────────
-    const dotacion = useMemo(() => {
-        const calculada = ambito === AMBITO.OBRA
-            ? dotacionDeObra(personas as any, obraId || '')
-            : dotacionDeEmpresa(personas as any);
-        return dotacionEfectiva({ calculada });
-    }, [personas, ambito, obraId]);
-
-    const obligaciones = useMemo(() => obligacionesDeAmbito({
-        dotacion: dotacion.dotacion, ambito, hayCphsVigente: hayCphsVigente(organosAmbito as any),
-    }), [dotacion.dotacion, ambito, organosAmbito]);
-
-    const esObligatorio = Boolean(obligaciones[tipo]?.obligatorio);
+    // La obligación la calcula el servidor, igual que en el panel y al guardar: ahí
+    // está la dotación declarada, que manda sobre las personas asignadas.
+    const esObligatorio = Boolean(obligaciones?.[tipo]?.obligatorio);
     const origen = origenSegunObligacion(esObligatorio);
 
     const tieneMandatoFigura = esComite || tipo === TIPO_ORGANO.DELEGADO_SST;
@@ -232,9 +222,13 @@ export default function EstructuraConstituir() {
                                 está permitido y queda registrado como voluntario. */}
                             <div className={`ds44-alert ${esObligatorio ? 'ds44-alert-warning' : 'ds44-alert-info'}`} style={{ fontSize: '0.85rem' }}>
                                 <span className="ds44-alert-icon"><FiInfo size={14} /></span>
-                                <span>
-                                    {obligaciones[tipo]?.motivo}
-                                    {' '}Quedará registrado como <strong>{origen === ORIGEN.OBLIGATORIO ? 'obligatorio' : 'voluntario'}</strong>.
+                                <span style={{ color: 'var(--text-primary)' }}>
+                                    {obligaciones ? (
+                                        <>
+                                            {obligaciones[tipo]?.motivo}
+                                            {' '}Quedará registrado como <strong>{origen === ORIGEN.OBLIGATORIO ? 'obligatorio' : 'voluntario'}</strong>.
+                                        </>
+                                    ) : 'No se pudo comprobar si es obligatorio. Se determina al guardar, según la dotación.'}
                                 </span>
                             </div>
 
