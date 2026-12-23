@@ -239,6 +239,34 @@ test('sin CONSOLA_FIRMA el autorizador no deja pasar a nadie', async () => {
     process.env.CONSOLA_FIRMA = antes;
 });
 
+test('sin CONSOLA_FIRMA, un token firmado con la clave vacía no pasa ninguna de las dos llaves', async (t) => {
+    const antes = process.env.CONSOLA_FIRMA;
+    t.after(() => { process.env.CONSOLA_FIRMA = antes; });
+    process.env.CONSOLA_FIRMA = '';
+
+    const crypto = require('node:crypto');
+    const cuerpo = Buffer.from(JSON.stringify({ u: 'adrean', exp: 9999999999 }), 'utf8').toString('base64url');
+    const forjado = `${cuerpo}.${crypto.createHmac('sha256', '').update(cuerpo).digest('base64url')}`;
+
+    const r = await autorizador.autorizar({ headers: { authorization: `Bearer ${forjado}` } });
+    assert.equal(r.isAuthorized, false, 'el autorizador aceptó un token firmado con la clave vacía');
+
+    const ruta = await api.enrutar(pedido('GET', '/consola/tickets', { token: forjado }));
+    assert.equal(ruta.statusCode, 401, 'el handler aceptó un token firmado con la clave vacía');
+});
+
+test('con usuarios pero sin CONSOLA_FIRMA, el ingreso responde error y no emite token', async (t) => {
+    const antes = { usuarios: process.env.CONSOLA_USUARIOS, firma: process.env.CONSOLA_FIRMA };
+    t.after(() => { process.env.CONSOLA_USUARIOS = antes.usuarios; process.env.CONSOLA_FIRMA = antes.firma; });
+    process.env.CONSOLA_USUARIOS = `adrean:${await credenciales.hashear('la-correcta', 'consola:adrean')}`;
+    process.env.CONSOLA_FIRMA = '';
+
+    const r = await api.enrutar(pedido('POST', '/consola/ingresar', { cuerpo: { usuario: 'adrean', clave: 'la-correcta' } }));
+    assert.equal(r.statusCode, 503);
+    assert.equal(cuerpoDe(r).success, false);
+    assert.equal(cuerpoDe(r).data, undefined, 'entregó algo con la clave correcta y sin secreto de firma');
+});
+
 test('el autorizador no cachea su respuesta', () => {
     // El de la aplicación cachea 60 s a cambio de no leer DynamoDB. Este no lee
     // nada: verificar una firma es microsegundos, así que cachear solo alargaría
