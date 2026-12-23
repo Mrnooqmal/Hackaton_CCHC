@@ -10,7 +10,8 @@
         "dev": "serverless offline start --httpPort 3001",
         "print:dev": "serverless print --stage dev",
         "print:prod": "serverless print --stage prod",
-        "test": "node --test --require ./tests/sin-aws.js tests/*.test.js"
+        "test": "node --test --require ./tests/sin-aws.js tests/*.test.js",
+        "lint": "eslint . --max-warnings 101"
     },
     "dependencies": {
         "@aws-sdk/client-dynamodb": "^3.700.0",
@@ -35,6 +36,9 @@
         "xlsx": "^0.18.5"
     },
     "devDependencies": {
+        "@eslint/js": "^9.39.2",
+        "eslint": "^9.39.2",
+        "globals": "^16.5.0",
         "serverless": "^4.0.0",
         "serverless-offline": "^14.0.0",
         "serverless-prune-plugin": "^2.1.0"

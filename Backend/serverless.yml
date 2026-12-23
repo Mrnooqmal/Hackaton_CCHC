@@ -426,6 +426,7 @@ package:
     - '!*.md'
     - '!package-lock.json'
     - '!.env*'
+    - '!eslint.config.cjs'
 
 functions:
   # ========================================
