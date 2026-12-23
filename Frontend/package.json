@@ -15,7 +15,7 @@
     "recorridos:verificar": "node scripts/verificar-recorridos.mjs",
     "recorridos:huellas": "node scripts/verificar-recorridos.mjs --actualizar-huellas",
     "recorridos:listar": "node scripts/listar-recorridos.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 501",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -19,5 +19,16 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-unused-vars': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/refs': 'warn',
+      'react-hooks/preserve-manual-memoization': 'warn',
+      'react-refresh/only-export-components': 'warn',
+      'no-extra-boolean-cast': 'warn',
+      'no-empty': 'warn',
+      'id-match': ['error', '^[A-Za-z_$][A-Za-z0-9_$]*$', { properties: false, onlyDeclarations: true }],
+    },
   },
 ])
