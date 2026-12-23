@@ -112,5 +112,6 @@ Quien tenga el permiso **Ver Mi Empresa**. Cada pestaña depende además de su p
 Junta lo eliminado: **incidentes**, **documentos** sin firmas y **encuestas**. La ve quien
 tiene **Ver Mi Empresa** y además puede eliminar ese tipo de elemento. Puedes filtrar por
 tipo, obra, persona y fecha, buscar, y marcar varios para **Restaurar** de una vez. Al pulsar
-un nombre se ve su contenido sin restaurarlo. Los resultados de una encuesta, siempre sin
+un nombre se ven sus datos y su contenido sin restaurarlo; un caso se abre completo con
+**Abrir el caso completo**. Los resultados de una encuesta, siempre sin
 nombres, solo los ve quien la gestiona. Nada se borra ni caduca solo.

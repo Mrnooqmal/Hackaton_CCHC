@@ -20,7 +20,7 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
     const [filtros, setFiltros] = useState<Filtros>(SIN_FILTROS);
     const [abierto, setAbierto] = useState<ElementoPapelera | null>(null);
     const [archivo, setArchivo] = useState<{ url: string; nombre: string } | null>(null);
-    const [abriendo, setAbriendo] = useState(false);
+    const [abriendo, setAbriendo] = useState('');
     const [errorArchivo, setErrorArchivo] = useState('');
     const abiertoRef = useRef('');
     useEffect(() => { abiertoRef.current = abierto ? claveDe(abierto) : ''; }, [abierto]);
@@ -60,15 +60,19 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
             : fallidos.map((f) => f.clave)));
         const hechos = lista.length - fallidos.length;
         if (hechos) toast.success(hechos === 1 ? 'Elemento restaurado' : `${hechos} elementos restaurados`);
-        if (fallidos.length) setError(lista.length === 1 ? fallidos[0].motivo : `No se pudieron restaurar ${fallidos.length} de ${lista.length}: ${fallidos[0].motivo}`);
+        if (fallidos.length) {
+            const aviso = lista.length === 1 ? fallidos[0].motivo : `No se pudieron restaurar ${fallidos.length} de ${lista.length}: ${fallidos[0].motivo}`;
+            setError(aviso);
+            toast.error(aviso);
+        }
         setOcupado(false);
     };
 
     const verArchivo = async (e: ElementoPapelera) => {
         setErrorArchivo('');
-        setAbriendo(true);
+        setAbriendo(claveDe(e));
         const res = await papeleraApi.abrirArchivo(e.id).catch(() => null);
-        setAbriendo(false);
+        setAbriendo('');
         if (abiertoRef.current !== claveDe(e)) return;
         if (!res?.success || !res.data) { setErrorArchivo(res?.error || 'No se pudo abrir el archivo.'); return; }
         setAbierto(null);
@@ -91,7 +95,7 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
             {cargando ? (
                 <p className="me-field-hint">Cargando…</p>
             ) : elementos.length === 0 ? (
-                !errorDeCarga && <EmptyState icon={<FiTrash2 />} title="La papelera está vacía" description="Aquí aparecen los incidentes, documentos y encuestas que se eliminen." />
+                !errorDeCarga && <EmptyState icon={<FiTrash2 />} title="La papelera está vacía" description="Aquí aparece lo que se elimine y puedas restaurar." />
             ) : (
                 <>
                     <FiltrosPapelera elementos={elementos} filtros={filtros} onChange={(f) => { setFiltros(f); reiniciar(); }} />
@@ -143,8 +147,8 @@ export default function Papelera({ personas }: { personas: PersonaResponse[] }) 
                     )}
                 </>
             )}
-            <DetallePapelera elemento={abierto} ocupado={ocupado} abriendo={abriendo} error={errorArchivo} onCerrar={() => setAbierto(null)}
-                onRestaurar={(x) => restaurarVarios([x])} onVerArchivo={verArchivo} />
+            <DetallePapelera elemento={abierto} ocupado={ocupado} abriendo={Boolean(abierto) && abriendo === claveDe(abierto!)} error={errorArchivo} onCerrar={() => setAbierto(null)}
+                onRestaurar={(x) => restaurarVarios([x], true)} onVerArchivo={verArchivo} />
             <DocumentPreviewModal isOpen={Boolean(archivo)} url={archivo?.url || null} fileName={archivo?.nombre} onDownload={() => window.open(archivo?.url, '_blank', 'noopener')} onClose={() => setArchivo(null)} />
         </div>
     );

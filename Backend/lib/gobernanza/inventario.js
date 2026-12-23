@@ -85,6 +85,11 @@ const personasDeIncidente = (it, ctx = {}) => [
  * Cada fuente dice, para un ítem de su tabla, qué personas involucra
  * (`personasDe`) y qué archivos de S3 referencia (`archivosDe`).
  */
+const personasDelDocumento = (it) => [
+    ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
+    ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
+];
+
 const FUENTES = [
     {
         tabla: 'PERSONAS_TABLE',
@@ -109,13 +114,8 @@ const FUENTES = [
         finalidad: 'Acreditar la entrega, difusión y firma de la documentación exigida por el DS 44.',
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
-        personasDe: (it) => {
-            const personas = [
-                ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
-                ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
-            ];
-            return personas.length ? [...personas, ...uno(it.eliminado?.por)] : personas;
-        },
+        personasDe: (it) => [...personasDelDocumento(it), ...uno(it.eliminado?.por)],
+        personasDePlazo: (it) => personasDelDocumento(it),
         archivosDe: (it) => [
             ...uno(it.s3Key), ...uno(it.archivoUrl && !/^https?:/.test(it.archivoUrl) ? it.archivoUrl : null),
             ...(Array.isArray(it.versiones) ? it.versiones.map((v) => v.s3Key).filter(Boolean) : []),
@@ -208,6 +208,7 @@ const FUENTES = [
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
         personasDe: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId'), ...uno(it.eliminadaPor)],
+        personasDePlazo: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId')],
         archivosDe: () => [],
     },
     {

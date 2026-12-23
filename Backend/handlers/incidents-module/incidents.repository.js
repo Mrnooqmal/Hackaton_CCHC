@@ -992,7 +992,7 @@ class IncidentsRepository {
             return (await descifrarSobre(doc.snapshotCifrado))?.incidentId || null;
         } catch (err) {
             registrarFallo('incidente.informe_ilegible', err, { documentId: doc.documentId });
-            return null;
+            throw Object.assign(new Error('No se pudieron revisar los informes del caso. Intenta de nuevo en unos minutos.'), { statusCode: 503 });
         }
     }
 

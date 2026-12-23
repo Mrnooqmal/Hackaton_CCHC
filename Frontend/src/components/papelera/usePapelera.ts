@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { incidentsApi, type IncidenteEliminado } from '../../api/incidents.api';
 import { papeleraApi, type ElementoEliminado } from '../../api/papelera.api';
 import { mensajeDeError } from '../../api/client';
@@ -17,6 +17,8 @@ export function usePapelera(personas: PersonaResponse[]) {
     const [otros, setOtros] = useState<ElementoEliminado[]>([]);
     const [cargando, setCargando] = useState(true);
     const [errorDeCarga, setErrorDeCarga] = useState('');
+    // El índice tarda en reflejar una restauración: lo ya restaurado no vuelve a mostrarse.
+    const restaurados = useRef(new Set<string>());
 
     const conIncidentes = hasPermission(PERMISSIONS.INCIDENTES_ELIMINAR) && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL);
     const conOtros = [PERMISSIONS.REPOSITORIO_SUBIR, PERMISSIONS.OBRA_SUBIR_DOCUMENTOS, PERMISSIONS.ENCUESTAS_ELIMINAR].some((p) => hasPermission(p));
@@ -33,8 +35,8 @@ export function usePapelera(personas: PersonaResponse[]) {
             }
         };
         await Promise.all([
-            conIncidentes ? pedir(incidentsApi.getPapelera, (d) => setCasos(d.incidents)) : null,
-            conOtros ? pedir(papeleraApi.listar, (d) => setOtros(d.items)) : null,
+            conIncidentes ? pedir(incidentsApi.getPapelera, (d) => setCasos(d.incidents.filter((c) => !restaurados.current.has(c.incidentId)))) : null,
+            conOtros ? pedir(papeleraApi.listar, (d) => setOtros(d.items.filter((o) => !restaurados.current.has(o.id)))) : null,
         ]);
         setErrorDeCarga(fallas[0] || '');
         setCargando(false);
@@ -76,6 +78,7 @@ export function usePapelera(personas: PersonaResponse[]) {
         try {
             const res = e.tipo === 'incidente' ? await incidentsApi.restaurar(e.id) : await papeleraApi.restaurar(e.tipo, e.id);
             if (!res.success) return res.error || 'No se pudo restaurar.';
+            restaurados.current.add(e.id);
             if (e.tipo === 'incidente') setCasos((l) => l.filter((c) => c.incidentId !== e.id));
             else setOtros((l) => l.filter((o) => o.id !== e.id));
             return '';

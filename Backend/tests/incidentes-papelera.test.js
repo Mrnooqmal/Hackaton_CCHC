@@ -108,7 +108,7 @@ const CLAVE = 'Clave.Prueba.2026';
 const eliminar = async (id, quien = quitador(), motivo = MOTIVO, password = CLAVE) => {
     const fila = doble.items('PERSONAS_TABLE').find((x) => x.personaId === quien.personaId);
     fila.passwordHash = await hashPassword(CLAVE, quien.personaId);
-    return pedir(quien, 'PUT', `/incidents/${id}/eliminar`, { motivo, password });
+    return pedir(quien, 'POST', `/incidents/${id}/eliminar`, { motivo, password });
 };
 const restaurar = (id, quien = quitador()) => pedir(quien, 'PUT', `/incidents/${id}/restaurar`);
 const listado = async () => (await pedir(quitador(), 'GET', '/incidents')).body;

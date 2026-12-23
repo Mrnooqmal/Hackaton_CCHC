@@ -156,3 +156,13 @@ test('las solicitudes abiertas de un documento eliminado no se listan, y vuelven
     await restaurar('documento', 'doc-1');
     assert.deepEqual(await contar(), [1, 1, 1]);
 });
+
+test('quien elimina figura en los datos, pero no fija el plazo de conservación', () => {
+    const { FUENTES } = require('../lib/gobernanza/inventario');
+    const fuente = (tabla) => FUENTES.find((f) => f.tabla === tabla);
+    const doc = { asignaciones: [{ personaId: 'p-2' }], eliminado: { por: 'p-1' } };
+    assert.deepEqual(fuente('DOCUMENTS_TABLE').personasDe(doc), ['p-2', 'p-1']);
+    assert.deepEqual(fuente('DOCUMENTS_TABLE').personasDePlazo(doc), ['p-2']);
+    const encuesta = { recipients: [{ personaId: 'p-2' }], eliminadaPor: 'p-1' };
+    assert.deepEqual(fuente('SURVEYS_TABLE').personasDePlazo(encuesta), ['p-2']);
+});

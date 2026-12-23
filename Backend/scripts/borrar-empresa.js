@@ -54,7 +54,7 @@ const uuids = (texto) => (String(texto).toLowerCase().match(UUID) || []);
 function empresaAjena(item, tenantId) {
     const plano = unmarshall(item);
     const declaradas = new Set();
-    if (typeof plano.tenantId === 'string') declaradas.add(plano.tenantId.toLowerCase());
+    if (typeof plano.tenantId === 'string') declaradas.add(plano.tenantId.replace(/^PAPELERA#/, '').toLowerCase());
     for (const k of ['PK', 'SK', 'pk', 'sk']) {
         const m = /^TENANT#([0-9a-f-]{36})/i.exec(String(plano[k] || ''));
         if (m) declaradas.add(m[1].toLowerCase());

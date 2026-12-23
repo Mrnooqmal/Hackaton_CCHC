@@ -927,3 +927,7 @@ Ahora cambia a la fase PLAN de la misma obra, donde esos documentos ya están.
    `Frontend/src/api/*.api.ts`.
 7. **Antes de tocar firmas o EPP:** leer §4.7 y §4.8 (restricciones legales/proceso).
 ```
+
+## Papelera
+
+Eliminar un incidente, un documento sin firmas o una encuesta lo oculta sin borrarlo. Los documentos eliminados quedan en la partición `PAPELERA#<tenant>`. Rutas: `POST /incidents/{id}/eliminar`, `PUT /incidents/{id}/restaurar`, `GET /incidents/papelera` y `/tenants/papelera`. Detalle en [`papelera.md`](papelera.md).

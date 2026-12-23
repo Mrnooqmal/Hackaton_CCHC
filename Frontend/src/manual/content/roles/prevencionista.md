@@ -28,6 +28,7 @@ documentos, las capacitaciones, el EPP y los incidentes.
 ## Tus permisos
 
 Por defecto el prevencionista **no** crea obras ni da de alta personas (eso es de la jefatura de
-obra y la administración), y no entra a la vista de empresa. Puede eliminar un caso, pero la **Papelera**
+obra y la administración), y no entra a la vista de empresa. Puede eliminar un caso (en empresas antiguas, si
+su rol tiene el permiso **Eliminar y restaurar**), pero la **Papelera**
 está en Mi Empresa y por defecto solo la ve el administrador. Ver los permisos por defecto en
 [Roles y permisos](/empresa/roles#los-permisos-son-configurables).

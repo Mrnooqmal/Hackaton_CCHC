@@ -68,8 +68,8 @@ function crearPapelera({
     };
 
     const conInformes = async (incidente, ocultar, cambiarElCaso) => {
-        await repo.ocultarInformes(incidente, ocultar);
         try {
+            await repo.ocultarInformes(incidente, ocultar);
             await cambiarElCaso();
         } catch (err) {
             const actual = await repo.getItem(incidente.incidentId);

@@ -154,7 +154,7 @@ router
     .put('/incidents/:id/reclasificar-hallazgo', reclasificarComoHallazgo)
     .put('/incidents/:id/cerrar', cerrar)
     .put('/incidents/:id/reabrir', reabrir)
-    .put('/incidents/:id/eliminar', eliminar)
+    .post('/incidents/:id/eliminar', eliminar)
     .put('/incidents/:id/restaurar', restaurar)
     .post('/incidents/:id/documents', pedirSubidaDocumento)
     .post('/incidents/:id/documents/confirmar', confirmarDocumento)

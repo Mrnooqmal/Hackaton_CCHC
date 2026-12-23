@@ -418,7 +418,7 @@ export const incidentsApi = {
         }),
 
     eliminar: (id: string, motivo: string, password: string) =>
-        apiRequest<void>(`/incidents/${id}/eliminar`, { method: 'PUT', body: JSON.stringify({ motivo, password }) }),
+        apiRequest<void>(`/incidents/${id}/eliminar`, { method: 'POST', body: JSON.stringify({ motivo, password }) }),
 
     restaurar: (id: string) =>
         apiRequest<void>(`/incidents/${id}/restaurar`, { method: 'PUT' }),
