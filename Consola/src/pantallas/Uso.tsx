@@ -17,7 +17,7 @@ export default function Uso({ sesion, alCaducar }: PropsPantalla) {
                 <Estado404
                     carga={carga}
                     queEs="agregados"
-                    comoSeGenera={<>Mismo archivo que la pantalla de Empresas: <code>public/datos/agregados.json</code>.</>}
+                    comoSeGenera={<>Salen de los mismos agregados que la pantalla de Empresas: los calcula cada noche el proceso <code>agregadosDiarios</code> y los entrega la API de la consola.</>}
                 />
             </>
         );

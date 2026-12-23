@@ -1,0 +1,540 @@
+{
+  "global": {
+    "tenantId": "#GLOBAL",
+    "calculadoEl": "2026-12-01T06:10:00.000Z",
+    "empresas": 3,
+    "personas": 107,
+    "personasConAcceso": 74,
+    "accesos": {
+      "pendientes": 19,
+      "conCorreo": 11,
+      "sinCorreo": 8,
+      "vencidas": 9
+    },
+    "licencias": {
+      "total": 5,
+      "vigentes": 1,
+      "usadas": 3,
+      "revocadas": 0,
+      "vencidas": 1,
+      "proximoVencimiento": "2026-12-10T10:10:00.000Z"
+    },
+    "obras": 6,
+    "masaLaboral": {
+      "valor": 185,
+      "aproximada": true
+    },
+    "cumplimiento": {
+      "cumplidos": 312,
+      "exigibles": 580,
+      "progreso": 53.8
+    },
+    "siniestralidad": {
+      "accidentes": 3,
+      "diasPerdidos": 9,
+      "tasaAccidentabilidad": 1.62,
+      "siniestralidad": 4.86
+    },
+    "registros": {
+      "total": 1180,
+      "porTabla": {
+        "SIGNATURES_TABLE": 642,
+        "DOCUMENTS_TABLE": 214,
+        "ACTIVITIES_TABLE": 161,
+        "SURVEYS_TABLE": 35,
+        "INCIDENTS_TABLE": 21,
+        "SIGNATURE_REQUESTS_TABLE": 107
+      }
+    }
+  },
+  "empresas": [
+    {
+      "tenantId": "ejemplo-andes",
+      "empresa": "Constructora Andes (ejemplo)",
+      "calculadoEl": "2026-12-01T06:10:00.000Z",
+      "personas": {
+        "total": 64,
+        "activas": 64,
+        "porRol": {
+          "admin": 1,
+          "prevencionista": 3,
+          "supervisor": 5,
+          "trabajador": 55
+        },
+        "conAcceso": 47,
+        "nuncaAccedieron": 17,
+        "altasPorMes": {
+          "2026-09": 18,
+          "2026-07": 10,
+          "2026-08": 13,
+          "2026-11": 14,
+          "2026-10": 9
+        }
+      },
+      "accesos": {
+        "pendientes": 6,
+        "conCorreo": 3,
+        "sinCorreo": 3,
+        "suprimidas": 0,
+        "proximoVencimiento": "2026-11-28T10:10:00.000Z",
+        "vencidas": 2
+      },
+      "cargas": {
+        "total": 2,
+        "filas": 52,
+        "creadas": 51,
+        "fallidas": 1,
+        "enProceso": 0,
+        "ultima": {
+          "creadaEn": "2026-07-24T10:10:00.000Z",
+          "estado": "completada",
+          "filas": 12,
+          "creadas": 11,
+          "fallidas": 1,
+          "pidioCorreo": false
+        }
+      },
+      "correos": {
+        "enlacesEnviados": 12,
+        "ultimoEnvio": "2026-11-30T10:10:00.000Z",
+        "porMes": {
+          "2026-11": 12
+        }
+      },
+      "obras": {
+        "total": 3,
+        "activas": 3,
+        "conDotacion": 3,
+        "sinDotacion": 0,
+        "dotacionDeclarada": 147
+      },
+      "masaLaboral": {
+        "valor": 147,
+        "origen": "obras",
+        "aproximada": false,
+        "obrasSinDeclarar": 0
+      },
+      "cumplimiento": {
+        "empresa": {
+          "cumplidos": 34,
+          "exigibles": 40
+        },
+        "obras": {
+          "obra-ejemplo-andes-1": {
+            "cumplidos": 52,
+            "exigibles": 60,
+            "progreso": 87
+          },
+          "obra-ejemplo-andes-2": {
+            "cumplidos": 63,
+            "exigibles": 85,
+            "progreso": 74
+          },
+          "obra-ejemplo-andes-3": {
+            "cumplidos": 34,
+            "exigibles": 110,
+            "progreso": 31
+          }
+        },
+        "consolidado": {
+          "cumplidos": 183,
+          "exigibles": 295,
+          "progreso": 62
+        }
+      },
+      "registros": {
+        "total": 704,
+        "porTabla": {
+          "SIGNATURES_TABLE": 384,
+          "DOCUMENTS_TABLE": 128,
+          "ACTIVITIES_TABLE": 96,
+          "SURVEYS_TABLE": 21,
+          "INCIDENTS_TABLE": 11,
+          "SIGNATURE_REQUESTS_TABLE": 64
+        },
+        "porMes": {
+          "2026-11": {
+            "SIGNATURES_TABLE": 83,
+            "DOCUMENTS_TABLE": 26,
+            "ACTIVITIES_TABLE": 23,
+            "SURVEYS_TABLE": 6,
+            "INCIDENTS_TABLE": 4,
+            "SIGNATURE_REQUESTS_TABLE": 17
+          },
+          "2026-09": {
+            "SIGNATURES_TABLE": 82,
+            "DOCUMENTS_TABLE": 15,
+            "ACTIVITIES_TABLE": 17,
+            "INCIDENTS_TABLE": 2,
+            "SIGNATURE_REQUESTS_TABLE": 13
+          },
+          "2026-10": {
+            "SIGNATURES_TABLE": 85,
+            "DOCUMENTS_TABLE": 28,
+            "ACTIVITIES_TABLE": 15,
+            "SURVEYS_TABLE": 4,
+            "INCIDENTS_TABLE": 3,
+            "SIGNATURE_REQUESTS_TABLE": 9
+          },
+          "2026-07": {
+            "SIGNATURES_TABLE": 61,
+            "DOCUMENTS_TABLE": 34,
+            "ACTIVITIES_TABLE": 22,
+            "SURVEYS_TABLE": 6,
+            "SIGNATURE_REQUESTS_TABLE": 12
+          },
+          "2026-08": {
+            "SIGNATURES_TABLE": 70,
+            "DOCUMENTS_TABLE": 22,
+            "ACTIVITIES_TABLE": 18,
+            "SURVEYS_TABLE": 5,
+            "INCIDENTS_TABLE": 2,
+            "SIGNATURE_REQUESTS_TABLE": 13
+          },
+          "2026-12": {
+            "SIGNATURES_TABLE": 3,
+            "DOCUMENTS_TABLE": 3,
+            "ACTIVITIES_TABLE": 1
+          }
+        }
+      },
+      "siniestralidad": {
+        "accidentes": 2,
+        "diasPerdidos": 7,
+        "porTipo": {
+          "accidente": 2,
+          "hallazgo": 9
+        },
+        "porGravedad": {
+          "grave": 1,
+          "leve": 1
+        },
+        "masaLaboral": 147,
+        "tasaAccidentabilidad": 1.36,
+        "siniestralidad": 4.76,
+        "tasaFrecuencia": 77.3
+      },
+      "actividad": {
+        "creadaEl": "2026-06-29T10:10:00.000Z",
+        "primerRegistro": "2026-07-05T12:10:00.000Z",
+        "ultimoRegistro": "2026-12-01T14:10:00.000Z",
+        "ultimoAcceso": "2026-12-01T15:10:00.000Z",
+        "firmasPorHora": {
+          "10": 32,
+          "11": 41,
+          "12": 29,
+          "13": 22,
+          "14": 38,
+          "15": 23,
+          "04": 36,
+          "08": 35,
+          "09": 20,
+          "07": 27,
+          "06": 31,
+          "03": 14,
+          "05": 36
+        }
+      }
+    },
+    {
+      "tenantId": "ejemplo-litoral",
+      "empresa": "Obras del Litoral (ejemplo)",
+      "calculadoEl": "2026-12-01T06:10:00.000Z",
+      "personas": {
+        "total": 31,
+        "activas": 31,
+        "porRol": {
+          "admin": 1,
+          "prevencionista": 3,
+          "supervisor": 5,
+          "trabajador": 22
+        },
+        "conAcceso": 19,
+        "nuncaAccedieron": 12,
+        "altasPorMes": {
+          "2026-11": 11,
+          "2026-10": 9,
+          "2026-09": 11
+        }
+      },
+      "accesos": {
+        "pendientes": 9,
+        "conCorreo": 6,
+        "sinCorreo": 3,
+        "suprimidas": 0,
+        "proximoVencimiento": "2026-11-28T10:10:00.000Z",
+        "vencidas": 4
+      },
+      "cargas": {
+        "total": 1,
+        "filas": 25,
+        "creadas": 25,
+        "fallidas": 0,
+        "enProceso": 0,
+        "ultima": {
+          "creadaEn": "2026-09-02T10:10:00.000Z",
+          "estado": "completada",
+          "filas": 25,
+          "creadas": 25,
+          "fallidas": 0,
+          "pidioCorreo": true
+        }
+      },
+      "correos": {
+        "enlacesEnviados": 18,
+        "ultimoEnvio": "2026-12-01T10:10:00.000Z",
+        "porMes": {
+          "2026-11": 17,
+          "2026-12": 1
+        }
+      },
+      "obras": {
+        "total": 2,
+        "activas": 2,
+        "conDotacion": 1,
+        "sinDotacion": 1,
+        "dotacionDeclarada": 38
+      },
+      "masaLaboral": {
+        "valor": 38,
+        "origen": "obras",
+        "aproximada": true,
+        "obrasSinDeclarar": 1
+      },
+      "cumplimiento": {
+        "empresa": {
+          "cumplidos": 25,
+          "exigibles": 40
+        },
+        "obras": {
+          "obra-ejemplo-litoral-1": {
+            "cumplidos": 37,
+            "exigibles": 60,
+            "progreso": 62
+          },
+          "obra-ejemplo-litoral-2": {
+            "cumplidos": 47,
+            "exigibles": 85,
+            "progreso": 55
+          }
+        },
+        "consolidado": {
+          "cumplidos": 109,
+          "exigibles": 185,
+          "progreso": 58.9
+        }
+      },
+      "registros": {
+        "total": 343,
+        "porTabla": {
+          "SIGNATURES_TABLE": 186,
+          "DOCUMENTS_TABLE": 62,
+          "ACTIVITIES_TABLE": 47,
+          "SURVEYS_TABLE": 10,
+          "INCIDENTS_TABLE": 7,
+          "SIGNATURE_REQUESTS_TABLE": 31
+        },
+        "porMes": {
+          "2026-09": {
+            "SIGNATURES_TABLE": 54,
+            "DOCUMENTS_TABLE": 13,
+            "ACTIVITIES_TABLE": 23,
+            "SURVEYS_TABLE": 6,
+            "INCIDENTS_TABLE": 2,
+            "SIGNATURE_REQUESTS_TABLE": 10
+          },
+          "2026-11": {
+            "SIGNATURES_TABLE": 70,
+            "DOCUMENTS_TABLE": 21,
+            "ACTIVITIES_TABLE": 14,
+            "SURVEYS_TABLE": 1,
+            "INCIDENTS_TABLE": 3,
+            "SIGNATURE_REQUESTS_TABLE": 11
+          },
+          "2026-10": {
+            "SIGNATURES_TABLE": 59,
+            "DOCUMENTS_TABLE": 27,
+            "ACTIVITIES_TABLE": 10,
+            "SURVEYS_TABLE": 2,
+            "INCIDENTS_TABLE": 2,
+            "SIGNATURE_REQUESTS_TABLE": 10
+          },
+          "2026-12": {
+            "SIGNATURES_TABLE": 3,
+            "DOCUMENTS_TABLE": 1,
+            "SURVEYS_TABLE": 1
+          }
+        }
+      },
+      "siniestralidad": {
+        "accidentes": 1,
+        "diasPerdidos": 2,
+        "porTipo": {
+          "accidente": 1,
+          "hallazgo": 6
+        },
+        "porGravedad": {
+          "grave": 1
+        },
+        "masaLaboral": 38,
+        "tasaAccidentabilidad": 2.63,
+        "siniestralidad": 5.26,
+        "tasaFrecuencia": 149.52
+      },
+      "actividad": {
+        "creadaEl": "2026-08-28T10:10:00.000Z",
+        "primerRegistro": "2026-09-03T08:10:00.000Z",
+        "ultimoRegistro": "2026-12-01T18:10:00.000Z",
+        "ultimoAcceso": "2026-11-30T16:10:00.000Z",
+        "firmasPorHora": {
+          "10": 20,
+          "11": 15,
+          "12": 12,
+          "13": 13,
+          "14": 16,
+          "15": 18,
+          "05": 20,
+          "04": 18,
+          "09": 15,
+          "08": 12,
+          "07": 16,
+          "06": 11
+        }
+      }
+    },
+    {
+      "tenantId": "ejemplo-cumbre",
+      "empresa": "Ingeniería Cumbre (ejemplo)",
+      "calculadoEl": "2026-12-01T06:10:00.000Z",
+      "personas": {
+        "total": 12,
+        "activas": 12,
+        "porRol": {
+          "admin": 1,
+          "prevencionista": 3,
+          "supervisor": 5,
+          "trabajador": 3
+        },
+        "conAcceso": 8,
+        "nuncaAccedieron": 4,
+        "altasPorMes": {
+          "2026-11": 12
+        }
+      },
+      "accesos": {
+        "pendientes": 4,
+        "conCorreo": 2,
+        "sinCorreo": 2,
+        "suprimidas": 0,
+        "proximoVencimiento": "2026-11-29T10:10:00.000Z",
+        "vencidas": 3
+      },
+      "cargas": {
+        "total": 0,
+        "filas": 0,
+        "creadas": 0,
+        "fallidas": 0,
+        "enProceso": 0,
+        "ultima": null
+      },
+      "correos": {
+        "enlacesEnviados": 8,
+        "ultimoEnvio": "2026-11-24T10:10:00.000Z",
+        "porMes": {
+          "2026-11": 8
+        }
+      },
+      "obras": {
+        "total": 1,
+        "activas": 1,
+        "conDotacion": 0,
+        "sinDotacion": 1,
+        "dotacionDeclarada": 0
+      },
+      "masaLaboral": {
+        "valor": null,
+        "origen": "ninguno",
+        "aproximada": false,
+        "obrasSinDeclarar": 1
+      },
+      "cumplimiento": {
+        "empresa": {
+          "cumplidos": 8,
+          "exigibles": 40
+        },
+        "obras": {
+          "obra-ejemplo-cumbre-1": {
+            "cumplidos": 12,
+            "exigibles": 60,
+            "progreso": 20
+          }
+        },
+        "consolidado": {
+          "cumplidos": 20,
+          "exigibles": 100,
+          "progreso": 20
+        }
+      },
+      "registros": {
+        "total": 133,
+        "porTabla": {
+          "SIGNATURES_TABLE": 72,
+          "DOCUMENTS_TABLE": 24,
+          "ACTIVITIES_TABLE": 18,
+          "SURVEYS_TABLE": 4,
+          "INCIDENTS_TABLE": 3,
+          "SIGNATURE_REQUESTS_TABLE": 12
+        },
+        "porMes": {
+          "2026-11": {
+            "SIGNATURES_TABLE": 67,
+            "DOCUMENTS_TABLE": 23,
+            "ACTIVITIES_TABLE": 17,
+            "SURVEYS_TABLE": 3,
+            "INCIDENTS_TABLE": 3,
+            "SIGNATURE_REQUESTS_TABLE": 10
+          },
+          "2026-12": {
+            "SIGNATURES_TABLE": 5,
+            "DOCUMENTS_TABLE": 1,
+            "ACTIVITIES_TABLE": 1,
+            "SURVEYS_TABLE": 1,
+            "SIGNATURE_REQUESTS_TABLE": 2
+          }
+        }
+      },
+      "siniestralidad": {
+        "accidentes": 0,
+        "diasPerdidos": 0,
+        "porTipo": {
+          "hallazgo": 3
+        },
+        "porGravedad": {},
+        "masaLaboral": null,
+        "tasaAccidentabilidad": null,
+        "siniestralidad": null,
+        "tasaFrecuencia": null
+      },
+      "actividad": {
+        "creadaEl": "2026-10-27T10:10:00.000Z",
+        "primerRegistro": "2026-11-02T08:10:00.000Z",
+        "ultimoRegistro": "2026-12-01T16:10:00.000Z",
+        "ultimoAcceso": "2026-12-01T14:10:00.000Z",
+        "firmasPorHora": {
+          "10": 5,
+          "11": 3,
+          "12": 10,
+          "13": 4,
+          "14": 8,
+          "15": 5,
+          "07": 14,
+          "08": 6,
+          "04": 4,
+          "09": 7,
+          "05": 3,
+          "06": 3
+        }
+      }
+    }
+  ]
+}

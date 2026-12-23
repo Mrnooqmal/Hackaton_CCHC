@@ -151,6 +151,7 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                 <Estado404
                     carga={{ estado: 'sin-datos' }}
                     queEs="tickets"
+                    titulo="No hay reportes"
                     comoSeGenera={<>Los crea quien usa la aplicación desde <strong>Pedir ayuda</strong>. Si no hay ninguno, nadie reportó nada todavía.</>}
                 />
             </>

@@ -1,0 +1,238 @@
+{
+  "generadoEl": "2026-12-01T06:10:00.000Z",
+  "estado": "aviso",
+  "ambientes": [
+    {
+      "stage": "prod",
+      "estado": "bien",
+      "bloques": {
+        "vigilancia": {
+          "estado": "bien",
+          "detalle": "El tópico de alarmas tiene una suscripción confirmada.",
+          "destinos": [
+            "correo de ejemplo (confirmado)"
+          ]
+        },
+        "alarmas": {
+          "estado": "bien",
+          "detalle": "6 alarmas, ninguna en ALARM.",
+          "items": [
+            {
+              "nombre": "errores-api-prod",
+              "metrica": "AWS/ApiGateway 5xx",
+              "estado": "OK",
+              "salud": "bien"
+            },
+            {
+              "nombre": "fallos-dependencia-prod",
+              "metrica": "BuildAndServe FallosDependencia",
+              "estado": "INSUFFICIENT_DATA",
+              "salud": "nose"
+            },
+            {
+              "nombre": "cola-carga-masiva-prod",
+              "metrica": "AWS/SQS ApproximateAgeOfOldestMessage",
+              "estado": "OK",
+              "salud": "bien"
+            }
+          ]
+        },
+        "api": {
+          "estado": "bien",
+          "detalle": "api.ejemplo responde 200 en 180 ms."
+        },
+        "version": {
+          "estado": "bien",
+          "detalle": "Desplegado hace 2 días.",
+          "estadoStack": "UPDATE_COMPLETE",
+          "commit": "0000000 (ejemplo)"
+        },
+        "techo": {
+          "estado": "bien",
+          "detalle": "471 de 500 recursos, quedan 29"
+        },
+        "nocturnos": {
+          "estado": "bien",
+          "detalle": "Todos corrieron en su período.",
+          "items": [
+            {
+              "fn": "retencionDiaria",
+              "queHace": "Plan de retención y bloqueos de S3",
+              "critico": true,
+              "salud": "bien",
+              "nota": "hace 5 h"
+            },
+            {
+              "fn": "agregadosDiarios",
+              "queHace": "Agregados de la consola",
+              "critico": false,
+              "salud": "bien",
+              "nota": "hace 5 h"
+            }
+          ]
+        },
+        "colas": {
+          "estado": "bien",
+          "detalle": "Sin mensajes atascados.",
+          "items": [
+            {
+              "cola": "carga-masiva-prod",
+              "esperando": 0,
+              "enVuelo": 0
+            }
+          ]
+        },
+        "metricas": {
+          "estado": "bien",
+          "detalle": "Sin incidencias propias.",
+          "horas": 24,
+          "items": [
+            {
+              "metrica": "FallosDependencia",
+              "total": 0
+            },
+            {
+              "metrica": "CorreoNoEnviado",
+              "total": 0
+            }
+          ]
+        },
+        "lambda": {
+          "estado": "bien",
+          "detalle": "Ninguna función con errores.",
+          "items": []
+        }
+      }
+    },
+    {
+      "stage": "dev",
+      "estado": "aviso",
+      "bloques": {
+        "vigilancia": {
+          "estado": "bien",
+          "detalle": "El tópico de alarmas tiene una suscripción confirmada.",
+          "destinos": [
+            "correo de ejemplo (confirmado)"
+          ]
+        },
+        "alarmas": {
+          "estado": "bien",
+          "detalle": "6 alarmas, ninguna en ALARM.",
+          "items": [
+            {
+              "nombre": "errores-api-dev",
+              "metrica": "AWS/ApiGateway 5xx",
+              "estado": "OK",
+              "salud": "bien"
+            },
+            {
+              "nombre": "fallos-dependencia-dev",
+              "metrica": "BuildAndServe FallosDependencia",
+              "estado": "INSUFFICIENT_DATA",
+              "salud": "nose"
+            },
+            {
+              "nombre": "cola-carga-masiva-dev",
+              "metrica": "AWS/SQS ApproximateAgeOfOldestMessage",
+              "estado": "OK",
+              "salud": "bien"
+            }
+          ]
+        },
+        "api": {
+          "estado": "bien",
+          "detalle": "api-dev.ejemplo responde 200 en 180 ms."
+        },
+        "version": {
+          "estado": "bien",
+          "detalle": "Desplegado hace 2 días.",
+          "estadoStack": "UPDATE_COMPLETE",
+          "commit": "0000000 (ejemplo)"
+        },
+        "techo": {
+          "estado": "aviso",
+          "detalle": "487 de 500 recursos, quedan 13"
+        },
+        "nocturnos": {
+          "estado": "aviso",
+          "detalle": "Un proceso no corrió en las últimas 24 h.",
+          "items": [
+            {
+              "fn": "retencionDiaria",
+              "queHace": "Plan de retención y bloqueos de S3",
+              "critico": true,
+              "salud": "bien",
+              "nota": "hace 5 h"
+            },
+            {
+              "fn": "agregadosDiarios",
+              "queHace": "Agregados de la consola",
+              "critico": false,
+              "salud": "aviso",
+              "nota": "hace 31 h"
+            }
+          ]
+        },
+        "colas": {
+          "estado": "bien",
+          "detalle": "Sin mensajes atascados.",
+          "items": [
+            {
+              "cola": "carga-masiva-dev",
+              "esperando": 0,
+              "enVuelo": 0
+            }
+          ]
+        },
+        "metricas": {
+          "estado": "bien",
+          "detalle": "Sin incidencias propias.",
+          "horas": 24,
+          "items": [
+            {
+              "metrica": "FallosDependencia",
+              "total": 0
+            },
+            {
+              "metrica": "CorreoNoEnviado",
+              "total": 0
+            }
+          ]
+        },
+        "lambda": {
+          "estado": "bien",
+          "detalle": "Ninguna función con errores.",
+          "items": []
+        }
+      }
+    }
+  ],
+  "certificados": {
+    "estado": "bien",
+    "detalle": "Ningún certificado vence en los próximos 30 días.",
+    "items": [
+      {
+        "nombres": [
+          "ejemplo.invalid",
+          "*.ejemplo.invalid"
+        ],
+        "estado": "ISSUED",
+        "dias": 74,
+        "salud": "bien",
+        "enUso": true
+      }
+    ]
+  },
+  "frontend": {
+    "prod": {
+      "estado": "bien",
+      "detalle": "Responde 200 en 95 ms.",
+      "url": "https://ejemplo.invalid"
+    },
+    "dev": {
+      "estado": "bien",
+      "detalle": "Responde 200 en 110 ms.",
+      "url": "https://dev.ejemplo.invalid"
+    }
+  }
+}
