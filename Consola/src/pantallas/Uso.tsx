@@ -85,7 +85,7 @@ export default function Uso({ sesion, alCaducar }: PropsPantalla) {
                             key={h}
                             className={horas[h] ? undefined : 'cero'}
                             style={{ height: `${((horas[h] ?? 0) / maxHora) * 100}%` }}
-                            title={`${h}:00 — ${horas[h] ?? 0} firmas`}
+                            title={`${h}:00: ${horas[h] ?? 0} firmas`}
                         />
                     ))}
                 </div>
@@ -108,14 +108,14 @@ export default function Uso({ sesion, alCaducar }: PropsPantalla) {
                         <tbody>
                             <tr><th>Emitidas</th><td>{g.licencias.total}</td></tr>
                             <tr><th>Vigentes</th><td>{g.licencias.vigentes}</td></tr>
-                            <tr><th>Usadas</th><td>{g.licencias.usadas} · son las empresas que entraron</td></tr>
+                            <tr><th>Usadas</th><td>{g.licencias.usadas}: son las empresas que entraron</td></tr>
                             <tr><th>Revocadas</th><td>{g.licencias.revocadas}</td></tr>
                             <tr>
                                 <th>Vencidas sin usar</th>
                                 <td className={g.licencias.vencidas > 0 ? 'aviso' : undefined}>
                                     {g.licencias.vencidas === 0
                                         ? 'ninguna'
-                                        : `${g.licencias.vencidas} · o se perdió el correo, o cambiaron de idea`}
+                                        : `${g.licencias.vencidas}: o se perdió el correo, o cambiaron de idea`}
                                 </td>
                             </tr>
                             {g.licencias.proximoVencimiento && (

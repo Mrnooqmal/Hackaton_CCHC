@@ -170,6 +170,12 @@ La lista solo lo **marca** («con captura»); la imagen se pide con el detalle,
 porque abrir un ticket es la lectura que queda registrada en la auditoría y mirar
 la pantalla de alguien es leer sus datos igual que leer su texto.
 
+Ese registro es estricto: si no se puede escribir en la auditoría, la API responde
+503 con el aviso de la auditoría y sin el ticket, ni el texto ni la captura. La
+prueba `con la auditoria real, si la escritura de la traza falla, el ticket no se
+entrega` (en `Backend/tests/consola-tickets.test.js`) lo fija con la auditoría de
+verdad y la escritura fallando.
+
 La API no entrega la ruta del archivo, sino una **URL firmada que dura cinco
 minutos**. Al recargar el ticket se firma otra y se audita otra vez. La imagen se
 ve acotada a 320 px de alto, y al pulsarla se abre entera en otra pestaña: una

@@ -85,11 +85,11 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                     <table className="cs-pares">
                         <tbody>
                             <tr><th>Pendientes</th><td>{acc.pendientes}</td></tr>
-                            <tr><th>Con correo</th><td>{acc.conCorreo} · se les puede enviar el enlace</td></tr>
+                            <tr><th>Con correo</th><td>{acc.conCorreo}: se les puede enviar el enlace</td></tr>
                             <tr>
                                 <th>Sin correo</th>
                                 <td className={acc.sinCorreo > 0 ? 'aviso' : undefined}>
-                                    {acc.sinCorreo}{acc.sinCorreo > 0 && ' · hay que activarlas en terreno'}
+                                    {acc.sinCorreo}{acc.sinCorreo > 0 && ': hay que activarlas en terreno'}
                                 </td>
                             </tr>
                             <tr>
@@ -99,7 +99,7 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                                         ? <span className="cs-nd">no se pudo consultar</span>
                                         : acc.suprimidas === 0
                                             ? 'ninguna'
-                                            : `${acc.suprimidas} · el reenvío les va a fallar siempre`}
+                                            : `${acc.suprimidas}: el reenvío les va a fallar siempre`}
                                 </td>
                             </tr>
                             <tr>
@@ -109,7 +109,7 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                                         ? `${acc.vencidas} ya vencidas: hay que reactivarlas`
                                         : acc.proximoVencimiento
                                             ? `la primera vence el ${fechaCorta(acc.proximoVencimiento)}`
-                                            : '—'}
+                                            : 'sin dato'}
                                 </td>
                             </tr>
                         </tbody>
@@ -130,7 +130,7 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                             <td>
                                 {e.cargas.total === 0
                                     ? <span className="cs-nd">ninguna: la nómina se cargó a mano o no se cargó</span>
-                                    : `${e.cargas.total} · ${e.cargas.creadas} personas creadas de ${e.cargas.filas} filas`}
+                                    : `${e.cargas.total}, con ${e.cargas.creadas} personas creadas de ${e.cargas.filas} filas`}
                             </td>
                         </tr>
                         {e.cargas.fallidas > 0 && (
@@ -140,7 +140,7 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                             <tr>
                                 <th>En proceso</th>
                                 <td className="aviso">
-                                    {e.cargas.enProceso} · una carga que lleva horas así está atascada
+                                    {e.cargas.enProceso}: una carga que lleva horas así está atascada
                                 </td>
                             </tr>
                         )}
@@ -148,8 +148,8 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                             <tr>
                                 <th>Última carga</th>
                                 <td>
-                                    {fechaHora(e.cargas.ultima.creadaEn)} · {e.cargas.ultima.estado ?? 'sin estado'}
-                                    {' · '}
+                                    {fechaHora(e.cargas.ultima.creadaEn)}, {e.cargas.ultima.estado ?? 'sin estado'}
+                                    {', '}
                                     <span className={e.cargas.ultima.pidioCorreo ? undefined : 'aviso'}>
                                         {e.cargas.ultima.pidioCorreo ? 'pidió correo' : 'sin correo de bienvenida'}
                                     </span>
@@ -161,7 +161,7 @@ function Detalle({ empresa: e }: { empresa: Agregados['empresas'][number] }) {
                             <td className={e.correos.enlacesEnviados === 0 && acc.pendientes > 0 ? 'aviso' : undefined}>
                                 {e.correos.enlacesEnviados === 0
                                     ? 'ninguno'
-                                    : `${e.correos.enlacesEnviados} · el último el ${fechaCorta(e.correos.ultimoEnvio)}`}
+                                    : `${e.correos.enlacesEnviados}, el último el ${fechaCorta(e.correos.ultimoEnvio)}`}
                             </td>
                         </tr>
                     </tbody>
@@ -215,34 +215,34 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
         <>
             <h1 className="cs-titulo">Empresas</h1>
             <p className="cs-sub">
-                <Frescura iso={g.calculadoEl} /> · {g.empresas} constructoras
-                {calladas > 0 && <> · <span className="aviso">{calladas} sin entrar hace más de {DIAS_CALLADA} días</span></>}
-                {vencidas > 0 && <> · <span className="aviso">{vencidas} claves iniciales vencidas</span></>}
+                <Frescura iso={g.calculadoEl} />. {g.empresas} constructoras
+                {calladas > 0 && <>, <span className="aviso">{calladas} sin entrar hace más de {DIAS_CALLADA} días</span></>}
+                {vencidas > 0 && <>, <span className="aviso">{vencidas} claves iniciales vencidas</span></>}
             </p>
 
             {obrasSinDotacion > 0 && (
                 <p className="cs-aviso-fuerte" role="note">
                     <strong>{obrasSinDotacion} obras no declaran dotación.</strong> El cumplimiento y
                     las tasas de siniestralidad de esas obras se calculan sobre una masa laboral
-                    supuesta —la de la ficha de la empresa, o ninguna—, así que no son comparables
+                    supuesta, la de la ficha de la empresa o ninguna, así que no son comparables
                     con las de una obra que sí la declaró.
                 </p>
             )}
 
             <div className="cs-kpis">
                 <Kpi valor={g.empresas} etiqueta="empresas" />
-                <Kpi valor={g.personas} etiqueta={`personas · ${g.personasConAcceso} accedieron`} />
+                <Kpi valor={g.personas} etiqueta={`personas, ${g.personasConAcceso} accedieron`} />
                 <Kpi valor={nuncaEntraron} etiqueta="con acceso y nunca entraron" />
                 <Kpi
                     valor={g.accesos?.pendientes}
                     etiqueta={g.accesos
-                        ? `sin activar · ${g.accesos.sinCorreo} sin correo`
+                        ? `sin activar, ${g.accesos.sinCorreo} sin correo`
                         : 'sin activar'}
                 />
                 <Kpi valor={g.obras} etiqueta="obras" />
                 <Kpi valor={g.masaLaboral.valor} etiqueta={`masa laboral${g.masaLaboral.aproximada ? ' (aproximada)' : ''}`} />
-                <Kpi valor={g.cumplimiento.progreso} etiqueta={`cumplimiento · ${g.cumplimiento.cumplidos} de ${g.cumplimiento.exigibles}`} sufijo="%" />
-                <Kpi valor={g.siniestralidad.accidentes} etiqueta={`accidentes · ${g.siniestralidad.diasPerdidos} días perdidos`} />
+                <Kpi valor={g.cumplimiento.progreso} etiqueta={`cumplimiento, ${g.cumplimiento.cumplidos} de ${g.cumplimiento.exigibles}`} sufijo="%" />
+                <Kpi valor={g.siniestralidad.accidentes} etiqueta={`accidentes, ${g.siniestralidad.diasPerdidos} días perdidos`} />
             </div>
 
             <article className="cs-tarjeta">
@@ -292,7 +292,7 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                     <td className="n">
                                         {e.personas.nuncaAccedieron > 0
                                             ? <span className="aviso">{e.personas.nuncaAccedieron}</span>
-                                            : '—'}
+                                            : 'sin dato'}
                                         <small>
                                             {e.personas.conAcceso > 0
                                                 ? `${Math.round((e.personas.nuncaAccedieron / (e.personas.conAcceso + e.personas.nuncaAccedieron)) * 100)}% de los habilitados`
@@ -302,7 +302,7 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                     <td className="n">
                                         {e.accesos.pendientes > 0
                                             ? <span className={e.accesos.vencidas > 0 ? 'aviso' : undefined}>{e.accesos.pendientes}</span>
-                                            : '—'}
+                                            : 'sin dato'}
                                         <small className={e.accesos.vencidas > 0 || e.accesos.suprimidas ? 'aviso' : undefined}>
                                             {e.accesos.pendientes === 0 ? 'al día'
                                                 : e.accesos.vencidas > 0 ? `${e.accesos.vencidas} con la clave vencida`
@@ -318,7 +318,7 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                         <Numero valor={m.valor} />
                                         <small className={m.aproximada ? 'aviso' : undefined}>
                                             {m.origen === 'obras' ? 'de las obras'
-                                                : m.origen === 'ficha' ? 'de la ficha · aproximada'
+                                                : m.origen === 'ficha' ? 'de la ficha, aproximada'
                                                     : 'sin declarar'}
                                         </small>
                                     </td>
@@ -337,7 +337,7 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                                     </td>
                                     <td className="n">
                                         {e.siniestralidad.accidentes}
-                                        <small>tasa {e.siniestralidad.tasaAccidentabilidad ?? '—'}</small>
+                                        <small>tasa {e.siniestralidad.tasaAccidentabilidad ?? 'sin dato'}</small>
                                     </td>
                                     <td className="n">{e.registros.total.toLocaleString('es-CL')}</td>
                                     <td><small>{fechaHora(e.actividad.ultimoRegistro)}</small></td>
@@ -378,7 +378,7 @@ export default function Empresas({ sesion, alCaducar }: PropsPantalla) {
                     <strong>La masa laboral sale de la dotación declarada de cada obra.</strong>
                     {' '}Cuando ninguna la declara se cae a la cantidad de la ficha de la empresa, y
                     se marca aproximada: ese número se declaró al dar de alta la empresa y nadie lo
-                    mantiene. Donde falta, dice «sin datos» y nunca 0 — un 0 se leería como un hecho.
+                    mantiene. Donde falta, dice «sin datos» y nunca 0: un 0 se leería como un hecho.
                 </p>
             </footer>
         </>

@@ -533,7 +533,7 @@ module.exports.atender = async (event, { ahora = new Date(), config = D.configDe
                 await auditoria.registrar({
                     tenantId, operacion: 'derechos.rectificacion_consultada', actor: actorAuditoria(sesion), recurso: { tipo: 'solicitud', id },
                     titulares: [s.personaId], origen: auditoria.origenDe(event), detalle: { campos: cambiosAplicados.map((c) => c.campo) },
-                }, { ahora });
+                }, { ahora, estricto: true });
             }
             return success({ ...conPlazo(s, ahora, config), historial, cambiosPropuestos, cambiosAplicados });
         }

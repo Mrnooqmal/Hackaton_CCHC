@@ -1,8 +1,9 @@
 // Lo que la consola lee. Ver docs/consola-app.md.
 //
-// Son dos archivos JSON del propio origen, y nada más: la consola no habla con
-// las tablas de la aplicación ni con su API. Si alguien la compromete, se lleva
-// conteos.
+// Empresas y Uso piden a la API de la consola (GET /consola/agregados) los
+// conteos que deja el proceso nocturno; Soporte pide los tickets a la misma API,
+// con la sesión del ingreso. Salud es el único archivo estático: datos/salud.json
+// del propio origen, que no pasa por el ingreso.
 
 import { pedir, ErrorSesion, type Sesion } from './sesion';
 
@@ -230,8 +231,8 @@ export type Carga<T> =
  * Trae un JSON del propio origen.
  *
  * Distingue «no está» de «falló», porque significan cosas distintas y la
- * pantalla las dice distinto: mientras la consola no tenga autenticación, los
- * datos reales NO se publican, así que «no está» es el caso normal y no un
+ * pantalla las dice distinto: un archivo estático no pasa por el ingreso, así
+ * que los datos reales NO se publican y «no está» es el caso normal, no un
  * error que haya que arreglar.
  */
 export async function traer<T>(ruta: string): Promise<Carga<T>> {
@@ -287,11 +288,11 @@ export const numero = (n: number | null | undefined) =>
     n === null || n === undefined ? null : n.toLocaleString('es-CL');
 
 export const fechaHora = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+    iso ? new Date(iso).toLocaleString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'sin dato';
 
 /** Sin hora: para un vencimiento, la hora exacta no cambia ninguna decisión. */
 export const fechaCorta = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+    iso ? new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) : 'sin dato';
 
 /* ─── Lo que llega de la API, con la sesión puesta ───────────────────────── */
 

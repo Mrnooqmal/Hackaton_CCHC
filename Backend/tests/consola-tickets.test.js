@@ -174,6 +174,29 @@ test('si no se puede anotar la lectura, el dato NO se entrega', async () => {
     assert.ok(!String(r.body).includes('Al firmar'), 'el texto del ticket viajó igual');
 });
 
+test('con la auditoria real, si la escritura de la traza falla, el ticket no se entrega', async () => {
+    await sembrar(ticket('tk-1'));
+    auditoria.registrar = registrarOriginal;
+    const tablaAuditoria = process.env.AUDITORIA_ACCESOS_TABLE;
+    const intentos = [];
+    const previo = docClient.send;
+    docClient.send = async (cmd) => {
+        if (cmd.constructor.name === 'PutCommand' && cmd.input.TableName === tablaAuditoria) {
+            intentos.push(cmd.input.Item.operacion);
+            throw new Error('auditoría caída');
+        }
+        return previo(cmd);
+    };
+
+    const r = await pedir('GET', '/consola/tickets/tk-1');
+    assert.deepEqual(intentos, ['consola.ticket.leer'], 'no intentó escribir la traza de la lectura');
+    assert.equal(r.statusCode, 503, 'entregó el ticket sin poder registrar quién lo leyó');
+    const texto = String(r.body);
+    for (const prohibido of ['Al firmar', '190.1.2.3', 'Android 14', 'p-1']) {
+        assert.ok(!texto.includes(prohibido), `la respuesta trae ${prohibido}`);
+    }
+});
+
 test('la lista NO deja traza: no entrega datos personales', async () => {
     await sembrar(ticket('tk-1'));
     await pedir('GET', '/consola/tickets');

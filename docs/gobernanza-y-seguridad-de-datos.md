@@ -1831,8 +1831,9 @@ quién y cuándo, pero no el valor anterior ni el nuevo.
 - El valor anterior no se trata: ningún listado ni pantalla lo lee. Solo el
   detalle de la solicitud lo descifra, para quien tiene
   `empresa.derechos_titulares`, y cada apertura queda en la auditoría
-  (`derechos.rectificacion_consultada`). El listado, la respuesta y la vista del
-  titular no llevan el sobre.
+  (`derechos.rectificacion_consultada`). Ese registro es estricto: si no se
+  puede escribir, el detalle responde 503 sin los valores. El listado, la
+  respuesta y la vista del titular no llevan el sobre.
 - Antes no se guardaba el valor anterior, para que el dato inexacto dejara de
   tratarse. La clase pide poder demostrar qué se corrigió. Guardarlo cifrado y
   sin uso cumple las dos cosas.
