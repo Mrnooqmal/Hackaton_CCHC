@@ -1,6 +1,6 @@
 # Cómo escribir un recorrido guiado
 
-Los recorridos son código (D-33): no hay panel de administración. Se escriben en el repo, se revisan en un PR y se publican con el despliegue del frontend. Esta guía es el reemplazo del editor.
+Los recorridos son código (D-33): se escriben en el repo, se revisan en un PR y se publican con el despliegue del frontend. No hay panel que guarde recorridos en la base de datos. La Consola de administración tiene un editor que genera la definición (sección "El editor de la Consola"), pero lo que se publica sigue siendo lo que entra por un PR.
 
 Todo vive en `Frontend/src/ayuda/`:
 
@@ -12,6 +12,18 @@ Todo vive en `Frontend/src/ayuda/`:
 | `tipos.ts` | El modelo, con los límites. |
 
 ---
+
+## El editor de la Consola
+
+Pestaña **Recorridos** de la Consola (`Consola/src/pantallas/Recorridos.tsx`). Solo la usa el equipo de desarrollo; las empresas no crean recorridos.
+
+- **No guarda nada.** Genera el bloque de un recorrido para pegarlo en `RECORRIDOS` de `recorridos.ts`, o para reemplazar el bloque con el mismo `id`. No llama a la API.
+- **Lo que ofrece sale del registro real.** `Consola/scripts/catalogo-recorridos.mjs` lee `registro.ts`, `recorridos.ts`, `permissions.ts`, el manual y `huellas.json`, y escribe `Consola/src/generado/catalogo-recorridos.json` (no se commitea). Corre solo antes de `npm run dev` y `npm run build` de la Consola. Un ancla nueva aparece en el editor cuando ya está en `registro.ts` y marcada en su componente.
+- **Valida con el mismo código que el build.** Importa `validacion.ts` del frontend y le pasa la lista completa con el recorrido editado, así que también ve un id repetido. Las páginas del manual son las de prod: una pendiente de revisión normativa cuenta como inexistente.
+- **Versión.** Si editas uno publicado y cambia el contenido, exige subir la versión, con la misma regla que `huellas.json`. Un borrador se corrige sin subirla. Una prueba de la Consola compara las dos reglas.
+- **Vista previa.** Muestra el globo de cada paso con los textos del motor, el ancla que resalta y su posición. La vista previa sobre la pantalla real sigue siendo la de dev (sección 4).
+
+Después de pegar el bloque, el camino es el de siempre: `npm run recorridos:huellas`, las verificaciones de la sección 4 y el PR. El editor muestra esos pasos junto al bloque.
 
 ## 1. Marcar los elementos
 

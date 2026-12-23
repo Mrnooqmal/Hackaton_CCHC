@@ -1,14 +1,14 @@
 # La consola de administración
 
-Aplicación interna con cuatro pantallas: **Salud**, **Empresas**, **Uso** y
-**Soporte**. Vive en `Consola/`, aparte del frontend de la aplicación.
+Aplicación interna con cinco pantallas: **Salud**, **Empresas**, **Uso**,
+**Soporte** y **Recorridos**. Vive en `Consola/`, aparte del frontend de la aplicación.
 
 | | |
 |---|---|
 | Código | `Consola/` (Vite + React + TypeScript) |
 | Local | `cd Consola && npm install && npm run dev` |
 | Build | `npm run build` → `dist/` |
-| Pruebas | `npm test` (`tests/forma-datos.test.mjs`) |
+| Pruebas | `npm test` (`tests/forma-datos.test.mjs`, `tests/editor-recorridos.test.mjs`) |
 | Dónde se publica | El stack `BuildAndServe-consola` (`docs/consola-infra.md`) |
 | Qué lee | Dos JSON de su propio origen (sección 2) |
 
@@ -209,6 +209,19 @@ aparte, no un campo más en el agregado.
 
 Tampoco hay **tendencia**: la tabla guarda una corrida por noche y la consola se
 queda solo con la última, así que no se ve si una empresa mejora o está plana.
+
+## 5e. El editor de recorridos
+
+La pestaña **Recorridos** genera la definición de un recorrido guiado para agregarla a
+`Frontend/src/ayuda/recorridos.ts` en un PR. No guarda nada y no llama a la API: no
+suma rutas ni funciones al backend. Cómo se usa y qué valida, en
+`docs/ayuda-contextual/como-escribir-un-recorrido.md` («El editor de la Consola»).
+
+Lee el registro del frontend a través de un catálogo que se genera en cada `dev` y
+`build` (`npm run catalogo`, `src/generado/`, fuera del repositorio), y reutiliza
+`validacion.ts`, `tipos.ts` y `textos.ts` del frontend importándolos directo. Por eso el
+build de la consola necesita la carpeta `Frontend/` al lado, como ya la tiene
+`infra/publicar-consola.sh`, que construye sobre una copia completa del repositorio.
 
 ## 6. La guarda que ata la consola al agregador
 

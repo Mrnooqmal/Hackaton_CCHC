@@ -4,8 +4,9 @@
     "version": "0.1.0",
     "type": "module",
     "scripts": {
-        "dev": "vite",
-        "build": "tsc -b && vite build",
+        "catalogo": "node scripts/catalogo-recorridos.mjs",
+        "dev": "npm run catalogo && vite",
+        "build": "npm run catalogo && tsc -b && vite build",
         "preview": "vite preview",
         "test": "node --test tests/*.test.mjs",
         "local": "npm run build && node servidor-local.mjs"
