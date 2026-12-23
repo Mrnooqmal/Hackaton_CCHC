@@ -646,24 +646,19 @@ const runOnboardingForObra = async ({ tenantId, obraId, persona, solicitante, ca
 // a NIVEL TENANT (obraId null), indistinto de rol, cargo u obra (salvo admin). Así
 // "todo documento de empresa aplica a todos" y aparece en todas sus obras y en su
 // ficha. Idempotente: no duplica si la persona ya los tiene.
-const ensureCompanyDocsForPersona = async ({ tenantId, persona, solicitante }) => {
+const ensureCompanyDocsForPersona = async ({ tenantId, persona, solicitante, cargado = {} }) => {
     if (!persona) return;
     if (normalizeRol(persona.rol) === 'admin') return;
 
-    const tenant = await tenantService.getById(tenantId).catch(() => null);
+    const tenant = cargado.tenant || await tenantService.getById(tenantId).catch(() => null);
     const items = getCompanyWideKitItems(tenant);
     if (!Array.isArray(items) || items.length === 0) return;
 
-    // Documentos de empresa que ya tiene la persona (cualquier obra/tenant), por tipo.
-    const existentes = await docClient.send(new QueryCommand({
-        TableName: DOCUMENTS_TABLE,
-        IndexName: 'tenantId-index',
-        KeyConditionExpression: 'tenantId = :t',
-        ExpressionAttributeValues: { ':t': tenantId },
-    })).then((r) => (r.Items || []).filter((d) =>
+    const documentos = cargado.documentos || await documentosDeEmpresa(tenantId);
+    const existentes = documentos.filter((d) =>
         (d.asignaciones || []).some((a) => a.personaId === persona.personaId) &&
         d.estado !== 'archivado'
-    )).catch(() => []);
+    );
     const tiposExistentes = new Set(existentes.map((d) => d.tipo));
 
     for (const item of items) {
@@ -786,12 +781,7 @@ const syncPlantillasToWorkers = async ({ tenantId, oldCargos, newCargos }) => {
     const EMPRESA_WIDE_TIPOS = new Set(['POLITICA_SSO', 'REGLAMENTO_INTERNO']);
 
     // 2) Documentos de onboarding del tenant (una sola query) si hay altas o bajas.
-    const docsRes = (cambios.length > 0 || removals.length > 0) ? await docClient.send(new QueryCommand({
-        TableName: DOCUMENTS_TABLE,
-        IndexName: 'tenantId-index',
-        KeyConditionExpression: 'tenantId = :t',
-        ExpressionAttributeValues: { ':t': tenantId },
-    })) : { Items: [] };
+    const docsRes = { Items: (cambios.length > 0 || removals.length > 0) ? await documentosDeEmpresa(tenantId) : [] };
     // Incluye docs de obra ('diario') y de empresa a nivel tenant ('empresa'): el
     // broadcast de RI/Política debe alcanzar ambos.
     const docs = (docsRes.Items || []).filter((d) => ['diario', 'empresa'].includes(d.clasificacion) && d.estado !== 'archivado');
@@ -1277,45 +1267,67 @@ const CORREO_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Lo que la carga masiva en cola (lib/cargas.js, D-24) necesita de este
  * módulo: las mismas operaciones que la carga hacía dentro de la petición.
  */
-const dependenciasCarga = () => ({
-    tenantsTable: process.env.TENANTS_TABLE,
-    // Lectura consistente por clave: saber si un intento anterior ya creó la ficha.
-    fichaPorId: async (tenantId, id) => {
-        const r = await docClient.send(new GetCommand({
-            TableName: process.env.PERSONAS_TABLE,
-            Key: { PK: `TENANT#${tenantId}`, SK: `PERSONA#${id}` }, ConsistentRead: true,
-        }));
-        return r.Item ? personaService.fichaDesdeClave(r.Item) : null;
-    },
-    crearFicha: async (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
-        rut: f.rut, nombre: f.nombre, apellidoPaterno: f.apellidoPaterno, apellidoMaterno: f.apellidoMaterno,
-        fechaNacimiento: f.fechaNacimiento, email: f.email,
-        rol: f.rol, cargo: f.cargo ? (resolverCargo(f.cargo, (await tenantService.getById(tenantId))?.reglas?.cargos) || '') : '',
-        obraIds, nivelEscolar: f.nivelEscolar,
-        contactoEmergencia: { nombre: f.contactoEmergenciaNombre, telefono: f.contactoEmergenciaTelefono, relacion: f.contactoEmergenciaRelacion },
-        cursos: String(f.cursos || '').split(';').map((c) => c.trim()).filter(Boolean).map((nombre) => ({ nombre })),
-        tieneAccesoWeb: true,
-    }, { personaId: id }),
-    // Idempotentes: revisan lo que la persona ya tiene antes de crear.
-    despuesDeCrear: async ({ tenantId, persona }) => {
-        if (normalizeRol(persona.rol) === 'admin') return;
-        await ensureCompanyDocsForPersona({ tenantId, persona, solicitante: null });
-        for (const oId of persona.obraIds || []) {
-            await runOnboardingForObra({ tenantId, obraId: oId, persona, solicitante: null });
+const lecturasDeLaTanda = () => {
+    const leidas = new Map();
+    const unaVez = (clave, leer) => {
+        if (!leidas.has(clave)) {
+            const promesa = leer();
+            promesa.catch(() => leidas.delete(clave));
+            leidas.set(clave, promesa);
         }
-    },
-    enviarActivacion: (persona, meta) => personaService.enviarEnlaceActivacion(persona.tenantId, persona.personaId, {
-        actor: { id: meta.iniciadaPor?.personaId || 'carga-masiva', tipo: 'persona', nombre: meta.iniciadaPor?.nombre || 'Tu empresa' },
-        origen: { canal: 'carga_masiva' },
-    }),
-    supervisoresExistentes: async (tenantId) => (await buildBulkContext(tenantId)).supervisoresPorRut,
-    // Preserva los cargos ya asignados en la obra; solo fija el supervisor.
-    asignarSupervisor: async ({ tenantId, personaId: id, obraId, supervisorId }) => {
-        const persona = await dependenciasCarga().fichaPorId(tenantId, id);
-        const asig = persona?.asignaciones?.find((a) => a.obraId === obraId);
-        await personaService.setAsignacionObra(tenantId, id, obraId, asig?.cargos || [], supervisorId);
-    },
-});
+        return leidas.get(clave);
+    };
+    return {
+        tenant: (tenantId) => unaVez(`tenant:${tenantId}`, () => tenantService.getById(tenantId)),
+        documentos: (tenantId) => unaVez(`documentos:${tenantId}`, () => documentosDeEmpresa(tenantId)),
+        obra: (obraId) => unaVez(`obra:${obraId}`, () => obraService.getById(obraId).catch(() => null)),
+    };
+};
+
+const dependenciasCarga = () => {
+    const tanda = lecturasDeLaTanda();
+    return {
+        tenantsTable: process.env.TENANTS_TABLE,
+        // Lectura consistente por clave: saber si un intento anterior ya creó la ficha.
+        fichaPorId: async (tenantId, id) => {
+            const r = await docClient.send(new GetCommand({
+                TableName: process.env.PERSONAS_TABLE,
+                Key: { PK: `TENANT#${tenantId}`, SK: `PERSONA#${id}` }, ConsistentRead: true,
+            }));
+            return r.Item ? personaService.fichaDesdeClave(r.Item) : null;
+        },
+        crearFicha: async (tenantId, f, { personaId: id, obraIds }) => personaService.crear(tenantId, {
+            rut: f.rut, nombre: f.nombre, apellidoPaterno: f.apellidoPaterno, apellidoMaterno: f.apellidoMaterno,
+            fechaNacimiento: f.fechaNacimiento, email: f.email,
+            rol: f.rol, cargo: f.cargo ? (resolverCargo(f.cargo, (await tanda.tenant(tenantId))?.reglas?.cargos) || '') : '',
+            obraIds, nivelEscolar: f.nivelEscolar,
+            contactoEmergencia: { nombre: f.contactoEmergenciaNombre, telefono: f.contactoEmergenciaTelefono, relacion: f.contactoEmergenciaRelacion },
+            cursos: String(f.cursos || '').split(';').map((c) => c.trim()).filter(Boolean).map((nombre) => ({ nombre })),
+            tieneAccesoWeb: true,
+        }, { personaId: id }),
+        // Idempotentes: revisan lo que la persona ya tiene antes de crear.
+        despuesDeCrear: async ({ tenantId, persona }) => {
+            if (normalizeRol(persona.rol) === 'admin') return;
+            const [tenant, documentos] = await Promise.all([tanda.tenant(tenantId), tanda.documentos(tenantId)]);
+            await ensureCompanyDocsForPersona({ tenantId, persona, solicitante: null, cargado: { tenant, documentos } });
+            for (const oId of persona.obraIds || []) {
+                const obra = await tanda.obra(oId);
+                await runOnboardingForObra({ tenantId, obraId: oId, persona, solicitante: null, cargado: { tenant, documentos, ...(obra ? { obra } : {}) } });
+            }
+        },
+        enviarActivacion: (persona, meta) => personaService.enviarEnlaceActivacion(persona.tenantId, persona.personaId, {
+            actor: { id: meta.iniciadaPor?.personaId || 'carga-masiva', tipo: 'persona', nombre: meta.iniciadaPor?.nombre || 'Tu empresa' },
+            origen: { canal: 'carga_masiva' },
+        }),
+        supervisoresExistentes: async (tenantId) => (await buildBulkContext(tenantId)).supervisoresPorRut,
+        // Preserva los cargos ya asignados en la obra; solo fija el supervisor.
+        asignarSupervisor: async ({ tenantId, personaId: id, obraId, supervisorId }) => {
+            const persona = await dependenciasCarga().fichaPorId(tenantId, id);
+            const asig = persona?.asignaciones?.find((a) => a.obraId === obraId);
+            await personaService.setAsignacionObra(tenantId, id, obraId, asig?.cargos || [], supervisorId);
+        },
+    };
+};
 
 module.exports.dependenciasCarga = dependenciasCarga;
 module.exports.createTemplateBuffer = createTemplateBuffer;
