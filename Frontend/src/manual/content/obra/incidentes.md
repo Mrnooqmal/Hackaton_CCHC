@@ -163,7 +163,7 @@ contraseña, y pulsa **Enviar a la papelera**. El caso deja de verse y de contar
 estadísticas, pero no se borra. Un accidente que es o fue grave o fatal, o con DIAT, solo lo
 puede eliminar o restaurar el **administrador**.
 
-Desde la papelera, **Ver caso** abre la ficha completa en solo lectura, con sus
+Desde la papelera, al pulsar el caso y luego **Abrir el caso completo** se abre la ficha completa en solo lectura, con sus
 fotos y papeles. La papelera la ve quien además tiene **Ver Mi Empresa** (por defecto, el
 administrador). Para recuperar un caso, entra a **Mi Empresa**, pestaña **Papelera**, y pulsa
 **Restaurar**. Los avisos que ya se enviaron no se retiran.

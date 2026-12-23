@@ -109,10 +109,14 @@ const FUENTES = [
         finalidad: 'Acreditar la entrega, difusión y firma de la documentación exigida por el DS 44.',
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
-        personasDe: (it) => [
-            ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
-            ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
-        ],
+        personasDe: (it) => {
+            const personas = [
+                ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
+                ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
+            ];
+            // Quien lo eliminó no basta por sí solo: fijaría un plazo a un documento de empresa.
+            return personas.length ? [...personas, ...uno(it.eliminado?.por)] : personas;
+        },
         archivosDe: (it) => [
             ...uno(it.s3Key), ...uno(it.archivoUrl && !/^https?:/.test(it.archivoUrl) ? it.archivoUrl : null),
             ...(Array.isArray(it.versiones) ? it.versiones.map((v) => v.s3Key).filter(Boolean) : []),
@@ -204,7 +208,7 @@ const FUENTES = [
         finalidad: 'Encuestas del programa preventivo y la ficha básica de salud que habilita cada empresa.',
         clase: CLASE.EVIDENCIA,
         alVencer: AL_VENCER.GRUPAL,
-        personasDe: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId')],
+        personasDe: (it) => [...ids(it.recipients), ...ids(it.recipients, 'workerId'), ...uno(it.eliminadaPor)],
         archivosDe: () => [],
     },
     {

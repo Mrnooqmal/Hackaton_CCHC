@@ -255,9 +255,9 @@ export default function SurveyDetalle() {
                 isOpen={confirmando}
                 variant="danger"
                 title="¿Eliminar esta encuesta?"
-                message={`«${survey.titulo}» dejará de verse para todos y no podrás recuperarla. ${
+                message={`«${survey.titulo}» dejará de verse para todos y quedará en la papelera de Mi Empresa. ${
                     avance.respondidas === 0 ? 'Nadie la ha respondido todavía.'
-                        : `${avance.respondidas === 1 ? 'Ya la respondió 1 persona' : `Ya la respondieron ${avance.respondidas} personas`}: dejarás de ver los resultados, aunque las respuestas firmadas se conservan como respaldo.`
+                        : `${avance.respondidas === 1 ? 'Ya la respondió 1 persona' : `Ya la respondieron ${avance.respondidas} personas`}: no se verán los resultados mientras esté eliminada; las respuestas firmadas se conservan.`
                 }`}
                 confirmLabel="Eliminar encuesta"
                 onConfirm={eliminar}

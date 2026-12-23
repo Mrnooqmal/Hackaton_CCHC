@@ -10,7 +10,7 @@ import {
 } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
 import CatalogosActividad from './CatalogosActividad';
-import PapeleraIncidentes from '../components/PapeleraIncidentes';
+import Papelera from '../components/papelera/Papelera';
 import { LuHardHat } from 'react-icons/lu';
 import {
     AlertBanner, Modal, Select, PageHeader, CollectionView,
@@ -113,7 +113,10 @@ export default function MiEmpresa() {
         datos: hasPermission(PERMISSIONS.EMPRESA_DERECHOS_TITULARES),
         supresiones: hasPermission(PERMISSIONS.EMPRESA_SUPRESION_DATOS),
         auditoria: hasPermission(PERMISSIONS.EMPRESA_AUDITORIA),
-        papelera: [PERMISSIONS.EMPRESA_VER, PERMISSIONS.INCIDENTES_ELIMINAR, PERMISSIONS.INCIDENTES_HISTORIAL].every((p) => hasPermission(p)),
+        papelera: hasPermission(PERMISSIONS.EMPRESA_VER) && (
+            (hasPermission(PERMISSIONS.INCIDENTES_ELIMINAR) && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL))
+            || [PERMISSIONS.REPOSITORIO_SUBIR, PERMISSIONS.OBRA_SUBIR_DOCUMENTOS, PERMISSIONS.ENCUESTAS_ELIMINAR].some((p) => hasPermission(p))
+        ),
     };
     const tabs: { key: TabKey; label: string; icon: any }[] = [
         ...(can.identidad ? [{ key: 'identidad' as const, label: 'Identidad', icon: FiBriefcase }] : []),
@@ -236,7 +239,7 @@ export default function MiEmpresa() {
             {tab === 'datos' && can.datos && <SolicitudesTitularesPanel puedeSuprimir={can.supresiones} />}
             {tab === 'supresiones' && can.supresiones && <LotesSupresionPanel />}
             {tab === 'auditoria' && can.auditoria && <AuditoriaPanel />}
-            {!loading && tab === 'papelera' && can.papelera && <PapeleraIncidentes personas={personas} />}
+            {!loading && tab === 'papelera' && can.papelera && <Papelera personas={personas} />}
 
             <style>{styles}</style>
         </div>

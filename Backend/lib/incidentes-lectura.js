@@ -5,8 +5,8 @@ const leido = (item) => conVistoPor(conMedidasNumeradas(item));
 
 const vigente = (item) => !item.eliminado;
 
-// Documento de un caso eliminado (su informe de investigación): se oculta con él.
-const documentoVisible = (doc) => !doc.casoEliminado;
+// Oculto: en la papelera, o informe de investigación de un caso que lo está.
+const documentoVisible = (doc) => !doc.casoEliminado && !doc.eliminado;
 // Lo que muestran las firmas ya estampadas en ese documento.
 const TITULO_DE_CASO_ELIMINADO = 'Informe de un caso eliminado';
 

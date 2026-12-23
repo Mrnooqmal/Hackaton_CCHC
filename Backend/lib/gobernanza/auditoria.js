@@ -110,6 +110,8 @@ const OPERACIONES = {
     'caso.reclasificacion': CATEGORIAS.DATOS,
     'caso.eliminacion': CATEGORIAS.DATOS,
     'caso.restauracion': CATEGORIAS.DATOS,
+    'documento.eliminacion': CATEGORIAS.DATOS,
+    'documento.restauracion': CATEGORIAS.DATOS,
     // Lecturas de datos personales (punto 6 del simulacro: sin estas, una cuenta
     // comprometida podía llevarse el directorio completo y la auditoría solo
     // decía que había iniciado sesión).
@@ -120,6 +122,7 @@ const OPERACIONES = {
     'admin.roles_empresa': CATEGORIAS.ADMINISTRACION,
     'admin.obra_eliminada': CATEGORIAS.ADMINISTRACION,
     'admin.encuesta_eliminada': CATEGORIAS.ADMINISTRACION,
+    'admin.encuesta_restaurada': CATEGORIAS.ADMINISTRACION,
     'contencion.revocar_sesiones': CATEGORIAS.CONTENCION,
     'contencion.suspender_cuenta': CATEGORIAS.CONTENCION,
     'contencion.reactivar_cuenta': CATEGORIAS.CONTENCION,

@@ -3028,8 +3028,9 @@ export default function ObraDetalle() {
         }
       >
         <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-          Se quita de la obra junto con su historial de versiones. Los documentos ya
-          firmados no se pueden eliminar.
+          Se quita de la obra y va a la papelera de Mi Empresa, con su historial de
+          versiones, desde donde se puede restaurar. Los documentos ya firmados no se
+          pueden eliminar.
         </p>
       </Modal>
 

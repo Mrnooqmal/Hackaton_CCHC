@@ -1,6 +1,6 @@
 const { plural } = require('../../lib/utils/plural');
 const { v4: uuidv4 } = require('uuid');
-const { PutCommand, GetCommand, QueryCommand, ScanCommand, UpdateCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+const { PutCommand, GetCommand, QueryCommand, ScanCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const { docClient } = require('../../lib/clients/dynamodb');
@@ -54,6 +54,7 @@ const { eventBus } = require('../../lib/events/EventBus');
 const { FirmaRepresentanteService, requiereFirmaRepresentante, ROL_REPRESENTANTE } = require('../../lib/services/FirmaRepresentanteService');
 const { esEvidenciaReutilizable } = require('../../lib/ds44');
 const { documentoVisible } = require('../../lib/incidentes-lectura');
+const { enviarAPapelera } = require('../../lib/papelera/documentos');
 
 /**
  * Si el documento lo firma el representante legal (el Programa de Trabajo
@@ -553,7 +554,18 @@ module.exports.remove = async (event) => {
             return error('No tienes permiso para eliminar documentos', 403);
         }
 
-        await docClient.send(new DeleteCommand({ TableName: TABLE_NAME, Key: { documentId: id } }));
+        try {
+            await enviarAPapelera(docClient, doc, sesion.personaId);
+        } catch (err) {
+            if (err.name !== 'ConditionalCheckFailedException') throw err;
+            return error('El documento cambió mientras lo eliminabas. Recarga e intenta de nuevo.', 409);
+        }
+        await auditoria.registrar({
+            tenantId: sesion.tenantId, operacion: 'documento.eliminacion',
+            actor: { tipo: 'persona', id: sesion.personaId, rol: sesion.rol },
+            recurso: { tipo: 'documento', id },
+            origen: auditoria.origenDe(event),
+        });
         return success({ documentId: id });
     } catch (err) {
         console.error('Error deleting document:', err);
@@ -1346,7 +1358,8 @@ module.exports.sign = async (event) => {
             Key: { documentId: id },
             UpdateExpression: 'SET ' + parts.setClauses.join(', '),
             ExpressionAttributeNames: parts.names,
-            ExpressionAttributeValues: parts.values
+            ConditionExpression: 'tenantId = :tenantDoc',
+            ExpressionAttributeValues: { ...parts.values, ':tenantDoc': documentData.tenantId }
         }));
 
         return success({
@@ -1469,7 +1482,8 @@ module.exports.signAssisted = async (event) => {
             Key: { documentId: id },
             UpdateExpression: 'SET ' + parts.setClauses.join(', '),
             ExpressionAttributeNames: parts.names,
-            ExpressionAttributeValues: parts.values
+            ConditionExpression: 'tenantId = :tenantDoc',
+            ExpressionAttributeValues: { ...parts.values, ':tenantDoc': documentData.tenantId }
         }));
 
         return success({
@@ -1552,7 +1566,8 @@ module.exports.signBulk = async (event) => {
                 Key: { documentId: id },
                 UpdateExpression: 'SET ' + parts.setClauses.join(', '),
                 ExpressionAttributeNames: parts.names,
-                ExpressionAttributeValues: parts.values
+                ConditionExpression: 'tenantId = :tenantDoc',
+                ExpressionAttributeValues: { ...parts.values, ':tenantDoc': documentData.tenantId }
             }));
         }
 

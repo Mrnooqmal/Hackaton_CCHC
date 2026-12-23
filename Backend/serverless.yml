@@ -1258,6 +1258,32 @@ functions:
   # 12 recursos menos, D-16). `enrutar` elige por `event.routeKey`. Los grupos de
   # logs de createSurvey, listSurveys, getSurvey y updateSurveyResponse se
   # borraron al desplegar (aprobado el 7 de noviembre).
+  # Documentos y encuestas eliminados (los incidentes van en su módulo).
+  papeleraModule:
+    handler: handlers/papelera/handler.enrutar
+    timeout: 29
+    events:
+      - httpApi:
+          path: /papelera/{tipo}/{id}
+          method: GET
+          authorizer:
+            name: sesionUsuario
+      - httpApi:
+          path: /papelera
+          method: GET
+          authorizer:
+            name: sesionUsuario
+      - httpApi:
+          path: /papelera/{tipo}/{id}/restaurar
+          method: PUT
+          authorizer:
+            name: sesionUsuario
+      - httpApi:
+          path: /papelera/documento/{id}/archivo
+          method: GET
+          authorizer:
+            name: sesionUsuario
+
   surveysModule:
     handler: handlers/surveys/handler.enrutar
     events:

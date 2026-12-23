@@ -21,7 +21,7 @@ verás las que tu rol permite.
 | **Ficha de salud** | Ver [Ficha Básica de Salud](/empresa/salud). |
 | **Datos personales** y **Supresiones** | Ver [Datos personales](/empresa/datos-personales). |
 | **Auditoría** | Quién hizo qué sobre los datos personales (ver más abajo). |
-| **Papelera** | Incidentes eliminados. Ver [Eliminar un caso](/obra/incidentes). |
+| **Papelera** | Incidentes, documentos y encuestas eliminados (ver más abajo). |
 
 ## Identidad
 
@@ -106,3 +106,11 @@ Falta el **representante legal**. Desígnalo en **Identidad**.
 
 **¿Quién puede entrar a Mi Empresa?**
 Quien tenga el permiso **Ver Mi Empresa**. Cada pestaña depende además de su propio permiso.
+
+## Papelera
+
+Junta lo eliminado: **incidentes**, **documentos** sin firmas y **encuestas**. La ve quien
+tiene **Ver Mi Empresa** y además puede eliminar ese tipo de elemento. Puedes filtrar por
+tipo, obra, persona y fecha, buscar, y marcar varios para **Restaurar** de una vez. Al pulsar
+un nombre se ve su contenido sin restaurarlo. Los resultados de una encuesta, siempre sin
+nombres, solo los ve quien la gestiona. Nada se borra ni caduca solo.

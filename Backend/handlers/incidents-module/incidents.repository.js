@@ -1,4 +1,5 @@
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
+const { particionDe } = require('../../lib/papelera/documentos');
 const { DynamoDBDocumentClient, PutCommand, GetCommand, ScanCommand, QueryCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
 const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -973,23 +974,27 @@ class IncidentsRepository {
     // Los informes del caso están en el repositorio de documentos, con su relato en el título.
     async ocultarInformes(incidente, ocultar) {
         const TableName = process.env.DOCUMENTS_TABLE || 'Documents';
-        const ids = new Set(incidente.informeDocumentId ? [incidente.informeDocumentId] : []);
-        let desde;
-        do {
-            const res = await this.dynamo.send(new QueryCommand({
-                TableName,
-                IndexName: 'tenantId-index',
-                KeyConditionExpression: 'tenantId = :t',
-                ExpressionAttributeValues: { ':t': incidente.tenantId },
-                ...(desde ? { ExclusiveStartKey: desde } : {}),
-            }));
-            for (const doc of res.Items || []) {
-                if (doc.tipo !== 'INVESTIGACION_ACCIDENTE') continue;
-                if (await this.casoDelInforme(doc) === incidente.incidentId) ids.add(doc.documentId);
-            }
-            desde = res.LastEvaluatedKey;
-        } while (desde);
-        for (const documentId of ids) await this.marcarInforme(documentId, incidente.tenantId, ocultar);
+        // Los informes eliminados viven en otra partición y también cuentan.
+        const particiones = [incidente.tenantId, particionDe(incidente.tenantId)];
+        const encontrados = new Map(incidente.informeDocumentId ? [[incidente.informeDocumentId, incidente.tenantId]] : []);
+        for (const particion of particiones) {
+            let desde;
+            do {
+                const res = await this.dynamo.send(new QueryCommand({
+                    TableName,
+                    IndexName: 'tenantId-index',
+                    KeyConditionExpression: 'tenantId = :t',
+                    ExpressionAttributeValues: { ':t': particion },
+                    ...(desde ? { ExclusiveStartKey: desde } : {}),
+                }));
+                for (const doc of res.Items || []) {
+                    if (doc.tipo !== 'INVESTIGACION_ACCIDENTE') continue;
+                    if (await this.casoDelInforme(doc) === incidente.incidentId) encontrados.set(doc.documentId, particion);
+                }
+                desde = res.LastEvaluatedKey;
+            } while (desde);
+        }
+        for (const [documentId, particion] of encontrados) await this.marcarInforme(documentId, particion, ocultar);
     }
 
     // Los informes anteriores a la papelera solo dicen su caso dentro del contenido firmado.

@@ -8,6 +8,7 @@ const { guardarTraza, conTraza } = require('../../lib/traza-sensible');
 const { verificarConLimite } = require('../../lib/limitePin');
 const { FirmaService } = require('../../lib/services/FirmaService');
 const signatureRequests = require('../signature-requests/handler');
+const { enPapelera } = require('../../lib/papelera/documentos');
 
 const SIGNATURES_TABLE = process.env.SIGNATURES_TABLE || 'Signatures';
 const DOCUMENTS_TABLE = process.env.DOCUMENTS_TABLE || 'Documents';
@@ -197,6 +198,13 @@ module.exports.create = async (event) => {
             return error('Ya has firmado esta solicitud', 400);
         }
 
+        // Un documento eliminado no recibe firmas.
+        const documentoPedido = request.referenciaTipo === 'document' && (request.referenciaId || request.documentId);
+        if (documentoPedido) {
+            const { Item } = await docClient.send(new GetCommand({ TableName: DOCUMENTS_TABLE, Key: { documentId: documentoPedido } }));
+            if (enPapelera(Item)) return error('El documento de esta solicitud fue eliminado', 409);
+        }
+
         const now = new Date();
         const signatureId = uuidv4();
         const token = generateSignatureToken();
@@ -309,7 +317,8 @@ module.exports.create = async (event) => {
                             Key: { documentId: referencedDocumentId },
                             UpdateExpression: 'SET ' + parts.setClauses.join(', '),
                             ExpressionAttributeNames: parts.names,
-                            ExpressionAttributeValues: parts.values
+                            ConditionExpression: 'tenantId = :tenantDoc',
+                            ExpressionAttributeValues: { ...parts.values, ':tenantDoc': documentData.tenantId }
                         })
                     );
                 }

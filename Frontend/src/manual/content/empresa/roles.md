@@ -36,7 +36,8 @@ Algunos permisos merecen cuidado, porque **por defecto solo los tiene el adminis
 
 **Eliminar y restaurar** incidentes lo traen el administrador y el prevencionista. En las
 empresas creadas antes de este permiso hay que marcarlo en el rol del prevencionista. La
-**Papelera**, donde se ven y restauran, está en Mi Empresa y pide además **Ver Mi Empresa** y **Ver historial**.
+**Papelera**, donde se ven y restauran, está en Mi Empresa y pide además **Ver Mi Empresa**; para
+los incidentes, también **Ver historial**.
 
 ## Los permisos son configurables
 

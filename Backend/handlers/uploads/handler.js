@@ -7,7 +7,7 @@ const { success, error } = require('../../lib/utils/response');
 const { validateRequired } = require('../../lib/utils/validation');
 const { conSesion, sesionPuede } = require('../../lib/auth/sesion');
 const { PERMISSIONS } = require('../../lib/permissions');
-const { TIPOS_SALUD, TIPOS_CON_SALUD } = require('../../lib/documentos-salud');
+const { TIPOS_SALUD, traeSalud, TIPOS_CON_SALUD } = require('../../lib/documentos-salud');
 const { conAuditoriaSalud, anotarAccesoSalud, TIPOS: TIPOS_ACCESO_SALUD } = require('../../lib/gobernanza/auditoriaSalud');
 const { registrarFallo } = require('../../lib/degradacion');
 const almacenamiento = require('../../lib/almacenamiento');
@@ -19,6 +19,7 @@ const isOffline = process.env.IS_OFFLINE === 'true';
 const { s3Client, HUELLA_SHA256, urlDeSubida } = require("../../lib/clients/s3");
 const { leerHuellaArchivo, verificarEntrega } = require('../../lib/huellaArchivo');
 const { documentoVisible } = require('../../lib/incidentes-lectura');
+const { particionDe } = require('../../lib/papelera/documentos');
 
 /**
  * Antes de entregar un archivo, ¿sigue siendo el que se registró? (H-7)
@@ -82,22 +83,25 @@ const { clavesDeDocumento } = almacenamiento;
 const documentosPorClave = async (tenantId) => {
     const mapa = new Map();
     try {
-        let desde;
-        do {
-            const res = await docClient.send(new QueryCommand({
-                TableName: DOCUMENTS_TABLE,
-                IndexName: 'tenantId-index',
-                KeyConditionExpression: 'tenantId = :t',
-                ExpressionAttributeValues: { ':t': tenantId },
-                ...(desde ? { ExclusiveStartKey: desde } : {}),
-            }));
-            for (const doc of (res.Items || [])) {
-                for (const clave of clavesDeDocumento(doc)) {
-                    if (!mapa.has(clave)) mapa.set(clave, doc);
+        // Los de la papelera también: su archivo no se entrega ni se puede borrar.
+        for (const particion of [tenantId, particionDe(tenantId)]) {
+            let desde;
+            do {
+                const res = await docClient.send(new QueryCommand({
+                    TableName: DOCUMENTS_TABLE,
+                    IndexName: 'tenantId-index',
+                    KeyConditionExpression: 'tenantId = :t',
+                    ExpressionAttributeValues: { ':t': particion },
+                    ...(desde ? { ExclusiveStartKey: desde } : {}),
+                }));
+                for (const doc of (res.Items || [])) {
+                    for (const clave of clavesDeDocumento(doc)) {
+                        if (!mapa.has(clave)) mapa.set(clave, doc);
+                    }
                 }
-            }
-            desde = res.LastEvaluatedKey;
-        } while (desde);
+                desde = res.LastEvaluatedKey;
+            } while (desde);
+        }
     } catch (err) {
         registrarFallo('uploads.documentos-referencia', err);
         return null;
@@ -121,7 +125,10 @@ const puedeLeerClave = (clave, sesion, mapaDocs) => {
     if (almacenamiento.esDeOtraEmpresa(clave, sesion.tenantId)) return false;
     if (almacenamiento.esInformeDeInvestigacion(clave) && !sesionPuede(sesion, PERMISSIONS.INCIDENTES_HISTORIAL)) return false;
 
-    const doc = mapaDocs.get(clave) || null;
+    let doc = mapaDocs.get(clave) || null;
+    // Una copia eliminada no bloquea el archivo que comparte (la plantilla del
+    // kit), salvo que sea de salud. Lo heredado sin documento vigente no se sirve.
+    if (doc?.eliminado && !doc.casoEliminado && !traeSalud(doc)) doc = null;
     if (doc && !documentoVisible(doc)) return false;
     const esDelPrefijo = clave.startsWith(prefijoDe(sesion.tenantId));
 
