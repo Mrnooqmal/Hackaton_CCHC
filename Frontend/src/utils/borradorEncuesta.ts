@@ -28,6 +28,9 @@ export const nuevaPregunta = (): PreguntaBorrador => ({
 export const aDuplicar = (p: PreguntaBorrador): PreguntaBorrador =>
     ({ ...p, id: nuevoId(), opciones: p.opciones.map((o) => nuevaOpcion(o.texto)) });
 
+/** Las mismas que guarda el servidor (`handlers/surveys`), para verlas al crear la encuesta. */
+export const OPCIONES_VERDADERO_FALSO = ['Verdadero', 'Falso'];
+
 const opcionesEscritas = (p: PreguntaBorrador) => p.opciones.map((o) => o.texto.trim()).filter(Boolean);
 
 /** La primera pregunta que no se puede enviar, y por qué. */

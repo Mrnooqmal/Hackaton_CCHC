@@ -225,6 +225,21 @@ test('el listado no se rompe si una encuesta del índice ya no está en la tabla
     assert.equal(fantasma.miAsignacion, null);
 });
 
+test('verdadero o falso se guarda siempre con sus dos opciones, vengan o no en el pedido', async () => {
+    const encuesta = await crearEncuesta({
+        audienceType: 'todos',
+        preguntas: [
+            { titulo: 'El arnés se revisa antes de cada uso', tipo: 'verdadero_falso' },
+            { titulo: 'El casco vence', tipo: 'verdadero_falso', opciones: ['Quizás'] },
+        ],
+    });
+    const { preguntas } = cuerpo(await detalle(trabajador, encuesta.surveyId));
+    assert.deepEqual(preguntas.map((p) => [p.tipo, p.opciones]), [
+        ['verdadero_falso', ['Verdadero', 'Falso']],
+        ['verdadero_falso', ['Verdadero', 'Falso']],
+    ]);
+});
+
 // ─── El detalle trae las preguntas ──────────────────────────────────────────
 
 test('el detalle trae las preguntas y, a quien gestiona, todos los destinatarios', async () => {

@@ -9,9 +9,10 @@ Quien tiene el permiso **Crear encuesta** prepara encuestas para el equipo y rev
 2. En **Preguntas**, escribe el **título** de la encuesta y, si quieres, una descripción que diga
    para qué sirve. Debajo van las preguntas, como en Google Forms: la que estás editando queda
    abierta y las demás se ven como las verá quien responda. Toca cualquiera para editarla.
-   - Elige el **Tipo de respuesta**: **Selección múltiple**, **Escala** (de 1 al número que elijas,
-     hasta 10) o **Respuesta abierta**.
+   - Elige el **Tipo de respuesta**: **Selección múltiple**, **Verdadero o falso**, **Escala**
+     (de 1 al número que elijas, hasta 10) o **Respuesta abierta**.
    - En selección múltiple, escribe cada opción en su línea; con **Enter** agregas la siguiente.
+     En verdadero o falso las dos opciones ya vienen puestas.
    - Con los botones de abajo la subes, la bajas, la duplicas o la eliminas, y con
      **Obligatoria** decides si se puede dejar en blanco.
    - **Agregar pregunta** suma otra al final.

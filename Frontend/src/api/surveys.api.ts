@@ -2,7 +2,7 @@ import { apiRequest } from './client';
 import { renovarValesEnSilencio } from '../utils/valesTurno';
 
 export type SurveyAudienceType = 'todos' | 'obra' | 'rol' | 'cargo' | 'cuadrilla' | 'personalizado';
-export type SurveyQuestionType = 'multiple' | 'escala' | 'abierta';
+export type SurveyQuestionType = 'multiple' | 'verdadero_falso' | 'escala' | 'abierta';
 
 /** Una cuadrilla es un supervisor en una obra: el mismo supervisor en otra obra es otra. */
 export interface SurveyCrew {

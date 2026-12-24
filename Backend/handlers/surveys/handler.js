@@ -53,7 +53,14 @@ const encuestaDelTenant = async (surveyId, sesion) => {
 
 const TABLE_NAME = process.env.SURVEYS_TABLE || 'Surveys';
 
-const QUESTION_TYPES = ['multiple', 'escala', 'abierta'];
+const QUESTION_TYPES = ['multiple', 'verdadero_falso', 'escala', 'abierta'];
+/** Las de verdadero o falso las fija el servidor: se guardan con la pregunta y se leen como cualquier otra opción. */
+const OPCIONES_VERDADERO_FALSO = ['Verdadero', 'Falso'];
+
+const opcionesDe = ({ tipo, opciones }) => {
+    if (tipo === 'verdadero_falso') return OPCIONES_VERDADERO_FALSO;
+    return tipo === 'multiple' ? opciones : undefined;
+};
 
 /** Id del destinatario: `personaId` desde el modelo unificado, `workerId` antes. */
 const idDestinatario = (r) => r?.personaId || r?.workerId || null;
@@ -289,7 +296,7 @@ const sanitizeQuestions = (questions = []) => {
             titulo: question.titulo,
             descripcion: question.descripcion || '',
             tipo: question.tipo,
-            opciones: question.tipo === 'multiple' ? question.opciones : undefined,
+            opciones: opcionesDe(question),
             escalaMax: question.tipo === 'escala' ? Number(question.escalaMax) : undefined,
             required: question.required !== false,
         };

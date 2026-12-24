@@ -2,7 +2,7 @@
  * Lo que comparten las pantallas de Encuestas: el listado, el detalle y la de
  * responder. Formatos de texto y el armado de la respuesta que se firma.
  */
-import type { Survey, SurveyAnswer, SurveyQuestion } from '../api/client';
+import type { Survey, SurveyAnswer, SurveyQuestion, SurveyQuestionType } from '../api/client';
 import { plural } from './plural';
 
 const enumerar = (nombres: string[]): string =>
@@ -94,6 +94,9 @@ export const estadoAvance = (survey: Survey): EstadoAvance => {
         tono: completada ? 'is-completada' : '',
     };
 };
+
+/** Se responde eligiendo una de sus opciones, sean escritas o las de verdadero o falso. */
+export const seEligeOpcion = (tipo: SurveyQuestionType): boolean => tipo === 'multiple' || tipo === 'verdadero_falso';
 
 export type ValoresRespuesta = Record<string, string | number>;
 

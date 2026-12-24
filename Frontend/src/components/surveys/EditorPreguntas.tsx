@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { FiArrowDown, FiArrowUp, FiCopy, FiPlus, FiTrash2, FiX } from 'react-icons/fi';
-import { LuCircleDot, LuGauge, LuTextCursorInput } from 'react-icons/lu';
+import { LuCircleDot, LuGauge, LuTextCursorInput, LuToggleLeft } from 'react-icons/lu';
 import type { SurveyQuestionType } from '../../api/client';
 import { Select } from '../ui';
 import { VistaRespuesta } from './PiezasEncuesta';
 import Renglon from './Renglon';
-import { aDuplicar, idTitulo, nuevaOpcion, nuevaPregunta, type PreguntaBorrador } from '../../utils/borradorEncuesta';
+import { aDuplicar, idTitulo, nuevaOpcion, nuevaPregunta, OPCIONES_VERDADERO_FALSO, type PreguntaBorrador } from '../../utils/borradorEncuesta';
 
 const TIPOS = [
     { value: 'multiple', label: 'Selección múltiple', icon: <LuCircleDot size={16} /> },
+    { value: 'verdadero_falso', label: 'Verdadero o falso', icon: <LuToggleLeft size={16} /> },
     { value: 'escala', label: 'Escala', icon: <LuGauge size={16} /> },
     { value: 'abierta', label: 'Respuesta abierta', icon: <LuTextCursorInput size={16} /> },
 ];
@@ -167,7 +168,7 @@ export default function EditorPreguntas({ preguntas, onChange, activa, onActivar
                                 </div>
                             )}
 
-                            {p.tipo === 'abierta' && <VistaBorrador pregunta={p} />}
+                            {(p.tipo === 'abierta' || p.tipo === 'verdadero_falso') && <VistaBorrador pregunta={p} />}
 
                             <div className="sf-q-pie">
                                 {preguntas.length > 1 && (
@@ -198,6 +199,7 @@ export default function EditorPreguntas({ preguntas, onChange, activa, onActivar
 
 /** Las opciones en blanco no se envían: solo se muestran si aún faltan por escribir. */
 function VistaBorrador({ pregunta: p }: { pregunta: PreguntaBorrador }) {
+    if (p.tipo === 'verdadero_falso') return <VistaRespuesta tipo={p.tipo} opciones={OPCIONES_VERDADERO_FALSO} />;
     const escritas = p.opciones.filter((o) => o.texto.trim());
     return <VistaRespuesta tipo={p.tipo} escalaMax={p.escalaMax} opciones={(escritas.length >= 2 ? escritas : p.opciones).map((o) => o.texto)} />;
 }
