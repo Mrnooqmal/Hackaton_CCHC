@@ -1,0 +1,221 @@
+/* repositorio.css — Repositorio de documentos (/documents-repository): la raíz
+   con sus carpetas y la lista de cada una. La carpeta DS 44 por dentro está en
+   repositorio-ds44.css.
+
+   Mismo lenguaje que Encuestas y Mis firmas: renglones sin caja, el título al
+   mando, íconos neutros y una raya tenue. Lo único con superficie propia es el
+   formulario DS 44, que no es una carpeta más. */
+
+/* ── Dónde se está, buscador y subir ─────────────────────────────────────── */
+
+.repo-barra { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; margin-bottom: var(--space-5); }
+
+.repo-donde { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-lg); line-height: 28px; }
+
+.repo-donde h2 { min-width: 0; margin: 0; font-size: inherit; line-height: inherit; font-weight: 500; color: var(--text-primary); }
+
+/* Un círculo suave: se reconoce como botón sin competir con el nombre de la carpeta. */
+.repo-volver { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%; background: color-mix(in srgb, var(--surface-hover) 55%, var(--surface-card)); color: var(--text-secondary); cursor: pointer; transition: color var(--transition-fast), background var(--transition-fast); }
+
+/* Se toca en 44px aunque se vea de 36. */
+.repo-volver::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+
+.repo-volver svg { transition: transform var(--transition-fast); }
+
+.repo-volver:hover { background: var(--accent-tint); color: var(--accent-text); }
+
+.repo-volver:hover svg { transform: translateX(-2px); }
+
+.repo-volver:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .repo-volver:hover svg { transform: none; } }
+
+.repo-barra .tbar-search { flex: 0 1 340px; min-width: 0; }
+
+.repo-barra .tbar-search input { height: 44px; padding-right: 40px; font-size: var(--text-sm); }
+
+.repo-barra .btn { height: 44px; flex-shrink: 0; }
+
+.repo-limpiar { position: absolute; right: 4px; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: var(--radius-md); background: none; color: var(--text-secondary); cursor: pointer; }
+
+.repo-limpiar:hover { color: var(--text-primary); }
+
+/* ── El formulario DS 44 ─────────────────────────────────────────────────── */
+
+.repo-fuf {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  width: 100%;
+  padding: var(--space-6);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.repo-fuf:not(.repo-fuf--skel):hover { border-color: var(--accent); }
+
+.repo-fuf--skel { cursor: default; }
+
+/* El gris de los esqueletos es el de esta superficie: sin esto no se verían. */
+.repo-fuf .ui-skel { background: color-mix(in srgb, var(--text-muted) 30%, transparent); }
+
+.repo-fuf-icono { flex-shrink: 0; color: var(--accent); }
+
+.repo-fuf .repo-carpeta-nombre { font-size: var(--text-xl); }
+
+.repo-fuf-avance { flex: 0 0 240px; }
+
+.repo-fuf-cifras { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); line-height: 26px; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.repo-fuf-cifras strong { font-size: var(--text-lg); font-weight: 500; color: var(--text-primary); }
+
+.repo-fuf-barra { display: block; height: 4px; margin-top: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 30%, transparent); overflow: hidden; }
+
+.repo-fuf-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+.repo-fuf-barra.is-completa > span { background: var(--success-apagado); }
+
+/* ── Las carpetas ────────────────────────────────────────────────────────── */
+
+/* Los íconos de las filas y el del formulario caen en la misma columna. */
+.repo-carpetas { list-style: none; margin: 0; padding: 0; }
+
+.repo-fuf + .repo-carpetas { margin-top: var(--space-3); }
+
+.repo-carpetas > li { position: relative; }
+
+.repo-carpetas > li + li::before { content: ''; position: absolute; top: 0; left: calc(var(--space-6) + 26px + var(--space-5)); right: var(--space-6); height: 1px; background: color-mix(in srgb, var(--surface-border) 70%, transparent); }
+
+.repo-carpeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  width: 100%;
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.repo-carpeta--skel { cursor: default; }
+
+.repo-carpeta:not(.repo-carpeta--skel):hover { background: color-mix(in srgb, var(--surface-hover) 45%, transparent); }
+
+.repo-carpeta:focus-visible, .repo-fuf:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.repo-carpeta-icono { box-sizing: content-box; flex-shrink: 0; padding: 0 2px; color: var(--text-secondary); }
+
+.repo-carpeta-texto { flex: 1; min-width: 0; }
+
+.repo-carpeta-nombre { display: block; font-size: 17px; line-height: 28px; font-weight: 500; color: var(--text-primary); }
+
+.repo-carpeta-detalle { display: block; font-size: var(--text-sm); line-height: 21px; color: var(--text-secondary); text-wrap: pretty; }
+
+.repo-carpeta-cuenta { flex-shrink: 0; font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.repo-carpeta-flecha { flex-shrink: 0; color: var(--text-muted); transition: color var(--transition-fast), transform var(--transition-fast); }
+
+.repo-carpeta:hover .repo-carpeta-flecha, .repo-fuf:hover .repo-carpeta-flecha { color: var(--accent-text); transform: translateX(2px); }
+
+/* ── Los documentos (y los casos) de una carpeta ─────────────────────────── */
+
+.repo-doc-list { list-style: none; margin: 0 calc(-1 * var(--space-4)); padding: 0; }
+
+.repo-doc-list > * + *::before { content: ''; position: absolute; top: 0; left: var(--space-4); right: var(--space-4); height: 1px; background: color-mix(in srgb, var(--surface-border) 70%, transparent); }
+
+.repo-doc-list > * { position: relative; }
+
+.repo-doc { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-md); transition: background var(--transition-fast); }
+
+.repo-doc--abre:hover, .repo-caso-cabecera:hover { background: color-mix(in srgb, var(--surface-hover) 45%, transparent); }
+
+.repo-doc-icon { align-self: flex-start; flex-shrink: 0; margin-top: 4px; color: var(--text-muted); }
+
+.repo-doc-main { flex: 1; min-width: 0; }
+
+.repo-doc-title { display: block; font-size: 16px; line-height: 26px; font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; text-wrap: pretty; }
+
+.repo-doc-abrir { width: 100%; padding: 0; border: none; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+
+.repo-doc-abrir::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-md); }
+
+.repo-doc-abrir:focus-visible { outline: none; }
+
+.repo-doc-abrir:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.repo-doc-desc { margin: 0; overflow: hidden; font-size: 14px; line-height: 21px; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; }
+
+.repo-doc-meta { display: block; margin: 0; font-size: 13.5px; line-height: 20px; color: var(--text-secondary); }
+
+.repo-doc-fecha { flex: 0 0 96px; font-size: 13px; text-align: right; color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.repo-doc-actions { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; color: var(--text-muted); }
+
+.repo-doc > .repo-doc-fecha + .repo-doc-actions { min-width: 84px; }
+
+.repo-doc-accion { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 36px; border: none; border-radius: var(--radius-md); background: none; font-family: inherit; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; transition: color var(--transition-fast), background var(--transition-fast); }
+
+.repo-doc-ver { padding: 0 var(--space-3); margin-right: calc(-1 * var(--space-3)); }
+
+.repo-doc--abre:hover .repo-doc-ver { color: var(--accent-text); }
+
+.repo-doc .repo-doc-accion:hover { background: var(--accent-tint); color: var(--accent-text); }
+
+.repo-doc-accion:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.repo-doc-sin { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+
+/* ── Vacío ───────────────────────────────────────────────────────────────── */
+
+.repo-empty { padding: var(--space-16) var(--space-6); text-align: center; }
+
+.repo-empty-icon { display: flex; justify-content: center; margin-bottom: var(--space-4); color: var(--text-muted); }
+
+.repo-empty h3 { margin: 0 0 var(--space-1); font-size: var(--text-lg); font-weight: 500; color: var(--text-primary); }
+
+.repo-empty p { max-width: 420px; margin: 0 auto; font-size: var(--text-sm); color: var(--text-secondary); }
+
+.repo-nota { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .repo-carpeta-flecha { transition: none; }
+  .repo-carpeta:hover .repo-carpeta-flecha, .repo-fuf:hover .repo-carpeta-flecha { transform: none; }
+}
+
+/* En el teléfono, lo necesario: qué carpeta es y cuánto tiene. */
+@media (max-width: 760px) {
+  .repo-barra { flex-wrap: wrap; margin-bottom: var(--space-4); }
+  .repo-donde { flex: 1 0 100%; }
+  .repo-barra .tbar-search { flex: 1 1 180px; max-width: none; }
+  .repo-subir-que { display: none; }
+  .repo-fuf { display: grid; grid-template-columns: 24px minmax(0, 1fr) 18px; gap: var(--space-3) var(--space-4); padding: var(--space-4); }
+  .repo-fuf-avance { grid-column: 1 / -1; grid-row: 2; }
+  .repo-fuf .repo-carpeta-nombre { font-size: var(--text-lg); }
+  .repo-fuf .repo-carpeta-detalle, .repo-carpeta .repo-carpeta-detalle { display: none; }
+  .repo-carpeta { display: grid; grid-template-columns: 24px minmax(0, 1fr) 18px; gap: 0 var(--space-4); padding: var(--space-3) var(--space-4); }
+  .repo-carpeta-icono { grid-row: 1 / 3; padding: 0 1px; }
+  .repo-carpeta-nombre { font-size: 16px; line-height: 24px; }
+  .repo-carpeta-cuenta { grid-column: 2; grid-row: 2; font-size: 13px; line-height: 20px; }
+  .repo-carpeta-flecha { grid-column: 3; grid-row: 1 / 3; }
+  .repo-fuf .repo-carpeta-flecha { grid-row: 1; }
+  .repo-carpetas > li + li::before { left: calc(var(--space-4) + 24px + var(--space-4)); right: var(--space-4); }
+  .repo-doc { gap: var(--space-3); }
+  .repo-doc-title { line-height: 23px; }
+  .repo-doc-icon { margin-top: 3px; }
+  .repo-doc-fecha { display: none; }
+  .repo-doc > .repo-doc-fecha + .repo-doc-actions { min-width: 0; }
+  /* La fila entera abre el documento. */
+  .repo-doc-ver { display: none; }
+  .repo-doc-accion { min-width: 44px; height: 44px; margin-right: calc(-1 * var(--space-3)); }
+}

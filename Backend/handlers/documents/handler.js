@@ -29,6 +29,7 @@ const anotarDocumentosSalud = (docs, tipo = TIPOS_ACCESO_SALUD.DOCUMENTO) => {
 const { DESTINATARIO, MEDIO } = require('../../lib/distribucion');
 const almacenamiento = require('../../lib/almacenamiento');
 const { archivoNoAdmitido } = require('../../lib/claves-propias');
+const { consultarTodo } = require('../../lib/utils/consultarPorTenant');
 const { camposDeArchivo, verificarArchivo } = require('../../lib/huellaArchivo');
 const {
     firmoLaAsignacion, hayFirmas, esCopiaIndividual, asignacionPendiente, relatorPendiente,
@@ -136,11 +137,13 @@ const vistaDocumento = (doc, sesion) => {
  * id bastaba, sin importar de qué empresa fuera el documento. Quien use esto
  * responde 404 — que el id exista en otra empresa no se informa.
  */
-const documentoDelTenant = async (documentId, sesion) => {
+const documentoDelTenant = async (documentId, sesion, { alDia = false } = {}) => {
     if (!documentId) return null;
     const res = await docClient.send(new GetCommand({
         TableName: TABLE_NAME,
         Key: { documentId },
+        // Quien reescribe el documento recién creado no puede partir de una copia atrasada.
+        ...(alDia ? { ConsistentRead: true } : {}),
     }));
     const doc = res.Item;
     return doc && doc.tenantId === sesion.tenantId && documentoVisible(doc) ? doc : null;
@@ -439,8 +442,9 @@ module.exports.list = conAuditoriaSalud(async (event) => {
             params.FilterExpression = filterParts.join(' AND ');
         }
 
-        const result = await docClient.send(new QueryCommand(params));
-        let documents = (result.Items || []).filter(documentoVisible);
+        // Todas las páginas: con una sola, a una empresa con muchos documentos le
+        // faltaban los últimos, y una firma pedida no aparecía en Mis firmas.
+        let documents = (await consultarTodo(docClient, params)).filter(documentoVisible);
 
         // Por defecto se ocultan los archivados (soft-delete al desasignar de la
         // obra). Solo aparecen si se piden explícitamente con estado=archivado.
@@ -1119,7 +1123,9 @@ module.exports.assign = async (event) => {
             return error('Se requiere un array de IDs de personas');
         }
 
-        const doc = await documentoDelTenant(id, sesion);
+        // Al subir con firmantes se asigna justo después de crear: una lectura
+        // atrasada respondería 404 o borraría la asignación del representante.
+        const doc = await documentoDelTenant(id, sesion, { alDia: true });
         if (!doc) return error('Documento no encontrado', 404);
         if (!puedeSubir(sesion) && !sesionPuede(sesion, PERMISSIONS.OBRA_ASIGNAR_TRABAJADORES)) {
             return error('No tienes permiso para asignar documentos', 403);

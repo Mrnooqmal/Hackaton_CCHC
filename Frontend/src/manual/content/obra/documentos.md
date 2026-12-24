@@ -25,8 +25,10 @@ los suyos.
 
 ![Repositorio con las pestañas General, Personal y Mis documentos](/img/documentos/repositorio.png)
 
-En **General** aparecen las carpetas que tienen contenido (**Incidentes y hallazgos** aparece
-aunque la obra todavía no tenga casos, para quien puede verla):
+En **General**, arriba y destacado, está **DS44 · Cumplimiento** con el avance de la obra. Debajo
+van las carpetas que tienen contenido, con cuánto hay en cada una. **Incidentes y hallazgos**
+aparece aunque la obra todavía no tenga casos, para quien puede verla; **Documentos de obra** y
+**Repositorio general** aparecen aunque estén vacías, para quien puede subir documentos.
 
 | Carpeta | Qué contiene |
 | --- | --- |
@@ -38,9 +40,12 @@ aunque la obra todavía no tenga casos, para quien puede verla):
 | **Documentos de personas** | Lo que pertenece a una persona en particular. |
 | **Repositorio general** y **Otros** | Lo que no calza en las anteriores. |
 
+Toca una carpeta para abrirla, y la flecha junto a su nombre (**Volver**) para regresar a todas
+las carpetas.
+
 Con **Buscar en todo el repositorio…**
-encuentras cualquier archivo (los de un caso se buscan [por el caso](#la-carpeta-incidentes-y-hallazgos)). Cada documento tiene botones para **Previsualizar** (verlo sin
-descargarlo) y **Descargar**. Si ves **Sin archivo**, el documento existe pero todavía falta
+encuentras cualquier archivo (los de un caso se buscan [por el caso](#la-carpeta-incidentes-y-hallazgos)). Toca un documento para **verlo** sin descargarlo, o la
+flecha para **Descargar**. Si ves **Sin archivo**, el documento existe pero todavía falta
 subir el archivo.
 
 ## La carpeta Incidentes y hallazgos
@@ -72,7 +77,7 @@ filtrar por estado.
 
 ![Carpeta DS44 · Cumplimiento, ordenada por sección del formulario](/img/documentos/ds44.png)
 
-Al abrir un documento se despliega su detalle: qué requisito **acredita**, la **fecha del
+Al abrir un documento aparece su detalle en un panel a la derecha: qué requisito **acredita**, la **fecha del
 hecho**, su **vigencia**, la **versión** vigente y quién la subió, las **firmas** (quién firmó
 y quién falta), la **difusión** y el historial de **versiones**. Desde ahí también puedes:
 
@@ -89,12 +94,23 @@ El botón de **exportar** abre el reporte imprimible del formulario en una pesta
 :::: solo repositorio.subir
 ## Subir un documento
 
-Quien tiene permiso para subir documentos ve el botón **Subir documento**:
+Se sube desde dentro de la carpeta en la que va a quedar. Quien tiene permiso para subir
+documentos puede hacerlo en **Documentos de obra** y en **Repositorio general**:
 
-1. Elige el **Tipo de documento**.
-2. Escribe un **Título** y, si quieres, una **Descripción**.
-3. Selecciona el **Archivo** (hasta 10 MB; de preferencia PDF).
-4. Toca **Guardar**.
+1. Abre la carpeta y toca **Subir documento**.
+2. Selecciona o arrastra el **archivo** (hasta 10 MB; de preferencia PDF).
+3. Revisa el **Título**: viene con el nombre del archivo y lo puedes cambiar.
+4. Elige el **Tipo de documento**.
+5. Si quieres, escribe una **Descripción**: aparece bajo el título en la carpeta, y la lee quien
+   lo recibe para firmar.
+6. Si alguien tiene que firmarlo, elige a los **Firmantes**: toda la obra, por rol, por cargo, por
+   cuadrilla o personas específicas. Es opcional.
+7. Toca **Subir documento**.
+
+A cada firmante le llega un aviso a su bandeja y el documento queda en **Mis firmas**, donde lo
+abre y lo firma con su PIN. En la carpeta ves cuántas firmas van (por ejemplo, **1 de 3 firmas**).
+Quien aparece como **Sin enrolar** también lo recibe, pero no podrá firmarlo hasta completar su
+enrolamiento.
 
 ![Subir documento](/img/documentos/subir.png)
 
@@ -183,7 +199,7 @@ Si un documento se difundió pero la obra no tiene comité ni delegado vigente, 
 
 **¿Dónde quedó "Gestión documental"?**
 Ya no existe como pantalla aparte. Los documentos se cargan desde el **Detalle de obra** (los
-del DS 44) o desde **Subir documento** en el Repositorio, y se firman en
+del DS 44) o con **Subir documento**, dentro de **Documentos de obra** o **Repositorio general**, y se firman en
 [Mis firmas](/terreno/firmar).
 
 **Subí un archivo nuevo, pero las firmas anteriores siguen ahí.**
@@ -195,7 +211,7 @@ Revisa la pestaña (**General** o **Personal**) y usa el buscador. El repositori
 documentos de la obra en la que estás: si es de otra obra, cámbiate a ella.
 
 **¿Puedo ver un documento sin descargarlo?**
-Sí, con **Previsualizar**.
+Sí: tócalo y se abre en pantalla.
 
 **¿Quién puede subir documentos?**
 Quien tenga el permiso de subir documentos al repositorio (por defecto, administración,

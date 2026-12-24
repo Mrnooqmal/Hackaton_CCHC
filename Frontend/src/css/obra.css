@@ -459,6 +459,13 @@ label.ce-renglon__texto { cursor: pointer; }
   .ui-drawer-footer .ce-pie:empty { display: none; }
 }
 
+/* Campos apilados, sin renglones: el nombre arriba y el control a todo el ancho. */
+.ce-campos { gap: var(--space-6); }
+.ce-campo { display: flex; flex-direction: column; gap: var(--space-2); }
+.ce-campo > span { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+.ce-campo .ce-opcional { margin-left: var(--space-3); font-weight: 400; }
+.ce-campo textarea.form-input { min-height: 72px; resize: vertical; }
+
 /* Un dato que necesita todo el ancho: su control va debajo. */
 .ce-renglon--alto { flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-4) 0; }
 .ce-renglon--dentro { min-height: 0; padding: 0; }

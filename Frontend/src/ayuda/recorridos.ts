@@ -296,7 +296,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
         pantalla: 'repositorio',
         visibleSi: { todos: ['repositorio.subir'] },
         ambito: 'obra',
-        version: 1,
+        version: 2,
         reiniciarAlPublicar: false,
         estado: 'publicado',
         titulo: t('Guardar y versionar documentos'),
@@ -305,7 +305,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
             {
                 ancla: 'repositorio.subir',
                 titulo: t('Subir un documento'),
-                descripcion: t('Elige el tipo, ponle un título y adjunta el archivo (hasta 10 MB). Según el tipo, queda en su carpeta. La plataforma no revisa el contenido: que sea correcto y esté al día es responsabilidad de quien lo sube.'),
+                descripcion: t('Abre Documentos de obra o Repositorio general y toca Subir documento: adjuntas el archivo (hasta 10 MB), revisas el título y eliges el tipo. Si alguien debe firmarlo, lo eliges ahí mismo y le llega a Mis firmas. La plataforma no revisa el contenido: responde por él quien lo sube.'),
                 manual: 'obra/documentos',
             },
             {
@@ -366,7 +366,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
         pantalla: 'repositorio',
         visibleSi: { todos: ['repositorio.ver'] },
         ambito: 'obra',
-        version: 2,
+        version: 3,
         reiniciarAlPublicar: false,
         estado: 'publicado',
         titulo: t('Encontrar un documento'),
@@ -385,7 +385,7 @@ export const RECORRIDOS: readonly DefinicionRecorrido[] = [
             {
                 ancla: 'repositorio.carpetas',
                 titulo: t('Las carpetas'),
-                descripcion: t('Empresa, obra, registros y actividades, documentos de personas y otros. Aparecen las que tienen algo; dentro, el ojo abre el documento y la flecha lo descarga. Si ves el historial de incidentes, en Incidentes y hallazgos están los papeles y fotos de cada caso.'),
+                descripcion: t('De la obra, de la empresa, de las personas y otras, con cuánto hay en cada una. Dentro, toca un documento para verlo o usa la flecha para descargarlo. Si ves el historial de incidentes, en Incidentes y hallazgos están los papeles y fotos de cada caso.'),
             },
             {
                 ancla: 'repositorio.ds44',

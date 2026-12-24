@@ -3,7 +3,7 @@
 
    Mismo lenguaje que la vista de obra: usa sus tokens de estado (--ob-*,
    definidos en obra.css) y sus clases de fila, etiqueta y filtro. Acá solo va
-   lo propio del repositorio: los tres paneles y la ficha del documento.
+   lo propio del repositorio: secciones, requisitos con sus archivos y el detalle.
    ───────────────────────────────────────────────────────────────────────────── */
 
 .rd-barra {
@@ -14,26 +14,22 @@
 .rd-avance__texto { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary); }
 .rd-avance__texto strong { font-weight: 500; color: var(--brand-ink); }
 
-/* Los paneles tienen alto propio: la página no crece hacia abajo. */
-.rd-marco {
-  display: grid; grid-template-columns: 280px minmax(0, 1fr);
-  /* Sin fila explícita, la fila implícita crece con el contenido y el marco
-     (overflow: hidden) la recorta en vez de dejar que cada panel haga scroll. */
-  grid-template-rows: minmax(0, 1fr);
-  height: calc(100vh - 240px); min-height: 560px;
-  background: var(--surface-card); border: 1px solid var(--surface-border);
-  border-radius: var(--radius-lg); overflow: hidden;
+/* Contenido de la página, sin marco: la lista corre con ella, y las secciones se
+   quedan a la vista bajo el encabezado, con su propio desplazamiento si no caben. */
+.rd-paneles {
+  --rd-tope: calc(var(--header-height) + var(--space-4));
+  display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; gap: var(--space-8);
+  margin-top: var(--space-6); scroll-margin-top: var(--rd-tope);
 }
-.rd-marco--con-ficha { grid-template-columns: 280px minmax(0, 1fr) 400px; }
+.rd-secciones {
+  position: sticky; top: var(--rd-tope); max-height: calc(100vh - var(--rd-tope) - var(--space-4));
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
 
 /* 1. Secciones */
-.rd-secciones {
-  min-height: 0; overflow-y: auto; padding: 16px 12px;
-  display: flex; flex-direction: column; gap: 2px;
-  border-right: 1px solid var(--surface-border);
-}
+.rd-secciones { display: flex; flex-direction: column; gap: 2px; }
 .rd-buscar {
-  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin: 0 4px 10px;
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; margin: 0 0 10px;
   border: 1px solid var(--surface-border); border-radius: 8px; color: var(--text-secondary);
 }
 .rd-buscar input {
@@ -58,10 +54,9 @@
 .rd-seccion__alerta { width: 8px; height: 8px; flex-shrink: 0; margin-top: 4px; border-radius: 50%; background: var(--ob-ven-fill); }
 
 /* 2. Requisitos y documentos */
-.rd-lista-panel { min-height: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px; }
-/* Los hijos de un panel flex de alto fijo se encogen para caber: la lista (que
-   tiene overflow: hidden) recortaba los ítems en vez de hacer scroll el panel. */
-.rd-lista-panel > *, .rd-ficha > *, .rd-secciones > * { flex-shrink: 0; }
+.rd-lista-panel { min-width: 0; display: flex; flex-direction: column; gap: 14px; container: rd-lista / inline-size; }
+/* En un panel flex de alto limitado los hijos se encogen para caber, en vez de desplazarse. */
+.rd-secciones > * { flex-shrink: 0; }
 .rd-encabezado { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 
 .rd-item + .rd-item { border-top: 1px solid var(--surface-border); }
@@ -72,26 +67,30 @@
 .rd-subreq { margin: 0; padding: 0 20px 12px 58px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .rd-subreq li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.75rem; color: var(--text-secondary); }
 
-.rd-docs { background: var(--surface-elevated); }
-.rd-doc {
-  display: flex; align-items: center; gap: 12px;
-  padding: 10px 20px 10px 58px; border-top: 1px solid var(--surface-border);
-}
-.rd-doc--sel { background: var(--accent-tint); }
+/* Los archivos van DENTRO de su requisito: un adjunto bajo su título, sin línea
+   que los separe. La línea divide requisitos; una por archivo hacía que tres
+   requisitos parecieran seis. */
+.rd-docs { margin: 0 20px 16px 58px; padding: 4px; border-radius: 10px; background: var(--surface-elevated); }
+.rd-doc { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 10px; border-radius: 7px; }
 .rd-doc__abrir {
-  min-width: 0; flex-grow: 1; display: flex; align-items: center; gap: 12px;
+  min-width: 0; min-height: 34px; flex-grow: 1; display: flex; align-items: center; gap: 10px;
   padding: 0; border: none; background: none; text-align: left; cursor: pointer; color: var(--text-primary);
 }
-.rd-doc__abrir svg { flex-shrink: 0; color: var(--text-secondary); }
-.rd-doc__texto { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.rd-doc__nombre { font-size: 0.8125rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-doc__abrir svg { flex-shrink: 0; color: var(--text-muted); }
+.rd-doc__texto { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.rd-doc__nombre { min-width: 0; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-doc__abrir:hover .rd-doc__nombre { color: var(--accent-text); }
 .rd-doc__meta { font-size: 0.75rem; color: var(--text-secondary); }
-.rd-doc__falta { font-size: 0.75rem; font-weight: 500; color: var(--ob-par); white-space: normal; }
+.rd-doc__falta { flex-basis: 100%; font-size: 0.75rem; font-weight: 500; color: var(--ob-par); white-space: normal; }
+/* Los botones con borde son los del requisito; los de su archivo, más callados. */
+.rd-doc .rd-iconos { gap: 0; }
+.rd-doc .rd-icono { border-color: transparent; background: none; }
+.rd-doc .rd-icono:hover:not(:disabled) { background: var(--surface-hover); }
 .rd-mas {
-  width: 100%; height: 40px; padding: 0 20px 0 58px;
-  border: none; border-top: 1px solid var(--surface-border); background: var(--surface-elevated);
+  width: 100%; min-height: 36px; padding: 0 10px 0 36px; border: none; border-radius: 7px; background: none;
   font-size: 0.8125rem; font-weight: 500; color: var(--accent-text); text-align: left; cursor: pointer;
 }
+.rd-mas:hover { text-decoration: underline; }
 .rd-aviso { flex-shrink: 0; font-size: 0.6875rem; font-weight: 500; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .rd-aviso--vencido { color: var(--ob-ven); background: var(--ob-ven-bg); }
 .rd-aviso--firmas { color: var(--ob-par); background: var(--ob-par-bg); }
@@ -108,21 +107,13 @@
 .rd-icono:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .rd-icono:disabled { opacity: 0.5; cursor: default; }
 
-/* 3. Ficha del documento */
-.rd-ficha { min-height: 0; overflow-y: auto; border-left: 1px solid var(--surface-border); display: flex; flex-direction: column; }
-.rd-ficha__cabeza {
-  position: sticky; top: 0; z-index: 1;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 16px 12px 24px; background: var(--surface-card); border-bottom: 1px solid var(--surface-border);
-}
-.rd-ficha__bloque { padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--surface-border); }
-.rd-ficha__bloque:last-child { border-bottom: none; padding-bottom: 28px; }
-.rd-ficha__titulo { margin: 0; font-size: 1.0625rem; font-weight: 500; line-height: 1.3; color: var(--brand-ink); }
-.rd-ficha__archivo { font-size: 0.75rem; color: var(--text-secondary); word-break: break-all; }
-.rd-ficha__acciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.rd-dato { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; padding: 3px 0; font-size: 0.8125rem; }
+/* 3. Detalle del documento, en el panel lateral */
+.rd-ficha__bloque { padding: var(--space-5) 0; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--surface-border); }
+.rd-ficha__bloque:first-child { padding-top: 0; }
+.rd-ficha__bloque:last-child { border-bottom: none; padding-bottom: 0; }
+.rd-dato { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 16px; padding: 4px 0; font-size: 0.8125rem; }
 .rd-dato > span:first-child { color: var(--text-secondary); }
-.rd-dato > span:last-child { color: var(--text-primary); }
+.rd-dato > span:last-child { color: var(--text-primary); overflow-wrap: anywhere; }
 .rd-dato--alerta > span:last-child { color: var(--ob-ven); font-weight: 500; }
 .rd-fila-simple { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8125rem; }
 .rd-fila-simple > span:last-child { color: var(--text-secondary); text-align: right; }
@@ -150,19 +141,30 @@
 .rd-version__texto span:first-child { font-size: 0.8125rem; color: var(--text-primary); }
 .rd-version__texto span:last-child { font-size: 0.75rem; color: var(--text-secondary); }
 
-@media (max-width: 1200px) {
-  /* La ficha pasa a cubrir la lista en vez de estrecharla. */
-  .rd-marco--con-ficha { grid-template-columns: 280px minmax(0, 1fr); position: relative; }
-  .rd-marco--con-ficha .rd-ficha {
-    position: absolute; top: 0; right: 0; bottom: 0; width: min(400px, 100%);
-    background: var(--surface-card); box-shadow: var(--shadow-xl); z-index: 2;
-  }
+/* En una pantalla mediana o en el teléfono la lista es angosta: el estado y sus
+   acciones bajan bajo el título en vez de partirlo palabra por palabra. */
+@container rd-lista (max-width: 600px) {
+  .rd-item__fila { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px 12px; padding: 14px 16px; }
+  .rd-item__fila > :first-child { align-self: start; margin-top: 2px; }
+  .rd-item__fila .ob-fila__texto { grid-column: 2 / -1; }
+  .rd-item__fila .ob-etiqueta { grid-column: 2; }
+  .rd-item__fila .ob-etiqueta--NoAplica { padding-left: 0; }
+  .rd-subreq { padding: 0 16px 12px 50px; }
+  .rd-docs { margin: 0 16px 14px 50px; }
+  /* «Falta la firma de…» ya lo dice, con nombres. */
+  .rd-aviso--firmas { display: none; }
+  .rd-doc { padding-top: 6px; padding-bottom: 6px; }
 }
+@container rd-lista (max-width: 420px) {
+  .rd-docs { margin-left: 16px; }
+  /* El archivo y sus botones en una línea; el aviso, debajo del nombre. */
+  .rd-doc { flex-wrap: wrap; gap: 0 4px; }
+  .rd-doc__abrir { flex: 1 1 calc(100% - 110px); }
+  .rd-doc__nombre { white-space: normal; }
+  .rd-doc .rd-aviso { order: 1; margin: 2px 0 6px 26px; }
+}
+
 @media (max-width: 860px) {
-  .rd-marco, .rd-marco--con-ficha { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: auto; min-height: 0; }
-  .rd-secciones { max-height: 220px; border-right: none; border-bottom: 1px solid var(--surface-border); }
-  .rd-lista-panel { padding: 16px; }
-  .rd-item__fila { grid-template-columns: 22px minmax(0, 1fr); }
-  .rd-item__fila .ob-etiqueta, .rd-item__fila .rd-iconos { grid-column: 2; justify-content: flex-start; }
-  .rd-doc { padding-left: 20px; flex-wrap: wrap; }
+  .rd-paneles { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  .rd-secciones { position: static; max-height: 220px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--surface-border); }
 }

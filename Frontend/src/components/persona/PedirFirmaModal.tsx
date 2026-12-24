@@ -9,7 +9,7 @@ import PersonaAsignada from './PersonaAsignada';
 
 // Documento para firmar, desde la ficha de una persona. Es un documento del
 // Repositorio (los tipos del DS 44: IRL, Reglamento Interno, Procedimiento de
-// Trabajo Seguro…), con los mismos campos que "Subir documento" allí, que
+// Trabajo Seguro…), como los que se suben allí con "Subir documento", que
 // además queda asignado a esta persona para que lo firme. Se registra en la
 // obra de la ficha: ahí lo encuentra el repositorio y cuenta en su onboarding.
 

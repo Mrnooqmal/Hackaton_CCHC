@@ -368,7 +368,7 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
 
 - [ ] **8.17** `[J][P][S]` Como desarrollador quiero navegar el repositorio DS44 (secciones del FUF), para validar la búsqueda.
   - [ ] "Buscar documento o ítem" y el filtro por estado funcionan.
-  - [ ] "Ver detalles" abre el panel del documento: archivo, firmantes ("ver firmantes"), versiones y constancias.
+  - [ ] "Ver detalles" abre el panel lateral "Detalle del documento": archivo, firmantes ("ver firmantes"), versiones y constancias.
   - [ ] "Ver archivo" y "Descargar archivo" funcionan.
 
 - [ ] **8.18** `[J][P]` Como desarrollador quiero abrir el reporte imprimible del FUF, para validar la exportación.
@@ -389,13 +389,17 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
 ## 9. Repositorio de documentos, visor y lectura en voz alta
 
 - [ ] **9.1** `[A][J][P]` Como desarrollador quiero subir un documento al repositorio, para validar la carga general.
-  - [ ] "Subir documento" abre el formulario: Tipo de documento, Título, Descripción y Archivo.
-  - [ ] Sin un campo obligatorio no deja guardar; "Cancelar" cierra el formulario.
-  - [ ] Se puede subir a la empresa, a la obra o a una persona, y el documento aparece en la pestaña correspondiente.
+  - [ ] "Subir documento" aparece solo dentro de Documentos de obra y Repositorio general, y abre el panel lateral: archivo, Título, Tipo de documento, Descripción (opcional) y Firmantes (opcional).
+  - [ ] El título viene con el nombre del archivo; si se cambia y luego se elige otro archivo, no se pisa.
+  - [ ] Sin un campo obligatorio no deja subir y dice cuál falta; "Cancelar" cierra el panel.
+  - [ ] El documento queda en la carpeta desde la que se subió.
+  - [ ] Con firmantes elegidos, la fila dice "0 de N firmas" y a cada persona le llega el aviso a su bandeja y el documento, con su descripción, a Mis firmas, aunque tenga otra obra elegida.
+  - [ ] Esa persona lo abre y lo firma con su PIN; sale de sus pendientes y la fila pasa a "1 de N firmas".
+  - [ ] Si falla pedir las firmas, el documento no se pierde: "Pedir firmas" reintenta sin subirlo dos veces.
   - [ ] Valen los mismos límites de tamaño y tipo que en 8.3.
 
 - [ ] **9.2** `[Todos]` Como desarrollador quiero previsualizar y descargar un documento, para validar el visor.
-  - [ ] "Previsualizar" abre el visor con PDF, imágenes y documentos de Office.
+  - [ ] Tocar un documento, o "Ver", abre el visor con PDF, imágenes y documentos de Office.
   - [ ] "Descargar" o "Descargar archivo" baja el archivo original con su nombre.
   - [ ] Cerrar el visor con la X o con Escape funciona.
 
@@ -411,7 +415,8 @@ Cada caso es una historia de usuario con sus criterios de aceptación. Marca `[x
   - [ ] Después de publicar una nueva versión (8.5 o 9.7), "Escuchar" lee el texto del archivo nuevo.
 
 - [ ] **9.5** `[Todos]` Como desarrollador quiero buscar y filtrar en el repositorio, para validar la navegación.
-  - [ ] Las pestañas son Repositorio general, DS44 · Cumplimiento, Documentos de empresa, de obra y de personas, Registros y actividades, Mis documentos y Otros.
+  - [ ] Arriba va DS44 · Cumplimiento con el avance de la obra, el mismo que muestra adentro; debajo, las carpetas con cuánto hay en cada una.
+  - [ ] Dentro de cualquier carpeta, la flecha "Volver" regresa a la raíz; desde una búsqueda, a la carpeta en la que se estaba.
   - [ ] Los alcances Empresa, Esta obra, General y Personal filtran bien.
   - [ ] "Buscar en todo el repositorio…" y "Limpiar búsqueda" funcionan; sin coincidencias aparece "Sin resultados".
   - [ ] Un trabajador solo ve sus documentos asignados.

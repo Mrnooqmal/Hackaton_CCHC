@@ -108,7 +108,7 @@ export const ANCLAS = {
     },
     repositorio: {
         carpetas: 'Carpetas del repositorio',
-        subir: 'Botón Subir documento',
+        subir: 'Carpeta Documentos de obra; dentro de ella y de Repositorio general, el botón Subir documento (solo con permiso)',
         ambito: 'Pestañas General y Personal (o solo Mis documentos)',
         buscar: 'Buscador de todo el repositorio',
         ds44: 'Carpeta DS44 · Cumplimiento (solo en General, para quien lo ve)',

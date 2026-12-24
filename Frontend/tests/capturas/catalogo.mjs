@@ -99,7 +99,7 @@ export const CAPTURAS = [
     { archivo: 'actividades/reporte', quien: 'admin', ruta: '/activities', pasos: seguidos(clic(texto(TEXTOS.charla)), clic(boton('Ver reporte')), async (p) => { await p.waitForTimeout(3000); }), ver: 'Descargar', marcar: (p) => p.getByRole('button', { name: 'Descargar', exact: true }) },
 
     { archivo: 'documentos/repositorio', quien: 'admin', ruta: '/documents-repository', ver: 'DS44 · Cumplimiento', marcar: pestana(/General/) },
-    { archivo: 'documentos/subir', quien: 'admin', ruta: '/documents-repository', pasos: clic(boton('Subir documento')), ver: /tipo de documento/i, marcar: texto(/tipo de documento/i) },
+    { archivo: 'documentos/subir', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(boton(/^Documentos de obra/)), clic(boton('Subir documento'))), ver: /tipo de documento/i, marcar: texto(/tipo de documento/i) },
     { archivo: 'documentos/ds44', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ }))), ver: 'Exportar FUF', marcar: (p) => p.getByPlaceholder(/Buscar documento o ítem/) },
     { archivo: 'documentos/detalle', quien: 'admin', ruta: '/documents-repository', pasos: seguidos(clic(texto('DS44 · Cumplimiento')), clic((p) => p.getByRole('button', { name: /Identificación de peligros/ })), clic((p) => p.getByRole('button', { name: /detalle/i }).or(p.getByTitle(/detalle/i)).first())), ver: 'Acredita' },
     { archivo: 'documentos/nueva-version', quien: 'admin', ruta: obra, pasos: seguidos(temaMiper, clic(texto('Publicar nueva versión'))), ver: 'Motivo de la revisión', marcar: texto(/^Motivo/) },

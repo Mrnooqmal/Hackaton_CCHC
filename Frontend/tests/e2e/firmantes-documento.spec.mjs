@@ -269,3 +269,32 @@ test('Nueva versión: incluir a personas de otras obras no suma a nadie por su c
     await expect(mario).not.toBeChecked();
     await expect(panel(page)).toContainText('La firman 2 personas');
 });
+
+test('DS44: cada archivo va dentro de su requisito, y al cambiar de sección la lista parte desde arriba', async ({ page }) => {
+    const requisitos = REQUISITOS.map((r) => (r.titulo === CARGAR ? { ...r, tipos: ['PROCEDIMIENTO_TRABAJO'] } : r));
+    await preparar(page, { requisitos, documentos: [vigente([])] });
+    await abrirRepositorio(page);
+    const secciones = page.getByRole('navigation', { name: 'Secciones del FUF' });
+    const archivos = page.getByRole('group', { name: `Documentos de ${CARGAR}` }).first();
+    await expect(archivos).toContainText('Procedimiento en altura');
+    await archivos.getByRole('button', { name: 'Ver detalles' }).click();
+    // El detalle es el panel lateral de siempre. Lo que se abre desde él va encima, y Escape cierra de a uno.
+    const detalle = page.getByRole('dialog', { name: 'Detalle del documento' });
+    await expect(detalle).toContainText('Procedimiento en altura');
+    await detalle.getByRole('button', { name: 'Nueva versión' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(detalle).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(detalle).toHaveCount(0);
+    await expect(archivos.getByRole('button', { name: 'Ver detalles' })).toBeFocused();
+
+    // La lista corre con la página y las secciones siguen a la vista.
+    await secciones.getByRole('button', { name: /Programa de Trabajo/ }).click();
+    await page.locator('.rd-item').last().scrollIntoViewIfNeeded();
+    const otra = secciones.getByRole('button', { name: /Identificación de peligros/ });
+    await expect(otra).toBeInViewport();
+    await otra.click();
+    await expect(page.getByRole('heading', { name: /Identificación de peligros/ })).toBeInViewport({ ratio: 1 });
+});

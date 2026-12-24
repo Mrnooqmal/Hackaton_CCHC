@@ -8,8 +8,8 @@
     "huella": "70336f7316afa260065b2b1dfd99f58a837c50269bd4c448b8171b0473072a45"
   },
   "encontrar-documentos": {
-    "version": 2,
-    "huella": "98cd38d0abe58b757b6d384d289ef7c17955c24d47b112386782a11827b98a5e"
+    "version": 3,
+    "huella": "6a561372f8fb3a98e655dcde40c7f37c95c9fcacbf1594ef03ede1045ede418e"
   },
   "gestionar-incidentes": {
     "version": 2,
@@ -40,7 +40,7 @@
     "huella": "6e2d13408ae8b8f7a007aa8bde83aad6c3d28b3ad72258fee6094e55c325865e"
   },
   "subir-documentos": {
-    "version": 1,
-    "huella": "f1d52bd05b8c95a6eb69eee1d8a0a453133e26430c5d657ea99cfdd0644d6bf5"
+    "version": 2,
+    "huella": "d1c6b89ada50b0da6c715034bb9885de9e4e300305da2ce98495abbb34cf5e59"
   }
 }

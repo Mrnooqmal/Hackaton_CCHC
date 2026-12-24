@@ -53,7 +53,7 @@ async function openPreview(page, name, body) {
     });
     await page.goto('/documents-repository');
     await page.getByPlaceholder('Buscar en todo el repositorio…').fill('prueba');
-    await page.getByTitle('Previsualizar').first().click();
+    await page.getByRole('button', { name: 'Archivo de prueba', exact: true }).click();
 }
 
 test('an Excel file is shown as a table, with its sheets', async ({ page }, info) => {

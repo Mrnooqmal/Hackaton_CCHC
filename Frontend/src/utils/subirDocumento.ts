@@ -1,4 +1,4 @@
-import { documentsApi } from '../api/documents.api';
+import { documentsApi, type Document } from '../api/documents.api';
 import { uploadsApi } from '../api/uploads.api';
 
 /**
@@ -9,7 +9,7 @@ import { uploadsApi } from '../api/uploads.api';
  * motor de completitud los busca por ese tipo. Guardarlos fuera del repositorio
  * los volvería invisibles para el formulario.
  *
- * Devuelve el `documentId`, o lanza con el motivo. No valida el contenido del
+ * Devuelve el documento creado, o lanza con el motivo. No valida el contenido del
  * archivo: que acredite lo que dice es responsabilidad de quien lo sube.
  */
 /**
@@ -25,12 +25,12 @@ export type CategoriaEvidencia =
     | 'documentos' | 'evidencia' | 'evaluaciones' | 'epp' | 'registros-indicadores'
     | 'estructura-preventiva' | 'actas-cphs' | 'acuerdos-cphs' | 'programa-cphs';
 
-export async function subirComoDocumento({
-    file, tipo, titulo, tenantId, obraId = null, categoria = 'documentos', fecha = null, fechaCaducidad = null,
-}: {
+export interface DocumentoPorSubir {
     file: File;
     tipo: string;
     titulo: string;
+    /** La lee quien lo recibe para firmar, en Mis firmas. */
+    descripcion?: string;
     tenantId: string;
     obraId?: string | null;
     categoria?: CategoriaEvidencia;
@@ -38,7 +38,14 @@ export async function subirComoDocumento({
     fecha?: string | null;
     /** Hasta cuándo vale (YYYY-MM-DD); null = sin caducidad. */
     fechaCaducidad?: string | null;
-}): Promise<string> {
+    /** Carpeta del repositorio en la que queda; por defecto, la evidencia de la obra o de la empresa. */
+    clasificacion?: 'obra' | 'empresa' | 'repositorio';
+}
+
+export async function subirDocumento({
+    file, tipo, titulo, descripcion, tenantId, obraId = null, categoria = 'documentos', fecha = null, fechaCaducidad = null,
+    clasificacion = obraId ? 'obra' : 'empresa',
+}: DocumentoPorSubir): Promise<Document> {
     if (!tenantId) throw new Error('Sin empresa activa.');
 
     const subida = await uploadsApi.uploadFile(file, categoria, tenantId, tenantId);
@@ -49,12 +56,13 @@ export async function subirComoDocumento({
     const doc = await documentsApi.create({
         tipo,
         titulo,
+        descripcion: descripcion || undefined,
         empresaId: tenantId,
         obraId: obraId || undefined,
         // Evidencia de la obra o de la empresa, no un documento diario: sin esto
         // el backend la guardaba como 'diario' y la obra, que lista los de
         // clasificación 'obra', no la mostraba aunque el motor sí la contaba.
-        clasificacion: obraId ? 'obra' : 'empresa',
+        clasificacion,
         fecha: fecha || undefined,
         fechaCaducidad: fechaCaducidad || undefined,
         archivoUrl: subida.data.url,
@@ -63,5 +71,8 @@ export async function subirComoDocumento({
     if (!doc.success || !doc.data?.documentId) {
         throw new Error(doc.error || 'No se pudo registrar el documento.');
     }
-    return doc.data.documentId;
+    return doc.data;
 }
+
+/** Igual que `subirDocumento`, para quien solo necesita el `documentId`. */
+export const subirComoDocumento = async (documento: DocumentoPorSubir): Promise<string> => (await subirDocumento(documento)).documentId;

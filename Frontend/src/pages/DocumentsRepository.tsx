@@ -1,68 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-    FiFileText,
-    FiFolder,
-    FiSearch,
-    FiUpload,
-    FiDownload,
-    FiFile,
-    FiX,
-    FiUsers,
-    FiEye,
-    FiChevronRight,
-    FiHome,
-    FiShield,
-    FiCalendar,
-    FiArchive,
-    FiUser,
-    FiAlertTriangle
-} from 'react-icons/fi';
-import { documentsApi, uploadsApi, tenantsApi, type Document } from '../api/client';
+import { useEffect, useMemo, useState } from 'react';
+import { FiArrowLeft, FiFolder, FiSearch, FiUpload, FiX, FiUser } from 'react-icons/fi';
+import { documentsApi, uploadsApi, tenantsApi } from '../api/client';
 import { abrirDocumentoFirmable } from '../utils/documentoFirmado';
 import { useAuth } from '../context/AuthContext';
 import { useObraContext } from '../context/ObraContext';
 import RepositorioDs44 from '../components/obra/RepositorioDs44';
 import CarpetaIncidentes from '../components/repositorio/CarpetaIncidentes';
+import ListaDeCarpetas from '../components/repositorio/ListaDeCarpetas';
 import ListaDeCasos from '../components/repositorio/ListaDeCasos';
+import ListaDeDocumentos from '../components/repositorio/ListaDeDocumentos';
+import RepositorioSkeleton from '../components/repositorio/RepositorioSkeleton';
+import SubirDocumento from '../components/repositorio/SubirDocumento';
+import { useAvanceFuf } from '../hooks/useAvanceFuf';
 import { useCasosDeLaObra } from '../hooks/useCasosDeLaObra';
+import { admiteSubida, FOLDER_ORDER, FOLDERS, folderOf, type FolderKey, type RepoDocument } from '../utils/carpetasDelRepositorio';
 import { buscarCasos } from '../utils/casosDelRepositorio';
 import { plural } from '../utils/plural';
 import { AMBITO as AMBITO_FUF } from '../utils/estructuraPreventiva';
 import { PERMISSIONS } from '../permissions';
 import { useToast } from '../context/ToastContext';
-import { AlertBanner, Select, PageHeader, SegmentedControl, LoadingSpinner } from '../components/ui';
+import { AlertBanner, PageHeader, SegmentedControl, LoadingSpinner } from '../components/ui';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
-
-// ── Carpetas del repositorio ──────────────────────────────────────────────
-// Cada documento se ubica en una carpeta según su clasificación / fase.
-type FolderKey = 'empresa' | 'obra' | 'ds44' | 'incidentes' | 'repositorio' | 'diario' | 'trabajador' | 'otros';
-
-const FOLDERS: Record<FolderKey, { label: string; icon: typeof FiFolder; color: string }> = {
-    empresa:     { label: 'Documentos de empresa',   icon: FiArchive,  color: '#0ea5e9' },
-    obra:        { label: 'Documentos de obra',      icon: FiHome,     color: '#006edc' },
-    ds44:        { label: 'DS44 · Cumplimiento',     icon: FiShield,   color: '#10b981' },
-    incidentes:  { label: 'Incidentes y hallazgos',  icon: FiAlertTriangle, color: '#ef4444' },
-    repositorio: { label: 'Repositorio general',     icon: FiFolder,   color: '#8b5cf6' },
-    diario:      { label: 'Registros y actividades', icon: FiCalendar, color: '#f59e0b' },
-    trabajador:  { label: 'Documentos de personas',  icon: FiUsers,    color: '#ec4899' },
-    otros:       { label: 'Otros',                   icon: FiFile,     color: '#64748b' },
-};
-const FOLDER_ORDER: FolderKey[] = ['empresa', 'obra', 'ds44', 'incidentes', 'repositorio', 'diario', 'trabajador', 'otros'];
-
-const folderOf = (doc: { clasificacion?: string; fase?: string }): FolderKey => {
-    if (doc.clasificacion === 'empresa') return 'empresa';
-    if (doc.fase) return 'ds44';
-    switch (doc.clasificacion) {
-        case 'obra': return 'obra';
-        case 'repositorio': return 'repositorio';
-        case 'diario': return 'diario';
-        case 'trabajador': return 'trabajador';
-        default: return 'otros';
-    }
-};
+import '../css/repositorio.css';
 
 // Documentos corporativos (1 para todas las obras) que se suben en Onboarding.
 // Se inyectan en el repositorio como carpeta "Documentos de empresa".
@@ -84,16 +46,6 @@ const extractEmpresaDocs = (cargos: any[]):{ tipo: string; fileKey: string; nomb
         }
     }
     return out;
-};
-
-type RepoDocument = Document & {
-    clasificacion?: string;
-    fase?: string;
-    obraId?: string | null;
-    creatorName?: string | null;
-    createdBy?: string | null;
-    archivoNombre?: string | null;
-    s3Key?: string | null;
 };
 
 export default function DocumentsRepository() {
@@ -118,18 +70,9 @@ export default function DocumentsRepository() {
     // (1, 50) que no viven en ninguna faena, así que no basta con el de la obra.
     const [ambitoFuf, setAmbitoFuf] = useState<'empresa' | 'obra'>('obra');
 
+    const tenantId = user?.tenantId || localStorage.getItem('tenant_id') || '';
     const canUpload = hasPermission(PERMISSIONS.REPOSITORIO_SUBIR);
-    const [showUploadForm, setShowUploadForm] = useState(false);
-    const [creating, setCreating] = useState(false);
-    const [uploading, setUploading] = useState(false);
-    const [selectedFile, setSelectedFile] = useState<File | null>(null);
-    const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-    const [newDoc, setNewDoc] = useState({
-        tipo: '',
-        titulo: '',
-        descripcion: ''
-    });
+    const [subiendo, setSubiendo] = useState(false);
 
     useEffect(() => {
         if (!canViewGeneral) {
@@ -151,7 +94,6 @@ export default function DocumentsRepository() {
 
         setLoading(true);
         try {
-            const tenantId = user?.tenantId || localStorage.getItem('tenant_id') || '';
             const [res, cargosRes] = await Promise.all([
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 documentsApi.list({ obraId: selectedObraId } as any),
@@ -172,7 +114,6 @@ export default function DocumentsRepository() {
                 documentId: `empresa-${d.tipo}`,
                 tipo: d.tipo,
                 titulo: EMPRESA_DOC_TITLES[d.tipo] || d.tipo,
-                descripcion: 'Documento de empresa · aplica a todas las obras',
                 clasificacion: 'empresa',
                 archivoUrl: d.fileKey,
                 s3Key: d.fileKey,
@@ -231,144 +172,51 @@ export default function DocumentsRepository() {
     /** Sin obra seleccionada solo el ámbito empresa es evaluable. */
     const ambitoEfectivo: 'empresa' | 'obra' = selectedObraId ? ambitoFuf : 'empresa';
 
+    /** Se sube desde dentro de la carpeta en la que queda el documento. */
+    const puedeSubir = canUpload && Boolean(selectedObraId) && activeScope === 'general';
+
     /**
-     * Carpetas de la raíz.
-     *
-     * DS44 aparece SIEMPRE, con conteo 0 si corresponde. No es una carpeta de
-     * archivos: es el formulario de fiscalización. Esconderla mientras está vacía
-     * la volvía inalcanzable justo cuando más sirve, que es para ver qué falta.
+     * Carpetas de la raíz: las que tienen algo, y siempre
+     * - DS44, que no es una carpeta de archivos sino el formulario de
+     *   fiscalización: esconderla vacía la volvía inalcanzable justo cuando más
+     *   sirve, que es para ver qué falta;
+     * - las dos en las que se sube, para quien puede: ahí se sube el primero.
      */
     const carpetasVisibles = useMemo(
-        () => FOLDER_ORDER.filter((k) => folderCounts[k] || (k === 'ds44' && puedeVerFuf) || (k === 'incidentes' && puedeVerIncidentes)),
-        [folderCounts, puedeVerFuf, puedeVerIncidentes]
+        () => FOLDER_ORDER.filter((k) => folderCounts[k] || (k === 'ds44' && puedeVerFuf) || (k === 'incidentes' && puedeVerIncidentes) || (puedeSubir && admiteSubida(k))),
+        [folderCounts, puedeVerFuf, puedeVerIncidentes, puedeSubir]
     );
+
+    const cuentaDe = (k: FolderKey) => (k === 'incidentes' && puedeVerIncidentes
+        ? contadorDeCasos()
+        : folderCounts[k] ? plural(folderCounts[k], 'documento', 'documentos') : 'Sin documentos');
 
     // Documentos visibles: al buscar se aplana todo el scope; si no, se filtra por
     // la carpeta abierta. La raíz (sin carpeta, sin búsqueda) muestra carpetas.
+    // Del más nuevo al más antiguo.
     const visibleDocuments = useMemo(() => {
-        const term = searchTerm.toLowerCase();
+        const term = searchTerm.trim().toLowerCase();
         return scopeDocuments.filter((doc) => {
             if (!isSearching && openFolder && folderOf(doc) !== openFolder) return false;
             if (!term) return true;
             return doc.titulo.toLowerCase().includes(term)
                 || (doc.descripcion || '').toLowerCase().includes(term)
                 || (doc.archivoNombre || '').toLowerCase().includes(term);
-        });
+        }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     }, [scopeDocuments, openFolder, searchTerm, isSearching]);
 
     const showFolders = !isSearching && !openFolder;
 
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0] || null;
-        if (!file) return;
+    const avanceFuf = useAvanceFuf(tenantId, selectedObraId, puedeVerFuf && showFolders);
 
-        if (file.size > 10 * 1024 * 1024) {
-            toast.error('El archivo supera los 10MB');
-            return;
-        }
-
-        setSelectedFile(file);
+    const abrirCarpeta = (k: FolderKey) => {
+        // El avance de la raíz es el de la obra: el formulario se abre en ese ámbito.
+        if (k === 'ds44') setAmbitoFuf('obra');
+        setOpenFolder(k);
     };
 
-    const uploadFile = async (): Promise<string | null> => {
-        if (!selectedFile) return null;
-
-        setUploading(true);
-        try {
-            const urlRes = await uploadsApi.getUploadUrl({
-                archivo: selectedFile, fileName: selectedFile.name,
-                fileType: selectedFile.type,
-                fileSize: selectedFile.size,
-                categoria: 'documentos'
-            });
-
-            if (!urlRes.success || !urlRes.data) {
-                throw new Error(urlRes.error || 'Error obteniendo URL');
-            }
-
-            const uploadRes = await fetch(urlRes.data.uploadUrl, {
-                method: 'PUT',
-                body: selectedFile,
-                headers: urlRes.data.uploadHeaders
-            });
-
-            if (!uploadRes.ok) {
-                throw new Error('Error subiendo archivo');
-            }
-
-            await uploadsApi.confirmUpload({
-                fileKey: urlRes.data.fileKey,
-                fileName: selectedFile.name,
-                fileType: selectedFile.type,
-                fileSize: selectedFile.size
-            });
-
-            return urlRes.data.fileKey;
-        } catch (err) {
-            console.error('Upload error:', err);
-            toast.error('No se pudo subir el archivo');
-            return null;
-        } finally {
-            setUploading(false);
-        }
-    };
-
-    const resetUploadForm = () => {
-        setNewDoc({ tipo: '', titulo: '', descripcion: '' });
-        setSelectedFile(null);
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
-    };
-
-    const handleCreateDocument = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!selectedObraId) return;
-        if (!newDoc.tipo || !newDoc.titulo) {
-            toast.warning('Completa tipo y titulo');
-            return;
-        }
-        if (!selectedFile) {
-            toast.warning('Selecciona un archivo');
-            return;
-        }
-
-        setCreating(true);
-        try {
-            const fileKey = await uploadFile();
-            if (!fileKey) {
-                setCreating(false);
-                return;
-            }
-
-            const response = await documentsApi.create({
-                tipo: newDoc.tipo,
-                titulo: newDoc.titulo,
-                descripcion: newDoc.descripcion,
-                archivoUrl: fileKey,
-                archivoNombre: selectedFile?.name || undefined,
-                obraId: selectedObraId,
-                clasificacion: 'repositorio',
-                createdBy: user?.personaId || user?.userId,
-                creatorName: user ? `${user.nombre} ${user.apellido || ''}`.trim() : undefined
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            } as any);
-
-            if (response.success && response.data) {
-                toast.success('Documento agregado al repositorio');
-                setDocuments(prev => [response.data as RepoDocument, ...prev]);
-                setShowUploadForm(false);
-                resetUploadForm();
-            } else {
-                toast.error(response.error || 'Error al crear documento');
-            }
-        } catch (err) {
-            console.error('Error creating repository doc:', err);
-            toast.error('No se pudo crear el documento');
-        } finally {
-            setCreating(false);
-        }
-    };
+    /** Un paso atrás: de la búsqueda a donde se estaba, y de una carpeta a la raíz. */
+    const volver = () => (isSearching ? setSearchTerm('') : setOpenFolder(null));
 
     const [preview, setPreview] = useState<{ url: string | null; name: string; doc: RepoDocument } | null>(null);
 
@@ -406,21 +254,15 @@ export default function DocumentsRepository() {
         }
     };
 
-    const formatDate = (value?: string | null) => {
-        if (!value) return '-';
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return value;
-        return date.toLocaleDateString('es-CL');
-    };
-
     const switchScope = (scope: 'general' | 'personal') => {
         setActiveScope(scope);
         setOpenFolder(null);
         setSearchTerm('');
     };
 
-    const generalCount = generalDocuments.length;
-    const personalCount = personalDocuments.length;
+    // Mientras carga no se cuenta: un cero se leería como dato.
+    const generalCount = loading ? undefined : generalDocuments.length;
+    const personalCount = loading ? undefined : personalDocuments.length;
 
     return (
         <>
@@ -433,7 +275,9 @@ export default function DocumentsRepository() {
                 <PageHeader
                     banner
                     title="Repositorio de documentos"
-                    description="Documentos organizados por carpetas: base, registros y los asignados a cada persona. La carpeta DS44 no es una carpeta de archivos, es el formulario de fiscalización."
+                    description={canViewGeneral
+                        ? 'Los documentos de la obra y de la empresa, ordenados por carpeta.'
+                        : 'Los documentos que te asignaron, ordenados por carpeta.'}
                     tabs={selectedObraId ? (
                         canViewGeneral
                             ? [
@@ -448,13 +292,6 @@ export default function DocumentsRepository() {
                     onTabChange={(id) => switchScope(id as 'general' | 'personal')}
                     tabsLabel="Ámbito del repositorio"
                     tabsAncla={ancla('repositorio.ambito')}
-                    actions={
-                        canUpload && selectedObraId && hay ? (
-                            <button className="btn btn-primary" onClick={() => setShowUploadForm((prev) => !prev)} {...ancla('repositorio.subir')}>
-                                <FiUpload /> Subir documento
-                            </button>
-                        ) : undefined
-                    }
                 />
 
                 {!selectedObraId && (
@@ -466,137 +303,41 @@ export default function DocumentsRepository() {
                     />
                 )}
 
-                {showUploadForm && canUpload && selectedObraId && hay && (
-                    <div className="card mb-6" style={{ padding: 'var(--space-5)' }}>
-                        <form onSubmit={handleCreateDocument}>
-                            <div className="grid grid-cols-2" style={{ gap: 'var(--space-4)' }}>
-                                <div className="form-group">
-                                    <label className="form-label">Tipo de Documento *</label>
-                                    <Select
-                                        ariaLabel="Tipo de documento"
-                                        placeholder="Selecciona un tipo"
-                                        searchable
-                                        value={newDoc.tipo}
-                                        onChange={(v) => setNewDoc(prev => ({ ...prev, tipo: v }))}
-                                        options={Object.entries(documentTypes).map(([key, label]) => ({ value: key, label: label as string }))}
-                                    />
-                                </div>
-                                <div className="form-group">
-                                    <label className="form-label">Titulo *</label>
-                                    <input
-                                        className="form-input"
-                                        value={newDoc.titulo}
-                                        onChange={(e) => setNewDoc(prev => ({ ...prev, titulo: e.target.value }))}
-                                        required
-                                    />
-                                </div>
-                            </div>
-                            <div className="form-group">
-                                <label className="form-label">Descripcion</label>
-                                <textarea
-                                    className="form-input"
-                                    rows={3}
-                                    value={newDoc.descripcion}
-                                    onChange={(e) => setNewDoc(prev => ({ ...prev, descripcion: e.target.value }))}
-                                />
-                            </div>
-                            <div className="form-group">
-                                <label className="form-label">Archivo *</label>
-                                <div
-                                    className="file-upload-area"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    style={{
-                                        border: '2px dashed var(--surface-border)',
-                                        borderRadius: 'var(--radius-lg)',
-                                        padding: 'var(--space-5)',
-                                        textAlign: 'center',
-                                        cursor: 'pointer',
-                                        background: 'var(--surface-elevated)'
-                                    }}
-                                >
-                                    <input
-                                        ref={fileInputRef}
-                                        type="file"
-                                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
-                                        onChange={handleFileSelect}
-                                        style={{ display: 'none' }}
-                                    />
-                                    {selectedFile ? (
-                                        <div className="flex items-center justify-center gap-2">
-                                            <FiFile size={18} />
-                                            <span className="font-semibold">{selectedFile.name}</span>
-                                            <button
-                                                type="button"
-                                                className="btn btn-ghost btn-icon btn-sm"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setSelectedFile(null);
-                                                    if (fileInputRef.current) fileInputRef.current.value = '';
-                                                }}
-                                            >
-                                                <FiX />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <div className="text-muted">
-                                            <FiUpload size={28} style={{ marginBottom: '8px' }} />
-                                            <div>Selecciona un archivo (max 10MB)</div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex gap-3" style={{ justifyContent: 'flex-end' }}>
-                                <button type="button" className="btn btn-secondary" onClick={() => { setShowUploadForm(false); resetUploadForm(); }} disabled={creating || uploading}>
-                                    Cancelar
-                                </button>
-                                <button type="submit" className="btn btn-primary" disabled={creating || uploading}>
-                                    {creating ? 'Subiendo...' : 'Guardar'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                )}
-
-                {/* ── Toolbar: breadcrumb + búsqueda ──
+                {/* ── Dónde se está, buscador y subir ──
                     También sin obra: la carpeta DS44 se puede abrir a nivel empresa,
-                    y sin migas no habría forma de volver a la raíz. */}
+                    y sin el camino no habría forma de volver a la raíz. */}
                 {(selectedObraId || puedeVerFuf) && (
-                    <div className="repo-toolbar">
-                        <div className="repo-breadcrumb">
-                            <button
-                                className="repo-crumb"
-                                onClick={() => { setOpenFolder(null); setSearchTerm(''); }}
-                                disabled={showFolders}
-                            >
-                                <FiFolder size={14} /> {activeScope === 'personal' ? 'Personal' : 'General'}
-                            </button>
-                            {!isSearching && openFolder && (
+                    <div className="repo-barra">
+                        <div className="repo-donde">
+                            {showFolders ? <h2>Carpetas</h2> : (
                                 <>
-                                    <FiChevronRight size={13} className="repo-crumb-sep" />
-                                    <span className="repo-crumb repo-crumb--current">{FOLDERS[openFolder].label}</span>
-                                </>
-                            )}
-                            {isSearching && (
-                                <>
-                                    <FiChevronRight size={13} className="repo-crumb-sep" />
-                                    <span className="repo-crumb repo-crumb--current">Resultados de búsqueda</span>
+                                    <button type="button" className="repo-volver" onClick={volver} aria-label="Volver" title="Volver">
+                                        <FiArrowLeft size={18} aria-hidden="true" />
+                                    </button>
+                                    <h2>{isSearching || !openFolder ? 'Resultados de la búsqueda' : FOLDERS[openFolder].label}</h2>
                                 </>
                             )}
                         </div>
-                        <div className="repo-search" {...ancla('repositorio.buscar')}>
-                            <FiSearch className="repo-search-icon" size={15} />
+                        <div className="tbar-search" {...ancla('repositorio.buscar')}>
+                            <FiSearch size={15} aria-hidden="true" />
                             <input
                                 type="text"
+                                aria-label="Buscar en todo el repositorio"
                                 placeholder="Buscar en todo el repositorio…"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                             {searchTerm && (
-                                <button className="repo-search-clear" onClick={() => setSearchTerm('')} aria-label="Limpiar búsqueda">
-                                    <FiX size={14} />
+                                <button type="button" className="repo-limpiar" onClick={() => setSearchTerm('')} aria-label="Limpiar búsqueda">
+                                    <FiX size={16} />
                                 </button>
                             )}
                         </div>
+                        {puedeSubir && hay && !loading && !sinDatos && !isSearching && admiteSubida(openFolder) && (
+                            <button type="button" className="btn btn-primary" aria-label="Subir documento" onClick={() => setSubiendo(true)} {...ancla('repositorio.subir')}>
+                                <FiUpload aria-hidden="true" /> <span>Subir<span className="repo-subir-que"> documento</span></span>
+                            </button>
+                        )}
                     </div>
                 )}
 
@@ -604,11 +345,7 @@ export default function DocumentsRepository() {
                     <SinConexion detalle="Los documentos de la obra se cargan cuando vuelva la señal." />
                 )}
 
-                {loading && (
-                    <div className="flex items-center justify-center" style={{ height: '240px' }}>
-                        <div className="spinner" />
-                    </div>
-                )}
+                {loading && <RepositorioSkeleton conFormulario={puedeVerFuf} />}
 
                 {/* ── Carpeta DS44: el formulario seccionado ──
                     Es una VISTA sobre los documentos que ya viven en su módulo dueño,
@@ -621,6 +358,7 @@ export default function DocumentsRepository() {
                         {selectedObraId && (
                             <div className="ds44-filtros" style={{ marginBottom: 'var(--space-4)' }}>
                                 <SegmentedControl
+                                    fullWidth={false}
                                     ariaLabel="Ámbito del formulario"
                                     value={ambitoFuf}
                                     onChange={(v) => setAmbitoFuf(v as 'empresa' | 'obra')}
@@ -636,7 +374,7 @@ export default function DocumentsRepository() {
                             las secciones del ámbito anterior. */}
                         <RepositorioDs44
                             key={ambitoEfectivo}
-                            tenantId={user?.tenantId || localStorage.getItem('tenant_id') || ''}
+                            tenantId={tenantId}
                             ambito={ambitoEfectivo === 'obra' ? AMBITO_FUF.OBRA : AMBITO_FUF.EMPRESA}
                             obraId={ambitoEfectivo === 'obra' ? selectedObraId : null}
                             onVerDocumento={(doc) => handlePreview(doc as RepoDocument)}
@@ -645,55 +383,28 @@ export default function DocumentsRepository() {
                     </>
                 )}
 
-                {/* ── Vista de carpetas (raíz) ── */}
+                {/* ── Las carpetas (raíz) ── */}
                 {!loading && !sinDatos && showFolders && carpetasVisibles.length > 0 && (
-                    <div className="repo-folder-grid" {...ancla('repositorio.carpetas')}>
-                        {carpetasVisibles.map((k) => {
-                            const f = FOLDERS[k];
-                            const Icon = f.icon;
-                            return (
-                                <button key={k} className="repo-folder" onClick={() => setOpenFolder(k)} {...(k === 'ds44' ? ancla('repositorio.ds44') : {})}>
-                                    <div className="repo-folder-icon" style={{ background: `${f.color}1a`, color: f.color }}>
-                                        <Icon size={22} />
-                                    </div>
-                                    <div className="repo-folder-info">
-                                        <div className="repo-folder-name">{f.label}</div>
-                                        <div className="repo-folder-count">
-                                            {k === 'incidentes'
-                                                ? contadorDeCasos()
-                                                : k === 'ds44' && !folderCounts[k]
-                                                    ? 'Formulario de fiscalización'
-                                                    : `${folderCounts[k] || 0} documento${folderCounts[k] === 1 ? '' : 's'}`}
-                                        </div>
-                                    </div>
-                                    <FiChevronRight className="repo-folder-arrow" size={18} />
-                                </button>
-                            );
-                        })}
-                    </div>
+                    <ListaDeCarpetas
+                        carpetas={carpetasVisibles}
+                        cuenta={cuentaDe}
+                        conFormulario={puedeVerFuf}
+                        avance={avanceFuf}
+                        puedeSubir={puedeSubir}
+                        onAbrir={abrirCarpeta}
+                    />
                 )}
 
                 {!loading && !sinDatos && enCarpetaIncidentes && <CarpetaIncidentes {...casosDeLaObra} />}
 
-                {/* ── Scope vacío ── */}
-                {/* Sin documentos pero con la carpeta DS44 presente, el mensaje no
-                    puede decir que no hay nada: la contradiría el formulario que sí
-                    está ahí arriba. */}
-                {!loading && !sinDatos && selectedObraId && showFolders && scopeDocuments.length === 0 && (
-                    carpetasVisibles.length > 0 ? (
-                        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-4)' }}>
-                            Todavía no hay documentos cargados en esta obra. El formulario de
-                            fiscalización ya muestra qué corresponde según la dotación.
-                        </p>
-                    ) : (
-                        <div className="repo-empty">
-                            <div className="repo-empty-icon"><FiFolder size={34} /></div>
-                            <h3>{activeScope === 'personal' ? 'Aún no tienes documentos asignados' : 'No hay documentos en esta obra'}</h3>
-                            <p>{activeScope === 'personal'
-                                ? 'Los documentos que se te asignen aparecerán aquí, organizados por carpeta.'
-                                : 'Sube un archivo o registra documentos DS44 para comenzar a poblar el repositorio.'}</p>
-                        </div>
-                    )
+                {!loading && !sinDatos && selectedObraId && showFolders && carpetasVisibles.length === 0 && (
+                    <div className="repo-empty">
+                        <div className="repo-empty-icon"><FiFolder size={32} /></div>
+                        <h3>{activeScope === 'personal' ? 'Aún no tienes documentos asignados' : 'No hay documentos en esta obra'}</h3>
+                        <p>{activeScope === 'personal'
+                            ? 'Los que te asignen aparecerán aquí, ordenados por carpeta.'
+                            : 'Los que se suban aparecerán aquí, ordenados por carpeta.'}</p>
+                    </div>
                 )}
 
                 {/* ── Lista de documentos (dentro de carpeta o búsqueda) ── */}
@@ -707,61 +418,34 @@ export default function DocumentsRepository() {
                     && (visibleDocuments.length > 0 || (casosEncontrados.length === 0 && !buscandoCasos)) && (
                     visibleDocuments.length === 0 ? (
                         <div className="repo-empty">
-                            <div className="repo-empty-icon"><FiFileText size={34} /></div>
-                            <h3>Sin resultados</h3>
-                            <p>{isSearching ? 'No encontramos documentos que coincidan con tu búsqueda.' : 'Esta carpeta no tiene documentos.'}</p>
+                            <div className="repo-empty-icon"><FiFolder size={32} /></div>
+                            {isSearching ? (
+                                <>
+                                    <h3>Sin resultados</h3>
+                                    <p>Ningún documento coincide con «{searchTerm.trim()}». Prueba con otra parte del nombre.</p>
+                                </>
+                            ) : (
+                                <>
+                                    <h3>Esta carpeta está vacía</h3>
+                                    {puedeSubir && admiteSubida(openFolder) && <p>{hay ? 'El primer documento que subas aparecerá aquí.' : 'Vas a poder subir documentos cuando vuelva la señal.'}</p>}
+                                </>
+                            )}
                         </div>
                     ) : (
-                        <div className="repo-doc-list">
-                            {visibleDocuments.map((doc) => {
-                                const typeLabel = documentTypes[doc.tipo] || doc.tipo;
-                                const fileKey = doc.s3Key || doc.archivoUrl;
-                                const assignmentCount = doc.asignaciones?.length || 0;
-                                const fk = folderOf(doc);
-                                return (
-                                    <div key={doc.documentId} className="repo-doc">
-                                        <div className="repo-doc-icon" style={{ color: FOLDERS[fk].color }}>
-                                            <FiFileText size={18} />
-                                        </div>
-                                        <div className="repo-doc-main">
-                                            <div className="repo-doc-title">{doc.titulo}</div>
-                                            <div className="repo-doc-meta">
-                                                <span className="badge badge-neutral">{typeLabel}</span>
-                                                {isSearching && (
-                                                    <span className="repo-doc-folder"><FiFolder size={11} /> {FOLDERS[fk].label}</span>
-                                                )}
-                                                <span>{doc.creatorName || 'Sistema'}</span>
-                                                <span>· {formatDate(doc.createdAt)}</span>
-                                                {assignmentCount > 0 && (
-                                                    <span>· <FiUsers size={11} /> {assignmentCount}</span>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div className="repo-doc-actions">
-                                            {fileKey ? (
-                                                <>
-                                                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => handlePreview(doc)} title="Previsualizar">
-                                                        <FiEye />
-                                                    </button>
-                                                    <button className="btn btn-ghost btn-icon btn-sm" onClick={() => handleDownload(doc)} title="Descargar">
-                                                        <FiDownload />
-                                                    </button>
-                                                </>
-                                            ) : (
-                                                <span className="text-xs text-muted">Sin archivo</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <ListaDeDocumentos
+                            documentos={visibleDocuments}
+                            tipos={documentTypes}
+                            conCarpeta={isSearching}
+                            onVer={handlePreview}
+                            onDescargar={handleDownload}
+                        />
                     )
                 )}
 
                 {!loading && !sinDatos && buscandoCasos && <LoadingSpinner label="Buscando en los casos…" />}
 
                 {!loading && !sinDatos && puedeVerIncidentes && isSearching && casosDeLaObra.error && (
-                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: 'var(--space-3)' }}>
+                    <p className="repo-nota">
                         No pudimos buscar en los casos de incidentes y hallazgos: {casosDeLaObra.error}
                     </p>
                 )}
@@ -773,102 +457,22 @@ export default function DocumentsRepository() {
                     </section>
                 )}
 
-                <style>{`
-                    .repo-toolbar {
-                        display: flex; align-items: center; justify-content: space-between;
-                        gap: var(--space-4); margin-bottom: var(--space-4); flex-wrap: wrap;
-                    }
-                    .repo-breadcrumb { display: flex; align-items: center; gap: 6px; min-width: 0; }
-                    .repo-crumb {
-                        display: inline-flex; align-items: center; gap: 6px;
-                        background: none; border: none; padding: 4px 8px; border-radius: var(--radius-sm);
-                        font-size: 0.85rem; font-weight: 600; color: var(--text-muted); cursor: pointer;
-                    }
-                    .repo-crumb:not(:disabled):hover { color: var(--primary-600); background: var(--surface-elevated); }
-                    .repo-crumb:disabled { cursor: default; }
-                    .repo-crumb--current { color: var(--text-primary); }
-                    .repo-crumb-sep { color: var(--surface-border); flex-shrink: 0; }
-
-                    .repo-search {
-                        position: relative; display: flex; align-items: center;
-                        flex: 1; max-width: 360px; min-width: 220px;
-                    }
-                    .repo-search-icon { position: absolute; left: 12px; color: var(--text-muted); pointer-events: none; }
-                    .repo-search input {
-                        width: 100%; padding: 9px 34px 9px 36px;
-                        border: 1px solid var(--surface-border); border-radius: var(--radius-md);
-                        background: var(--surface-card); font-size: 0.88rem; color: var(--text-primary);
-                    }
-                    .repo-search input:focus { outline: none; border-color: var(--primary-400); box-shadow: 0 0 0 3px var(--accent-tint); }
-                    .repo-search-clear {
-                        position: absolute; right: 8px; display: flex; padding: 4px;
-                        background: none; border: none; color: var(--text-muted); cursor: pointer; border-radius: 50%;
-                    }
-                    .repo-search-clear:hover { background: var(--surface-elevated); color: var(--text-primary); }
-
-                    .repo-folder-grid {
-                        display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-                        gap: var(--space-3);
-                    }
-                    .repo-folder {
-                        display: flex; align-items: center; gap: var(--space-3);
-                        padding: var(--space-4); text-align: left; cursor: pointer;
-                        background: var(--surface-card); border: 1px solid var(--surface-border);
-                        border-radius: var(--radius-lg); transition: all var(--transition-fast);
-                    }
-                    .repo-folder:hover { border-color: var(--primary-300); box-shadow: var(--shadow-md); transform: translateY(-1px); }
-                    .repo-folder-icon {
-                        width: 46px; height: 46px; border-radius: var(--radius-md);
-                        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-                    }
-                    .repo-folder-info { flex: 1; min-width: 0; }
-                    .repo-folder-name { font-weight: 700; font-size: 0.92rem; color: var(--text-primary); }
-                    .repo-folder-count { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
-                    .repo-folder-arrow { color: var(--text-muted); flex-shrink: 0; }
-
-                    .repo-doc-list {
-                        display: flex; flex-direction: column;
-                        border: 1px solid var(--surface-border); border-radius: var(--radius-lg); overflow: hidden;
-                        background: var(--surface-card);
-                    }
-                    .repo-doc {
-                        display: flex; align-items: center; gap: var(--space-3);
-                        padding: var(--space-3) var(--space-4);
-                        border-bottom: 1px solid var(--surface-border); transition: background var(--transition-fast);
-                    }
-                    .repo-doc:last-child { border-bottom: none; }
-                    .repo-doc:hover { background: var(--surface-elevated); }
-                    .repo-doc-icon {
-                        width: 38px; height: 38px; border-radius: var(--radius-md); flex-shrink: 0;
-                        display: flex; align-items: center; justify-content: center; background: var(--surface-elevated);
-                    }
-                    .repo-doc-main { flex: 1; min-width: 0; }
-                    .repo-doc-title { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-                    .repo-doc-meta {
-                        display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-                        font-size: 0.76rem; color: var(--text-muted); margin-top: 3px;
-                    }
-                    .repo-doc-folder { display: inline-flex; align-items: center; gap: 3px; color: var(--text-secondary); }
-                    .repo-doc-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-
-                    .repo-empty {
-                        text-align: center; padding: var(--space-10) var(--space-6);
-                        border: 1px dashed var(--surface-border); border-radius: var(--radius-lg);
-                    }
-                    .repo-empty-icon {
-                        width: 72px; height: 72px; border-radius: 50%; margin: 0 auto var(--space-4);
-                        background: var(--surface-elevated); color: var(--text-muted);
-                        display: flex; align-items: center; justify-content: center;
-                    }
-                    .repo-empty h3 { font-size: var(--text-lg); font-weight: 700; margin: 0 0 var(--space-2); }
-                    .repo-empty p { color: var(--text-muted); max-width: 420px; margin: 0 auto; font-size: 0.88rem; }
-
-                    @media (max-width: 560px) {
-                        .repo-toolbar { flex-direction: column; align-items: stretch; }
-                        .repo-search { max-width: none; }
-                    }
-                `}</style>
             </div>
+
+            {subiendo && selectedObraId && admiteSubida(openFolder) && (
+                <SubirDocumento
+                    carpeta={openFolder}
+                    tenantId={tenantId}
+                    obraId={selectedObraId}
+                    tipos={documentTypes}
+                    onCerrar={() => setSubiendo(false)}
+                    onSubido={(doc) => {
+                        setDocuments((prev) => [doc as RepoDocument, ...prev]);
+                        setSubiendo(false);
+                        toast.success(doc.asignaciones?.length ? `Documento subido. Se pidió la firma a ${plural(doc.asignaciones.length, 'persona', 'personas')}` : 'Documento subido');
+                    }}
+                />
+            )}
 
             <DocumentPreviewModal
                 isOpen={!!preview}

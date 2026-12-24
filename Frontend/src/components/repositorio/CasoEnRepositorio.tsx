@@ -10,6 +10,7 @@ export default function CasoEnRepositorio({ caso }: { caso: CasoResumen }) {
     const idCuerpo = useId();
     const estado = estadoDelCaso(caso);
     const incompleto = estado === 'Abierto' && caso.avance.cumplidos < caso.avance.total;
+    const datos = [estado, fechaDelCaso(caso), !caso.anonimizadoEl && avanceEnTexto(caso), !caso.anonimizadoEl && !caso.clasificado && 'Sin clasificar'].filter(Boolean).join(' · ');
 
     return (
         <div className="repo-caso">
@@ -20,17 +21,10 @@ export default function CasoEnRepositorio({ caso }: { caso: CasoResumen }) {
                 aria-controls={idCuerpo}
                 onClick={() => setAbierto((v) => !v)}
             >
-                <span className="repo-doc-icon" style={{ color: incompleto ? 'var(--warning-600)' : 'var(--text-muted)' }}>
-                    <FiAlertTriangle size={18} />
-                </span>
+                <FiAlertTriangle size={18} className="repo-doc-icon" style={incompleto ? { color: 'var(--danger-alerta)' } : undefined} aria-hidden="true" />
                 <span className="repo-doc-main">
                     <span className="repo-doc-title repo-caso-titulo">{tituloDelCaso(caso)}</span>
-                    <span className="repo-doc-meta">
-                        <span className={`badge ${estado === 'Abierto' ? 'badge-secondary' : 'badge-neutral'}`}>{estado}</span>
-                        <span>{fechaDelCaso(caso)}</span>
-                        {!caso.anonimizadoEl && <span>· {avanceEnTexto(caso)}</span>}
-                        {!caso.anonimizadoEl && !caso.clasificado && <span>· Sin clasificar</span>}
-                    </span>
+                    <span className="repo-doc-meta">{datos}</span>
                 </span>
                 <span className="repo-doc-actions">
                     {abierto ? <FiChevronDown size={18} /> : <FiChevronRight size={18} />}

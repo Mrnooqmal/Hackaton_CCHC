@@ -32,6 +32,7 @@ export default function CarpetaIncidentes({ casos, cargando, error, recargar }: 
         <>
             <div className="ds44-filtros" style={{ marginBottom: 'var(--space-4)' }}>
                 <SegmentedControl
+                    fullWidth={false}
                     ariaLabel="Clase de caso"
                     value={filtro}
                     onChange={(v) => setFiltro(v as FiltroDeCasos)}
@@ -44,7 +45,7 @@ export default function CarpetaIncidentes({ casos, cargando, error, recargar }: 
             </div>
             {visibles.length === 0 ? (
                 <div className="repo-empty">
-                    <div className="repo-empty-icon"><FiAlertTriangle size={34} /></div>
+                    <div className="repo-empty-icon"><FiAlertTriangle size={32} /></div>
                     <h3>Sin casos</h3>
                     <p>{VACIO[filtro]}</p>
                 </div>

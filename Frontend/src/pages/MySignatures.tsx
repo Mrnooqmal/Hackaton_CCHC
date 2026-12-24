@@ -55,6 +55,7 @@ type DocumentoAsignado = Omit<DocumentoApi, 'asignaciones'> & {
     createdBy?: string;
     creatorName?: string;
     articulo?: string;
+    clasificacion?: string;
     asignaciones?: Array<DocumentAssignment & { rol?: string }>;
 };
 
@@ -63,7 +64,10 @@ const docToPendingItem = (doc: DocumentoAsignado): PendingItem => {
     const nombre: string = doc.archivoNombre || doc.titulo || 'Documento';
     const tipoLabel = esDelRepresentante(doc)
         ? 'Aprobación como representante legal'
-        : doc.articulo ? `Onboarding · ${doc.articulo}` : 'Onboarding';
+        : doc.articulo ? `Onboarding · ${doc.articulo}`
+            // Lo que alguien subió a la obra o al Repositorio y le pidió firmar.
+            : ['obra', 'repositorio'].includes(doc.clasificacion || '') ? doc.tipoDescripcion || 'Documento'
+                : 'Onboarding';
     return {
         requestId: `doc:${doc.documentId}`,
         tipo: doc.tipo,

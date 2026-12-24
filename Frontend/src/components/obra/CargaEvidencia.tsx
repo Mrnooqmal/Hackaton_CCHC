@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { mensajeDeError } from '../../api/client';
-import { plural } from '../../utils/plural';
 import { Drawer } from '../ui';
 import { CampoArchivo, CampoCaducidad } from './CamposDocumento';
-import SelectorPersonas from '../SelectorPersonas';
+import SeccionFirmantes, { PieFirmantes } from './SeccionFirmantes';
 import { useSeleccionPersonas } from '../../hooks/useSeleccionPersonas';
 import { faltaElegir } from '../../utils/gruposPersonas';
 import { documentsApi } from '../../api/documents.api';
@@ -59,13 +58,6 @@ export default function CargaEvidencia({
     // registro tiene que acreditar.
     const esCapacitacion = Boolean(tipo?.startsWith('CAPACITACION') || /capacitaci/i.test(titulo));
     const rotuloFirmantes = esCapacitacion ? 'Asistentes' : 'Firmantes';
-    const seccionFirmantes = useRef<HTMLElement | null>(null);
-    const quitarFirmantes = () => {
-        firmantes.reiniciar();
-        setError(null);
-        // El botón desaparece: el foco sigue en las formas de elegir.
-        seccionFirmantes.current?.querySelector<HTMLInputElement>('input[type=radio]')?.focus();
-    };
 
     const terminar = async () => {
         // Lo guardado ya está guardado: que falle refrescar la lista no es motivo para reintentar.
@@ -111,9 +103,7 @@ export default function CargaEvidencia({
             width={560}
             footer={(
                 <>
-                    {error
-                        ? <p className="sf-pie ce-pie is-error" role="alert">{error}</p>
-                        : <p className="sf-pie ce-pie" aria-live="polite">{firmantes.ids.length > 0 && <>{firmantes.ids.length === 1 ? 'Lo firma' : 'Lo firman'} <strong>{plural(firmantes.ids.length, 'persona', 'personas')}</strong></>}</p>}
+                    <PieFirmantes error={error} total={firmantes.ids.length} />
                     <button type="button" className="btn btn-ghost" onClick={idCargado ? terminar : onCerrar} disabled={guardando}>{idCargado ? 'Cerrar' : 'Cancelar'}</button>
                     <button type="button" className="btn btn-primary" onClick={guardar} disabled={guardando}>
                         {guardando ? 'Guardando…' : cargando ? 'Cargar documento' : 'Asignar firmantes'}
@@ -144,28 +134,13 @@ export default function CargaEvidencia({
                     </>
                 )}
 
-                <section className="ce-firman" aria-label={rotuloFirmantes} ref={seccionFirmantes}>
-                    <div className="ce-renglon">
-                        <span className="ce-renglon__texto">
-                            <span className="ce-renglon__titulo">
-                                <strong>{rotuloFirmantes}</strong>
-                                {cargando && <span className="ce-opcional">Opcional</span>}
-                            </span>
-                            <small>Cada persona lo recibe en Mis firmas y lo firma con su PIN.</small>
-                        </span>
-                        {cargando && firmantes.modo && (
-                            <button type="button" className="sp-enlace ce-quitar" aria-label={`Quitar a los ${rotuloFirmantes.toLowerCase()}`} onClick={quitarFirmantes}>Quitar</button>
-                        )}
-                    </div>
-                    <SelectorPersonas
-                        seleccion={firmantes}
-                        pregunta={esCapacitacion ? '¿Quiénes asistieron?' : '¿Quiénes deben firmarlo?'}
-                        preguntaOculta
-                        resumenTodas={(quienes, total) => `${total === 1 ? 'Firma' : 'Firman'} ${quienes}.`}
-                        onCambio={() => setError(null)}
-                        notaPersona={(w) => w.habilitado === false && 'Sin enrolar'}
-                    />
-                </section>
+                <SeccionFirmantes
+                    firmantes={firmantes}
+                    opcional={cargando}
+                    rotulo={rotuloFirmantes}
+                    pregunta={esCapacitacion ? '¿Quiénes asistieron?' : undefined}
+                    onCambio={() => setError(null)}
+                />
             </div>
         </Drawer>
     );

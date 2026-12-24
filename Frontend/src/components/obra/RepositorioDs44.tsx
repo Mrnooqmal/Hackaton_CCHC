@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mensajeDeError } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { useNavigate } from 'react-router-dom';
 import {
-    LuArrowRight, LuDownload, LuEye, LuFilePen, LuFileText, LuInfo, LuSearch, LuSend, LuSignature, LuUpload, LuUserCheck, LuUsers, LuX,
+    LuArrowRight, LuDownload, LuEye, LuFilePen, LuFileText, LuInfo, LuSearch, LuSend, LuSignature, LuUpload, LuUserCheck, LuUsers,
 } from 'react-icons/lu';
 import { Drawer } from '../ui';
 import DistribucionPanel from '../DistribucionPanel';
@@ -88,9 +88,9 @@ const iniciales = (nombre?: string | null) =>
  * Carpeta DS 44 del repositorio: el formulario seccionado, para gestionar los
  * documentos que acreditan cada ítem.
  *
- * Tres paneles con alto propio (la página no crece): las secciones del FUF, los
- * requisitos de la sección con sus documentos, y la ficha del documento, que se
- * abre y se cierra. El estado lo calcula el motor de completitud —el mismo del
+ * Es el contenido de la página, sin marco propio: las secciones del FUF a la
+ * izquierda y los requisitos de la sección con sus documentos adentro. El detalle
+ * de un documento se abre en el panel lateral, como cargarlo o versionarlo. El estado lo calcula el motor de completitud —el mismo del
  * panel y del export—; acá no se evalúa nada.
  */
 export default function RepositorioDs44({
@@ -196,6 +196,18 @@ export default function RepositorioDs44({
     const docFicha = ficha ? docsDelAmbito.find((d) => d.documentId === ficha.documentId) || null : null;
     const reqFicha = ficha ? (data?.requisitos || []).find((r) => r.id === ficha.reqId) || null : null;
     const reqRemision = remisionDe ? (data?.requisitos || []).find((r) => r.id === remisionDe) || null : null;
+
+    // La lista corre con la página: al cambiar de sección desde más abajo, la nueva
+    // se muestra desde el principio y no a medio camino.
+    const paneles = useRef<HTMLDivElement>(null);
+    const irASeccion = (numero: number) => {
+        setSeccion(numero);
+        setFiltro('todos');
+        setBusqueda('');
+        // Las secciones quedan fijas arriba: si la lista ya pasó de ellas, se vuelve a su inicio.
+        const [secciones, lista] = Array.from(paneles.current?.children ?? []);
+        if (lista && lista.getBoundingClientRect().top < secciones.getBoundingClientRect().top) paneles.current!.scrollIntoView();
+    };
 
     const abrirFicha = (d: DocRepo, r: RequisitoFuf) => {
         setFicha({ documentId: d.documentId, reqId: r.id });
@@ -331,11 +343,10 @@ export default function RepositorioDs44({
             : f.total > 0 && f.firmadas < f.total
                 ? { texto: 'Firmas pendientes', clase: 'firmas' }
                 : ambito === 'obra' && !d.obraId ? { texto: 'De la empresa', clase: 'empresa' } : null;
-        const sel = ficha?.documentId === d.documentId && ficha?.reqId === r.id;
         return (
-            <div key={d.documentId} className={`rd-doc${sel ? ' rd-doc--sel' : ''}`}>
+            <div key={d.documentId} className="rd-doc">
                 <button type="button" className="rd-doc__abrir" onClick={() => abrirFicha(d, r)}>
-                    <LuFileText size={18} aria-hidden="true" />
+                    <LuFileText size={16} aria-hidden="true" />
                     <span className="rd-doc__texto">
                         <span className="rd-doc__nombre">{d.titulo || d.archivoNombre}</span>
                         <span className="rd-doc__meta">{partes.join(' · ')}</span>
@@ -382,7 +393,7 @@ export default function RepositorioDs44({
                     </ul>
                 )}
                 {docs.length > 0 && (
-                    <div className="rd-docs">
+                    <div className="rd-docs" role="group" aria-label={`Documentos de ${r.titulo}`}>
                         {visibles.map((d) => filaDoc(d, r))}
                         {docs.length > LIMITE_DOCS && !q && (
                             <button type="button" className="rd-mas" onClick={() => setExpandidos((prev) => {
@@ -436,26 +447,22 @@ export default function RepositorioDs44({
         const versiones = (d.versiones || []).slice().sort((a, b) => b.version - a.version);
 
         return (
-            <aside className="rd-ficha" aria-label="Detalle del documento">
-                <div className="rd-ficha__cabeza">
-                    <span className="ob-rotulo">Documento</span>
-                    <button type="button" className="rd-icono" style={{ border: 'none', background: 'none' }} aria-label="Cerrar el panel del documento" onClick={() => setFicha(null)}>
-                        <LuX size={18} />
-                    </button>
-                </div>
-
-                <div className="rd-ficha__bloque">
-                    <span className="ob-rotulo">{d.tipoDescripcion || d.tipo}</span>
-                    <h3 className="rd-ficha__titulo">{d.titulo}</h3>
-                    {d.archivoNombre && <span className="rd-ficha__archivo">{d.archivoNombre}</span>}
-                    <div className="rd-ficha__acciones">
-                        <button type="button" className="ob-btn" onClick={() => onVerDocumento(d)}><LuEye size={15} /> Ver</button>
-                        <button type="button" className="ob-btn" onClick={() => onDescargarDocumento(d)}><LuDownload size={15} /> Descargar</button>
-                    </div>
-                </div>
-
+            <Drawer
+                isOpen
+                onClose={() => setFicha(null)}
+                title="Detalle del documento"
+                subtitle={d.titulo}
+                width={560}
+                footer={(
+                    <>
+                        <button type="button" className="btn btn-ghost" onClick={() => onDescargarDocumento(d)}><LuDownload size={16} aria-hidden="true" /> Descargar</button>
+                        <button type="button" className="btn btn-primary" onClick={() => onVerDocumento(d)}><LuEye size={16} aria-hidden="true" /> Ver documento</button>
+                    </>
+                )}
+            >
                 <div className="rd-ficha__bloque" style={{ gap: 4 }}>
-                    <span className="ob-rotulo" style={{ marginBottom: 6 }}>Detalles</span>
+                    <div className="rd-dato"><span>Tipo</span><span>{d.tipoDescripcion || d.tipo}</span></div>
+                    {d.archivoNombre && <div className="rd-dato"><span>Archivo</span><span>{d.archivoNombre}</span></div>}
                     {reqFicha && <div className="rd-dato"><span>Acredita</span><span>{codigoDe(reqFicha)} · {reqFicha.titulo}</span></div>}
                     {reqFicha?.bloque && <div className="rd-dato"><span>Sección</span><span>{reqFicha.bloque}</span></div>}
                     <div className="rd-dato"><span>Fecha del hecho</span><span>{fecha(d.fecha || d.createdAt)}</span></div>
@@ -563,7 +570,7 @@ export default function RepositorioDs44({
                         </div>
                     ))}
                 </div>
-            </aside>
+            </Drawer>
         );
     };
 
@@ -582,7 +589,7 @@ export default function RepositorioDs44({
                 </button>
             </div>
 
-            <div className={`rd-marco${docFicha ? ' rd-marco--con-ficha' : ''}`}>
+            <div ref={paneles} className="rd-paneles">
                 <nav className="rd-secciones" aria-label="Secciones del FUF">
                     <label className="rd-buscar">
                         <LuSearch size={15} aria-hidden="true" />
@@ -593,7 +600,7 @@ export default function RepositorioDs44({
                         <button key={s.numero} type="button"
                             className={`rd-seccion${s.requisitos.length === 0 ? ' rd-seccion--vacia' : ''}`}
                             aria-current={!q && s.numero === seccionActual}
-                            onClick={() => { setSeccion(s.numero); setFiltro('todos'); setBusqueda(''); }}>
+                            onClick={() => irASeccion(s.numero)}>
                             <span className="rd-seccion__num">{s.numero}</span>
                             <span className="rd-seccion__cuerpo">
                                 <span className="rd-seccion__nombre">{s.nombre}</span>
@@ -637,9 +644,9 @@ export default function RepositorioDs44({
                             )}
                     </div>
                 </section>
-
-                {fichaDoc()}
             </div>
+
+            {fichaDoc()}
 
             {carga && (
                 <CargaEvidencia

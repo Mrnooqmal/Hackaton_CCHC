@@ -15,6 +15,7 @@ const { personaDeLaEmpresa, obraDeLaEmpresa } = require('../../lib/auth/pertenen
 const { cifrarConLlaveDatos } = require('../../lib/cifradoCampo');
 const { documentoVisible, TITULO_DE_CASO_ELIMINADO } = require('../../lib/incidentes-lectura');
 const { sinDocumentosEliminados } = require('../../lib/papelera/documentos');
+const { consultarTodo } = require('../../lib/utils/consultarPorTenant');
 const {
     llaveDe: llaveDeArreglos,
     descifrarSolicitudDeTenant,
@@ -344,23 +345,21 @@ module.exports.getPendingByWorker = async (event) => {
 
         // Siempre por la empresa de la sesión. Sin `tenantId` en la consulta,
         // esto recorría la tabla de todas las empresas.
-        const result = await docClient.send(
-            new QueryCommand({
-                TableName: TABLE_NAME,
-                IndexName: 'tenantId-index',
-                KeyConditionExpression: 'tenantId = :tenantId',
-                FilterExpression: 'estado IN (:pendiente, :enProceso)',
-                ExpressionAttributeValues: {
-                    ':tenantId': sesion.tenantId,
-                    ':pendiente': 'pendiente',
-                    ':enProceso': 'en_proceso',
-                },
-            })
-        );
+        const solicitudes = await consultarTodo(docClient, {
+            TableName: TABLE_NAME,
+            IndexName: 'tenantId-index',
+            KeyConditionExpression: 'tenantId = :tenantId',
+            FilterExpression: 'estado IN (:pendiente, :enProceso)',
+            ExpressionAttributeValues: {
+                ':tenantId': sesion.tenantId,
+                ':pendiente': 'pendiente',
+                ':enProceso': 'en_proceso',
+            },
+        });
 
         // Filtrar las que incluyen al trabajador y no ha firmado.
         // Solicitudes antiguas solo traen workerId en la lista de trabajadores.
-        const vigentes = await sinDocumentosEliminados(docClient, result.Items || [], sesion.tenantId);
+        const vigentes = await sinDocumentosEliminados(docClient, solicitudes, sesion.tenantId);
         const pendientes = vigentes.filter(request => {
             const trabajador = (request.trabajadores || []).find(t => t.personaId === workerId || t.workerId === workerId);
             return trabajador && !trabajador.firmado;

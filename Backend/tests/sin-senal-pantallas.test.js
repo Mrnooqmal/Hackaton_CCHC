@@ -154,7 +154,7 @@ test('sin señal no se ofrece crear ni nada que necesite conexión', () => {
         ['SignatureRequests.tsx', 'actions={canCrearSolicitud && isOnline ? ('],
         ['Inbox.tsx', 'actions={hay ? ('],
         ['Incidents.tsx', 'actions={hay ? ('],
-        ['DocumentsRepository.tsx', 'canUpload && selectedObraId && hay ? ('],
+        ['DocumentsRepository.tsx', '{puedeSubir && hay && !loading && !sinDatos && '],
         ['Dashboard.tsx', "estado: hay ? 'Registro inmediato' : NO_DISPONIBLE_SIN_CONEXION"],
     ];
     for (const [p, marca] of casos) assert.ok(leer('pages', p).includes(marca), `${p}: ${marca}`);
