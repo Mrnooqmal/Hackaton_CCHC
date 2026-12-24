@@ -5,6 +5,9 @@ import type { Document } from '../api/documents.api';
 import { ultimaDifusion, descripcionDifusion } from '../utils/difusion';
 import LecturaEnVoz from './LecturaEnVoz';
 import VisorPdf from './VisorPdf';
+import SpreadsheetViewer from './SpreadsheetViewer';
+import WordViewer from './WordViewer';
+import { extensionOf, previewKindOf } from '../utils/previewKind';
 import { FUNCIONES } from '../config/funciones';
 
 interface DocumentPreviewModalProps {
@@ -39,10 +42,6 @@ function firmasPendientes(doc?: DocumentPreviewModalProps['documento']): { firma
     return { firmadas, total: asignaciones.length };
 }
 
-const getExt = (name?: string) => (name?.split('?')[0].split('.').pop() || '').toLowerCase();
-
-const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'];
-
 /**
  * Si el navegador muestra PDFs dentro de un <iframe>. Chrome en Android no
  * (`pdfViewerEnabled` es false) y Safari en iOS solo la primera página: en
@@ -58,10 +57,8 @@ const navegadorMuestraPdf = (): boolean => {
 export default function DocumentPreviewModal({
     isOpen, onClose, url, fileName, onDownload, documento = null, fileKey = null,
 }: DocumentPreviewModalProps) {
-    const ext = getExt(fileName);
-    const isPdf = ext === 'pdf';
-    const isImage = IMAGE_EXTS.includes(ext);
-    const canPreview = isPdf || isImage;
+    const kind = previewKindOf(url, fileName);
+    const isLegacyWord = [extensionOf(url), extensionOf(fileName)].includes('doc');
 
     // "Escuchar" es un botón del pie; al tocarlo se convierte en la barra de
     // reproducción, ahí mismo. Antes el reproductor iba fijo sobre el visor y
@@ -118,17 +115,25 @@ export default function DocumentPreviewModal({
             <div className="dpv-visor" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-base, #0f0f1a)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
                 {!url ? (
                     <div className="spinner" />
-                ) : !canPreview ? (
+                ) : !kind ? (
                     <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-6)' }}>
                         <FiFile size={40} style={{ marginBottom: 'var(--space-3)' }} />
-                        <p>La vista previa no está disponible para este formato.</p>
+                        <p>
+                            {isLegacyWord
+                                ? 'Los archivos .doc antiguos no tienen vista previa. Guárdalo como .docx en Word para verlo aquí.'
+                                : 'La vista previa no está disponible para este formato.'}
+                        </p>
                         {onDownload && (
                             <button className="btn btn-primary" style={{ marginTop: 'var(--space-3)' }} onClick={onDownload}>
                                 <FiDownload /> Descargar archivo
                             </button>
                         )}
                     </div>
-                ) : isImage ? (
+                ) : kind === 'spreadsheet' ? (
+                    <SpreadsheetViewer key={url} url={url} />
+                ) : kind === 'word' ? (
+                    <WordViewer key={url} url={url} />
+                ) : kind === 'image' ? (
                     <img src={url} alt={fileName || 'documento'} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                 ) : !navegadorMuestraPdf() ? (
                     <VisorPdf url={url} nombre={fileName} />

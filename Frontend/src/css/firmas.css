@@ -709,6 +709,24 @@
 .modal.dpv-modal { height: 90vh; }
 .dpv-modal .modal-body { display: flex; flex-direction: column; }
 .dpv-visor { flex: 1; min-height: 280px; }
+.dpv-status { padding: var(--space-6); text-align: center; color: var(--text-muted); }
+.word-viewer { width: 100%; height: 100%; overflow: auto; background: #e8eaed; }
+.sheet-viewer { width: 100%; height: 100%; min-width: 0; display: flex; flex-direction: column; background: #fff; color: #1f2328; }
+.sheet-scroll { flex: 1; min-height: 0; overflow: auto; }
+.sheet-scroll table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.sheet-scroll th, .sheet-scroll td { padding: 4px 8px; border: solid #dfe2e6; border-width: 0 1px 1px 0; }
+.sheet-scroll td { background: #fff; color: #1f2328; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-scroll td.is-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet-scroll th { position: sticky; background: #f3f4f6; color: #59616b; font-size: 12px; font-weight: 500; text-align: center; }
+.sheet-scroll thead th { top: 0; z-index: 1; }
+.sheet-scroll tbody th { left: 0; }
+.sheet-scroll thead th:first-child { left: 0; z-index: 2; }
+.sheet-empty { padding: var(--space-6); text-align: center; color: #59616b; }
+.sheet-notice { margin: 0; padding: 8px 12px; border-top: 1px solid #dfe2e6; font-size: 13px; color: #59616b; }
+.sheet-tabs { display: flex; flex-shrink: 0; overflow-x: auto; border-top: 1px solid #dfe2e6; background: #f3f4f6; }
+.sheet-tabs button { flex-shrink: 0; min-height: 40px; padding: 0 16px; border: 0; border-right: 1px solid #dfe2e6; background: none; color: #59616b; font: inherit; font-size: 13px; cursor: pointer; }
+.sheet-tabs button[aria-pressed='true'] { background: #fff; color: #1f2328; font-weight: 600; }
+.sheet-tabs button:focus-visible, .sheet-scroll:focus-visible, .word-viewer:focus-visible { outline: 2px solid var(--primary-500); outline-offset: -2px; }
 .dpv-pie { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); }
 .dpv-pie .lectura--barra { flex: 1; min-width: 0; }
 .dpv-acciones { display: flex; gap: var(--space-3); flex-shrink: 0; }
