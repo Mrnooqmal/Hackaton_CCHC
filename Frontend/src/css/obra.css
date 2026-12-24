@@ -534,11 +534,6 @@ label.ce-renglon__texto { cursor: pointer; }
 .pm-causas { padding-top: var(--space-5); border-top: 1px solid var(--surface-border); }
 .pm-causas h3, .pm-causas p { margin: 0 0 3px; }
 
-.fp-form > p { margin: 0 0 var(--space-5); line-height: 1.55; color: var(--text-secondary); }
-.fp-form > label { display: block; text-align: center; margin: 0; }
-.fp-form .pin-casillas { margin-top: var(--space-3); max-width: 260px; }
-.fp-form .pin-casillas + * { margin-top: var(--space-5); }
-
 @media (max-width: 480px) {
   .pm-fila { gap: var(--space-3); }
   .pm-acciones { gap: var(--space-3); }

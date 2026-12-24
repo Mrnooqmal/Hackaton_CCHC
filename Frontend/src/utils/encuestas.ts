@@ -45,6 +45,10 @@ export const fechaCorta = (valor?: string | null): string => {
     return fecha.toLocaleDateString('es-CL', { day: 'numeric', month: 'short', timeZone: 'America/Santiago' }).replace('.', '');
 };
 
+/** Si dos fechas caen el mismo día: la lista escribe el día una sola vez. */
+export const mismoDia = (a?: string | null, b?: string | null): boolean =>
+    mesDe(a) === mesDe(b) && fechaCorta(a) === fechaCorta(b);
+
 /** "Diciembre", o "Diciembre 2025" si no es de este año: el margen de la lista. */
 export const mesDe = (valor?: string | null, ahora = new Date()): string => {
     const fecha = new Date(valor || NaN);

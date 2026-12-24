@@ -12,11 +12,9 @@ import {
     FiAlertCircle,
     FiSend,
     FiRefreshCw,
-    FiUser,
     FiCalendar,
     FiFileText,
     FiArrowRight,
-    FiShield,
     FiUploadCloud,
     FiClipboard,
 } from 'react-icons/fi';
@@ -27,9 +25,11 @@ import {
     type SignatureRequest,
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { PERMISSIONS } from '../permissions';
 import ConfirmModal from '../components/ConfirmModal';
-import PinInput from '../components/PinInput';
+import FirmaModal, { ArchivoPorLeer, ArchivosPorLeer } from '../components/firmas/FirmaModal';
+import { useVerArchivo } from '../hooks/useVerArchivo';
 import { useOfflineSignature, type OfflinePendingSignature } from '../hooks/useOfflineSignature';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
@@ -43,6 +43,7 @@ type TabType = 'pendientes' | 'historial';
 
 export default function SignatureRequests() {
     const { user, hasPermission } = useAuth();
+    const { toast } = useToast();
     const canCrearSolicitud = hasPermission(PERMISSIONS.FIRMAS_CREAR);
     const { isOnline, pendingCount, getPendingSignatures } = useOfflineSignature();
     // La lista no se pudo cargar por falta de señal: ni "0 solicitudes" ni "No hay pendientes".
@@ -62,8 +63,8 @@ export default function SignatureRequests() {
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showSignModal, setShowSignModal] = useState(false);
     const [signing, setSigning] = useState(false);
-    const [pin, setPin] = useState('');
     const [signError, setSignError] = useState('');
+    const { ver, visor } = useVerArchivo((mensaje) => toast.error(mensaje));
 
     // Formulario, archivos y envío: compartidos con la ficha de la persona.
     const solicitud = useNuevaSolicitudFirma();
@@ -149,12 +150,11 @@ export default function SignatureRequests() {
     const openSignModal = (request: SignatureRequest, e?: React.MouseEvent) => {
         e?.stopPropagation();
         setSelectedRequest(request);
-        setPin('');
         setSignError('');
         setShowSignModal(true);
     };
 
-    const handleSign = async () => {
+    const handleSign = async (pin: string) => {
         if (!selectedRequest || !user?.personaId || pin.length !== LARGO_PIN) return;
         setSigning(true);
         setSignError('');
@@ -169,7 +169,6 @@ export default function SignatureRequests() {
                 await loadData();
                 setShowSignModal(false);
                 setSelectedRequest(null);
-                setPin('');
                 setSuccessMsg('Documento firmado correctamente');
                 setTimeout(() => setSuccessMsg(''), 5000);
             } else {
@@ -1035,127 +1034,33 @@ export default function SignatureRequests() {
                                 </div>
                 </form>
             </Modal>
-            {/* Sign PIN modal */}
-            {selectedRequest && (
-                <Modal
-                    isOpen={showSignModal}
-                    onClose={() => { setShowSignModal(false); setPin(''); setSignError(''); }}
-                    title="Confirmar Firma Digital"
-                    subtitle="Revisa los detalles antes de firmar"
-                    size="sm"
-                    preventClose={signing}
-                    footer={
-                        <>
-                            <button
-                                className="btn btn-secondary"
-                                onClick={() => { setShowSignModal(false); setPin(''); setSignError(''); }}
-                                disabled={signing}
-                                style={{ flex: 1 }}
-                            >
-                                <FiX size={16} /> Cancelar
-                            </button>
-                            <button
-                                className="btn btn-primary"
-                                onClick={handleSign}
-                                disabled={signing || pin.length !== LARGO_PIN}
-                                style={{ flex: 2, boxShadow: pin.length === LARGO_PIN ? 'var(--shadow-glow-primary)' : 'none' }}
-                            >
-                                {signing
-                                    ? <><div className="spinner" style={{ width: '16px', height: '16px' }} /> Firmando...</>
-                                    : <><FiCheck size={18} /> Confirmar Firma</>
-                                }
-                            </button>
-                        </>
-                    }
-                >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                        {/* Resumen de la solicitud */}
-                        <div style={{
-                            background: 'linear-gradient(135deg, rgba(76,175,80,0.08), rgba(76,175,80,0.02))',
-                            border: '1px solid rgba(76,175,80,0.2)',
-                            borderRadius: 'var(--radius-lg)',
-                            padding: 'var(--space-4)',
-                        }}>
-                            <div className="flex items-start gap-4">
-                                <div className="avatar" style={{ fontSize: '1.75rem', background: 'var(--surface-card)', width: '56px', height: '56px', border: '2px solid var(--primary-200)', boxShadow: 'var(--shadow-md)', flexShrink: 0 }}>
-                                    {REQUEST_TYPES[selectedRequest.tipo]?.icon || <FiFileText />}
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>
-                                        {REQUEST_TYPES[selectedRequest.tipo]?.label}
-                                    </div>
-                                    <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: 'var(--space-2)' }}>
-                                        {selectedRequest.titulo}
-                                    </h3>
-                                    <div className="flex flex-wrap items-center gap-3" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                        <span className="flex items-center gap-1">
-                                            <FiUser size={13} style={{ color: 'var(--primary-500)' }} />
-                                            {selectedRequest.solicitanteNombre}
-                                        </span>
-                                        <span className="flex items-center gap-1">
-                                            <FiCalendar size={13} style={{ color: 'var(--info-500)' }} />
-                                            {new Date(selectedRequest.fechaCreacion).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                            {selectedRequest.descripcion && (
-                                <p style={{ margin: 'var(--space-3) 0 0', fontSize: '13px', padding: 'var(--space-3)', background: 'rgba(255,255,255,0.5)', borderRadius: 'var(--radius-md)', borderLeft: '3px solid var(--primary-400)', lineHeight: 1.6 }}>
-                                    {selectedRequest.descripcion}
-                                </p>
-                            )}
-                        </div>
-
-                        {/* Aviso legal */}
-                        <div style={{
-                            background: 'linear-gradient(135deg, rgba(255,193,7,0.12), rgba(255,193,7,0.04))',
-                            border: '1px solid var(--warning-300)',
-                            borderRadius: 'var(--radius-lg)',
-                            padding: 'var(--space-4)',
-                        }}>
-                            <div className="flex items-start gap-3">
-                                <div className="avatar avatar-sm" style={{ background: 'var(--warning-500)', flexShrink: 0 }}>
-                                    <FiAlertCircle size={16} />
-                                </div>
-                                <div style={{ fontSize: '13px' }}>
-                                    <strong style={{ display: 'block', marginBottom: '4px', color: 'var(--warning-700)' }}>
-                                        Declaración de conformidad
-                                    </strong>
-                                    <span style={{ color: 'var(--text-muted)' }}>
-                                        Al ingresar tu PIN confirmas que has leído y comprendido los documentos adjuntos, y aceptas los términos establecidos.
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* PIN Input */}
-                        <div style={{
-                            background: 'var(--surface-elevated)',
-                            borderRadius: 'var(--radius-lg)',
-                            border: '1px solid var(--surface-border)',
-                            padding: 'var(--space-5)',
-                            textAlign: 'center',
-                        }}>
-                            <div className="flex items-center justify-center gap-2 mb-3">
-                                <FiShield size={18} style={{ color: 'var(--primary-500)' }} />
-                                <label className="font-medium">Ingresa tu PIN de 4 dígitos</label>
-                            </div>
-                            <PinInput
-                                onComplete={(completedPin) => setPin(completedPin)}
-                                disabled={signing}
-                                mode="verify"
-                                error={signError}
-                            />
-                            {signError && (
-                                <div className="mt-3" style={{ fontSize: '13px', color: 'var(--error-500)' }}>
-                                    <FiAlertCircle style={{ display: 'inline', marginRight: '4px' }} />
-                                    {signError}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </Modal>
-            )}
+            <FirmaModal
+                isOpen={showSignModal && !!selectedRequest}
+                onClose={() => { setShowSignModal(false); setSignError(''); }}
+                onConfirm={handleSign}
+                firmando={signing}
+                error={signError}
+                titulo={selectedRequest?.titulo || ''}
+                datos={selectedRequest ? [
+                    REQUEST_TYPES[selectedRequest.tipo]?.label,
+                    selectedRequest.solicitanteNombre && `Solicitó ${selectedRequest.solicitanteNombre}`,
+                    new Date(selectedRequest.fechaCreacion).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }),
+                ] : undefined}
+            >
+                {selectedRequest && (selectedRequest.descripcion || selectedRequest.documentos?.length > 0) && (
+                    <>
+                        {selectedRequest.descripcion && <p className="fm-texto">{selectedRequest.descripcion}</p>}
+                        {selectedRequest.documentos?.length > 0 && (
+                            <ArchivosPorLeer>
+                                {selectedRequest.documentos.map((doc, i) => (
+                                    <ArchivoPorLeer key={i} nombre={doc.nombre} onVer={() => ver(doc.url, doc.nombre)} />
+                                ))}
+                            </ArchivosPorLeer>
+                        )}
+                    </>
+                )}
+            </FirmaModal>
+            {visor}
 
             <ConfirmModal
                 isOpen={confirmCancel.isOpen}

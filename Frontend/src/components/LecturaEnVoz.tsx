@@ -131,7 +131,6 @@ export default function LecturaEnVoz({ fileKey, compacto = false, variante = 'ta
     }, [vel, estado.tipo]);
 
     const escuchar = async () => {
-        activa?.alRevisar();
         setEstado({ tipo: 'preparando' });
         let fallos = 0;
         for (let i = 0; i < MAX_CONSULTAS; i++) {

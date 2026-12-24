@@ -34,21 +34,31 @@ Tiene dos pestañas:
 ### Firmar un documento
 
 1. En **Pendientes**, toca **Firmar** en el documento.
-2. **Revisa lo que vas a firmar**: tipo, **quién lo solicitó**, **fecha límite** y los documentos
-   adjuntos. Usa **Ver documento** para leerlo antes de firmar.
-3. **Confirma que lo revisaste**: marca **Declaro haber leído conscientemente la solicitud de
-   firma**. Recién entonces se habilita el PIN.
-4. **Firma con tu PIN** y toca **Confirmar firma**.
+2. Revisa qué es, **quién lo solicitó** y la **fecha límite**. Toca **Ver documento** para leerlo
+   ahí mismo antes de firmar.
+3. Marca **Declaro haber leído conscientemente la solicitud de firma**. Recién entonces se
+   habilita el PIN. En el teléfono, toca después **Continuar a firmar**.
+4. Escribe tu PIN y toca **Confirmar firma**.
 
 La firma queda registrada con fecha, hora e identidad, y **no se puede deshacer**.
 
 ![Ventana de firma con el campo del PIN](/img/firmas/firmar.png)
 
-### Ver una firma y su comprobante
+### Ver lo que firmaste y su comprobante
 
-En **Historial**, toca una firma para ver su detalle: estado (**Válida**, o **Disputada** si
-alguien la cuestionó), fecha y hora, quién la solicitó, el **token de verificación** y las
-otras firmas del mismo documento. Desde ahí puedes **Descargar comprobante**.
+En **Historial**, tus firmas están ordenadas por mes, y un ícono dice si es un documento, una
+encuesta o una actividad. Con **Ver** vuelves a lo que firmaste (en el teléfono, toca primero la
+firma):
+
+- Un **documento** se abre ahí mismo. Si se publicó una versión nueva después de tu
+  firma, ves **la que tú firmaste**.
+- Una **encuesta** se abre con **solo tus respuestas**, aunque gestiones
+  encuestas. Los resultados de todos están en **Encuestas**.
+- Una **actividad** te lleva a la charla o capacitación a la que asististe.
+
+Toca la firma para ver su detalle: estado (**Firma válida**, o **Firma disputada** si alguien la
+cuestionó), fecha y hora, quién la solicitó, el **token de verificación** y cuántas firmas se han
+reunido. Desde ahí puedes **Descargar comprobante**.
 
 ![Detalle de una firma del historial, con su comprobante](/img/firmas/historial.png)
 

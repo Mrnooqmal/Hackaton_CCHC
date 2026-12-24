@@ -6,7 +6,6 @@ import {
     FiCheckCircle,
     FiAlertCircle,
     FiArrowDown,
-    FiChevronRight,
     FiClipboard,
     FiSearch,
 } from 'react-icons/fi';
@@ -18,7 +17,7 @@ import SinConexion from '../components/SinConexion';
 import { PageHeader } from '../components/ui';
 import { SurveyRowsSkeleton } from '../components/surveys/SurveysSkeleton';
 import { Avance, FechaIndice } from '../components/surveys/PiezasEncuesta';
-import { antiguedadAsignacion, estadoAvance, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, mesDe, porcentaje } from '../utils/encuestas';
+import { antiguedadAsignacion, estadoAvance, fechaCorta, guardarPreguntasEnCache, leerPreguntasEnCache, mesDe, mismoDia, porcentaje } from '../utils/encuestas';
 
 type Pestana = 'created' | 'assigned';
 
@@ -141,7 +140,11 @@ export default function Surveys() {
     const noDisponible = sinDatos && surveys.length === 0;
     const buscando = searchQuery.trim() !== '';
 
-    const renderFilaAsignada = (survey: SurveyListItem) => {
+    /** La raya entre filas de un mismo día es más corta, y el día no se repite. */
+    const repiteDia = (lista: SurveyListItem[], i: number) => i > 0 && mismoDia(lista[i - 1].createdAt, lista[i].createdAt);
+
+    const renderFilaAsignada = (survey: SurveyListItem, i: number, lista: SurveyListItem[]) => {
+        const repetida = repiteDia(lista, i);
         const respondida = survey.miAsignacion?.estado === 'respondida';
         const meta = respondida
             ? `Respondida el ${fechaCorta(survey.miAsignacion?.respondedAt)}`
@@ -150,13 +153,13 @@ export default function Surveys() {
                 : '';
         const antiguedad = antiguedadAsignacion(survey.createdAt);
         return (
-            <li key={survey.surveyId}>
+            <li key={survey.surveyId} className={repetida ? 'is-mismo-dia' : undefined}>
                 <Link
                     to={respondida ? `/surveys/${survey.surveyId}` : `/surveys/${survey.surveyId}/responder`}
-                    className={`survey-row ${respondida ? 'is-respondida' : ''}`}
+                    className="survey-row"
                     aria-label={respondida ? `Ver ${survey.titulo}` : `Responder ${survey.titulo}`}
                 >
-                    <FechaIndice valor={survey.createdAt} />
+                    <FechaIndice valor={survey.createdAt} repetida={repetida} />
                     <span className="survey-row-main">
                         <span className="survey-row-title">{survey.titulo}</span>
                         <span className="survey-row-meta">
@@ -164,7 +167,7 @@ export default function Surveys() {
                             {!meta && survey.descripcion && <span className="survey-row-desc"> · {survey.descripcion}</span>}
                         </span>
                     </span>
-                    {respondida ? <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" /> : (
+                    {respondida ? <span className="survey-row-ver">Ver</span> : (
                         <span className="survey-row-pendiente">
                             <span>{antiguedad === 'Nueva' ? antiguedad : `Hace ${antiguedad}`}</span>
                             <span className="survey-row-accion">Responder</span>
@@ -180,18 +183,18 @@ export default function Surveys() {
      * margen, así que la fila solo lleva el día. Las preguntas, los resultados
      * y a quién va dirigida están en su detalle.
      */
-    const renderFilaCreada = (survey: SurveyListItem) => {
+    const renderFilaCreada = (survey: SurveyListItem, i: number, lista: SurveyListItem[]) => {
+        const repetida = repiteDia(lista, i);
         const avance = estadoAvance(survey);
         return (
-            <li key={survey.surveyId}>
+            <li key={survey.surveyId} className={repetida ? 'is-mismo-dia' : undefined}>
                 <Link to={`/surveys/${survey.surveyId}`} className={`survey-row ${avance.tono}`}>
-                    <FechaIndice valor={survey.createdAt} soloDia />
+                    <FechaIndice valor={survey.createdAt} soloDia repetida={repetida} />
                     <span className="survey-row-main">
                         <span className="survey-row-title">{survey.titulo}</span>
                         {survey.descripcion && <span className="survey-row-meta">{survey.descripcion}</span>}
                     </span>
                     <Avance avance={avance} />
-                    <FiChevronRight size={16} className="survey-row-chevron" aria-hidden="true" />
                 </Link>
             </li>
         );

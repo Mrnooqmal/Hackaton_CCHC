@@ -71,17 +71,28 @@ export function MsigAvanceSkeleton() {
     );
 }
 
-export function MsigHistRowSkeleton({ i = 0 }: { i?: number }) {
+/** El historial: barra, mes al margen y filas, con las clases de las reales. */
+export function MsigHistorialSkeleton() {
     return (
-        <div className="msig-hist-row" aria-hidden="true" style={{ cursor: 'default' }}>
-            <span className="msig-hist-icon">
-                <span className="ui-skel ui-skel--circulo" style={{ width: 15, height: 15 }} />
-            </span>
-            <span className="msig-hist-body">
-                <span className="ui-skel ui-skel--linea" style={{ width: ANCHOS[i % ANCHOS.length], height: 13 }} />
-                <span className="ui-skel ui-skel--linea" style={{ width: '32%', height: 9, marginTop: 5 }} />
-            </span>
-            <span className="ui-skel ui-skel--linea" style={{ width: 46, height: 11 }} />
+        <div className="msig-hist" aria-hidden="true">
+            <div className="msig-hist-barra">
+                <span className="ui-skel" style={{ display: 'block', width: 'min(340px, 100%)', height: 44, borderRadius: 'var(--radius-md)' }} />
+            </div>
+            <div className="survey-tramo">
+                <div className="survey-tramo-skel"><span className="ui-skel ui-skel--linea" style={{ width: 84, height: 14 }} /></div>
+                <ul className="msig-lista">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                        <li key={i} className="msig-fila msig-fila--skel">
+                            <span className="msig-fila-dia"><span className="ui-skel ui-skel--linea" style={{ display: 'inline-block', width: 16, height: 12 }} /></span>
+                            <span className="msig-fila-icono"><span className="ui-skel ui-skel--circulo" style={{ display: 'block', width: 18, height: 18 }} /></span>
+                            <span className="msig-fila-texto">
+                                <span className="ui-skel ui-skel--linea" style={{ display: 'block', width: `calc(${ANCHOS[i % ANCHOS.length]} * 0.7)`, height: 14, margin: '5px 0' }} />
+                                <span className="ui-skel ui-skel--linea" style={{ display: 'block', width: '34%', height: 11, margin: '7px 0 4px' }} />
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </div>
     );
 }

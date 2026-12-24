@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Modal, AlertBanner } from '../ui';
-import PinCasillas from '../PinCasillas';
+import { Modal } from '../ui';
+import CampoDeFirma from '../firmas/CampoDeFirma';
 import { obrasApi } from '../../api/client';
 import { useToast } from '../../context/ToastContext';
 import { LARGO_PIN } from '../../utils/pin';
@@ -50,7 +50,7 @@ export default function EliminarObraModal({ obra, onClose, onEliminada }: {
     };
 
     return (
-        <Modal isOpen onClose={onClose} title="Eliminar obra" subtitle={`Paso ${paso === 'frase' ? 1 : 2} de 2`}
+        <Modal isOpen onClose={onClose} title="Eliminar obra" subtitle={`Paso ${paso === 'frase' ? 1 : 2} de 2`} size="md" className="fm-corto"
             preventClose={enviando} closeOnOverlay={false}
             footer={
                 <>
@@ -61,29 +61,24 @@ export default function EliminarObraModal({ obra, onClose, onEliminada }: {
                     </button>
                 </>
             }>
-            <form id="eliminar-obra" onSubmit={enviar}>
+            <form id="eliminar-obra" className="fm" onSubmit={enviar}>
                 {paso === 'frase' ? (
                     <>
-                        <p style={{ margin: '0 0 var(--space-3)', lineHeight: 1.55 }}>
+                        <p className="fm-texto">
                             <strong>{obra.nombre}</strong> dejará de aparecer en la plataforma y su equipo quedará sin
-                            asignación a ella. No podrás recuperarla desde aquí.
+                            asignación a ella. No podrás recuperarla desde aquí. Los documentos firmados y los incidentes se conservan como respaldo legal.
                         </p>
-                        <p style={{ margin: '0 0 var(--space-5)', lineHeight: 1.55, color: 'var(--text-secondary)' }}>
-                            Los documentos firmados y los incidentes se conservan como respaldo legal.
-                        </p>
+                        <div>
                         <label className="form-label" htmlFor="eliminar-obra-frase">Escribe esta frase para continuar</label>
-                        <p id="eliminar-obra-ejemplo" style={{ margin: '0 0 var(--space-2)', fontWeight: 600, overflowWrap: 'anywhere' }}>{frase}</p>
+                        <p id="eliminar-obra-ejemplo" style={{ margin: '0 0 var(--space-2)', fontWeight: 500, overflowWrap: 'anywhere' }}>{frase}</p>
                         <input id="eliminar-obra-frase" className="form-input" value={texto} autoFocus autoComplete="off"
                             aria-describedby="eliminar-obra-ejemplo" onChange={(e) => setTexto(e.target.value)} />
+                        </div>
                     </>
                 ) : (
                     <>
-                        <p style={{ margin: 0, textAlign: 'center', lineHeight: 1.55 }}>
-                            Ingresa tu PIN de firma para eliminar <strong>{obra.nombre}</strong>.
-                        </p>
-                        <PinCasillas id="eliminar-obra-pin" value={pin} autoFocus disabled={enviando} error={!!error && !pin}
-                            onChange={(v) => { setPin(v); if (v) setError(''); }} />
-                        {error && <div style={{ marginTop: 'var(--space-5)' }}><AlertBanner variant="error" message={error} /></div>}
+                        <p className="fm-texto">Firma para eliminar <strong>{obra.nombre}</strong>.</p>
+                        <CampoDeFirma pin={pin} onChange={(v) => { setPin(v); if (v) setError(''); }} error={error} disabled={enviando} />
                     </>
                 )}
             </form>

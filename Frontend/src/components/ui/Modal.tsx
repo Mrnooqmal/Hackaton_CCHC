@@ -32,7 +32,9 @@ export interface ModalProps {
     /** Titulo mostrado en el header */
     title: string;
     /** Subtitulo opcional bajo el titulo */
-    subtitle?: string;
+    subtitle?: ReactNode;
+    /** Acciones en el header, antes de la X: para un modal que le deja todo el alto a su contenido */
+    headerActions?: ReactNode;
     /** Icono opcional a la izquierda del titulo */
     icon?: ReactNode;
     /** Ancho maximo del modal */
@@ -57,6 +59,7 @@ export default function Modal({
     onClose,
     title,
     subtitle,
+    headerActions,
     icon,
     size = 'md',
     children,
@@ -139,6 +142,7 @@ export default function Modal({
                             {subtitle && <p className="modal-subtitle">{subtitle}</p>}
                         </div>
                     </div>
+                    {headerActions}
                     <button
                         type="button"
                         className="btn btn-ghost btn-icon"

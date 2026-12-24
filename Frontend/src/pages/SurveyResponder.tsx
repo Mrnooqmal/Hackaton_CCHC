@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { FiAlertCircle, FiClipboard, FiEye, FiEyeOff, FiLock, FiWifiOff } from 'react-icons/fi';
+import { FiAlertCircle, FiEye, FiEyeOff, FiLock, FiWifiOff } from 'react-icons/fi';
 import { surveysApi, type SurveyQuestion } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
-import FirmaModal, { FichaFirma } from '../components/firmas/FirmaModal';
+import FirmaModal from '../components/firmas/FirmaModal';
 import { FormPage, PageHeader } from '../components/ui';
 import Renglon from '../components/surveys/Renglon';
 import { SurveyResponderSkeleton } from '../components/surveys/SurveysSkeleton';
@@ -253,40 +253,28 @@ export default function SurveyResponder() {
                 </ol>
             </FormPage>
 
-            {/* El mismo modal de "Mis firmas": qué se firma a la izquierda; PIN y
-                declaración a la derecha. */}
+            {/* Lo que se firma son las respuestas: se releen aquí antes del PIN. */}
             <FirmaModal
                 isOpen={mostrarFirma}
                 onClose={() => setMostrarFirma(false)}
                 onConfirm={firmar}
                 firmando={firmando}
                 error={errorFirma}
-                titulo="Firmar encuesta"
-                subtitulo={encuesta.titulo}
-                icono={<FiClipboard size={22} />}
+                titulo={encuesta.titulo}
+                datos={[encuesta.esFichaSalud ? 'Ficha de salud' : 'Encuesta', `${respondidas.length} de ${encuesta.preguntas.length} respondidas`]}
                 declaracion="Declaro que mis respuestas son veraces y que las respondí yo"
                 aviso={!isOnline
                     ? <>Sin conexión: la respuesta queda guardada en este equipo y se envía sola cuando vuelva la señal. Una vez enviada, <strong>no se puede deshacer</strong>.</>
                     : undefined}
             >
-                <FichaFirma items={[
-                    { label: 'Tipo', valor: encuesta.esFichaSalud ? 'Ficha de salud' : 'Encuesta' },
-                    { label: 'Respondidas', valor: `${respondidas.length} de ${encuesta.preguntas.length}` },
-                    {
-                        label: 'Tus respuestas',
-                        full: true,
-                        valor: (
-                            <ol className="survey-firma-resumen">
-                                {encuesta.preguntas.map((p) => (
-                                    <li key={p.questionId}>
-                                        <span>{p.titulo}</span>
-                                        <strong>{textoRespuesta(valores[p.questionId])}</strong>
-                                    </li>
-                                ))}
-                            </ol>
-                        ),
-                    },
-                ]} />
+                <ol className="survey-firma-resumen">
+                    {encuesta.preguntas.map((p) => (
+                        <li key={p.questionId}>
+                            <span>{p.titulo}</span>
+                            <strong>{textoRespuesta(valores[p.questionId])}</strong>
+                        </li>
+                    ))}
+                </ol>
             </FirmaModal>
         </>
     );

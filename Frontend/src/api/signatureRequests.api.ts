@@ -30,6 +30,8 @@ export interface SignatureRequest {
     requestId: string;
     /** Documento al que se refiere la solicitud (la re-firma de una versión). */
     referenciaId?: string | null;
+    referenciaTipo?: string | null;
+    documentId?: string | null;
     tipo: string;
     tipoInfo: SignatureRequestType;
     titulo: string;
@@ -88,6 +90,12 @@ export interface NewSignature {
     requestTipo: string;
     /** Rótulo legible del tipo cuando no está en REQUEST_TYPES (firmas de documento, actividad o encuesta). */
     requestTipoLabel?: string | null;
+    /** Qué se firmó, en las firmas que no vienen de una solicitud. */
+    tipoFirma?: string;
+    referenciaTipo?: 'document' | 'activity' | 'survey' | string | null;
+    referenciaId?: string | null;
+    /** La versión archivada que lleva esta firma, si el documento cambió después. */
+    versionFirmada?: { version: number | null; s3Key: string; archivoNombre: string | null } | null;
     workerId: string;
     workerRut: string;
     workerNombre: string;

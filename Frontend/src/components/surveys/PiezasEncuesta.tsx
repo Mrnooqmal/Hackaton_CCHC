@@ -3,14 +3,19 @@ import { FiCheck } from 'react-icons/fi';
 import type { SurveyQuestionType } from '../../api/client';
 import { fechaCorta, type EstadoAvance } from '../../utils/encuestas';
 
-/** La fecha de la fila: "19 dic" (con el año si no es el actual), o solo el día cuando el mes ya está al margen. */
-export function FechaIndice({ valor, soloDia = false }: { valor?: string; soloDia?: boolean }) {
+/**
+ * La fecha de la fila: "19 dic" (con el año si no es el actual), o solo el día cuando el mes ya está al margen.
+ * `repetida`: ya está escrita en la fila de arriba; aquí queda solo para el lector de pantalla.
+ */
+export function FechaIndice({ valor, soloDia = false, repetida = false }: { valor?: string; soloDia?: boolean; repetida?: boolean }) {
     const fecha = fechaCorta(valor);
     const anio = valor ? new Date(valor).getFullYear() : NaN;
     return (
         <time className="survey-row-fecha" dateTime={valor}>
-            {soloDia ? fecha.split(' ')[0] : fecha}
-            {!soloDia && Number.isFinite(anio) && anio !== new Date().getFullYear() && <small>{anio}</small>}
+            <span className={repetida ? 'fm-sr' : undefined}>
+                {soloDia ? fecha.split(' ')[0] : fecha}
+                {!soloDia && Number.isFinite(anio) && anio !== new Date().getFullYear() && <small>{anio}</small>}
+            </span>
         </time>
     );
 }

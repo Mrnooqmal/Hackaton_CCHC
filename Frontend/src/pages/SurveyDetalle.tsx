@@ -40,6 +40,9 @@ export default function SurveyDetalle() {
     // De quién se miran las respuestas: en la URL, para que "atrás" vuelva a la lista.
     const [params, setParams] = useSearchParams();
     const personaId = params.get('persona');
+    // `?ver=mias`, desde Mis firmas: lo que uno respondió y firmó, sin los resultados
+    // de los demás, aunque quien mira gestione encuestas.
+    const soloMias = params.get('ver') === 'mias';
     const [pestana, setPestana] = useState<Pestana>(personaId ? 'destinatarios' : 'resultados');
     const irAPestana = (id: string) => {
         setPestana(id as Pestana);
@@ -87,7 +90,7 @@ export default function SurveyDetalle() {
     const recipients = useMemo(() => survey?.recipients || [], [survey]);
     const mio = recipients.find((r) => idDe(r) === user?.personaId) || null;
     // El mismo criterio con que el backend decide mandar a todos los destinatarios.
-    const gestiona = Boolean(survey) && (hasPermission(PERMISSIONS.ENCUESTAS_CREAR) || survey?.createdBy === user?.personaId);
+    const gestiona = !soloMias && Boolean(survey) && (hasPermission(PERMISSIONS.ENCUESTAS_CREAR) || survey?.createdBy === user?.personaId);
     const conRespuestas = recipients.some((r) => idDe(r) !== user?.personaId && Array.isArray(r.responses));
 
     const resultados = useMemo(
@@ -105,7 +108,7 @@ export default function SurveyDetalle() {
                     banner
                     title="Encuesta"
                     description={<span className="ui-skel ui-skel--linea" style={{ display: 'inline-block', width: 'min(320px, 70%)', height: 11 }} />}
-                    tabs={hasPermission(PERMISSIONS.ENCUESTAS_CREAR) ? [
+                    tabs={!soloMias && hasPermission(PERMISSIONS.ENCUESTAS_CREAR) ? [
                         { id: 'resultados', label: 'Resultados' },
                         { id: 'destinatarios', label: 'Destinatarios' },
                     ] : undefined}
@@ -135,7 +138,7 @@ export default function SurveyDetalle() {
     // En la ficha de salud, sin el permiso, el backend no manda las respuestas.
     const veResultados = gestiona && avance.respondidas > 0 && (!survey.esFichaSalud || conRespuestas);
     // La ficha de salud se crea sola: se apaga en Mi Empresa, no se elimina.
-    const puedeEliminar = hasPermission(PERMISSIONS.ENCUESTAS_ELIMINAR) && !survey.esFichaSalud;
+    const puedeEliminar = !soloMias && hasPermission(PERMISSIONS.ENCUESTAS_ELIMINAR) && !survey.esFichaSalud;
     const enDestinatarios = gestiona && pestana === 'destinatarios';
     const conNombre = gestiona && survey.anonima === false && !survey.esFichaSalud;
     const persona = conNombre && enDestinatarios ? recipients.find((r) => idDe(r) === personaId && r.estado === 'respondida') : undefined;
@@ -242,6 +245,7 @@ export default function SurveyDetalle() {
                                         numero={i + 1}
                                         pregunta={pregunta}
                                         propia={mio?.responses?.find((r) => r.questionId === pregunta.questionId)?.value}
+                                        yaRespondio={soloMias && mio?.estado === 'respondida'}
                                         resultado={veResultados ? resultados[i] : null}
                                     />
                                 ))}
@@ -276,18 +280,20 @@ function fraseAvance({ total, respondidas, completada }: EstadoAvance): string {
     return faltan === 1 ? 'Falta 1 persona por responder' : `Faltan ${faltan} personas por responder`;
 }
 
-function Pregunta({ numero, pregunta, propia, deOtro = false, resultado }: {
+function Pregunta({ numero, pregunta, propia, deOtro = false, yaRespondio = deOtro, resultado }: {
     numero: number;
     pregunta: SurveyQuestion;
     /** La respuesta de una persona: quien mira o, con `deOtro`, un destinatario. */
     propia?: string | string[] | number;
     deOtro?: boolean;
+    /** La encuesta ya se respondió: lo que falta se dejó sin responder. */
+    yaRespondio?: boolean;
     /** null: quien mira no ve resultados, o aún no hay ninguno. */
     resultado: Resultado | null;
 }) {
     const esPropia = (op: string) => (Array.isArray(propia) ? propia.includes(op) : propia === op);
     const marca = deOtro ? 'Su respuesta' : 'Tu respuesta';
-    const sinResponder = deOtro && propia === undefined;
+    const sinResponder = yaRespondio && propia === undefined;
     const conResultado = resultado !== null && resultado.contestaron > 0;
     return (
         <li className="sf-q">
@@ -307,7 +313,7 @@ function Pregunta({ numero, pregunta, propia, deOtro = false, resultado }: {
                 ) : (
                     <>
                         {resultado && <p className="sf-q-desc">Nadie ha respondido esta pregunta.</p>}
-                        {(pregunta.tipo !== 'abierta' || (propia === undefined && !deOtro)) && (
+                        {(pregunta.tipo !== 'abierta' || (propia === undefined && !yaRespondio)) && (
                             <VistaRespuesta tipo={pregunta.tipo} opciones={pregunta.opciones} escalaMax={pregunta.escalaMax} propia={propia} marca={marca} />
                         )}
                     </>

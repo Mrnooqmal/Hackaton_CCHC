@@ -27,9 +27,9 @@ abre la firma en **su** equipo y le pasa el teléfono a la persona:
 
    ![Documentos pendientes de la persona, con el botón Firmar](/img/firmas/firma-asistida.png)
 
-3. Revisa el documento con ella para que lo lea (**Ver**). Luego **la persona escribe su propio
-   PIN** (quien asiste nunca lo conoce), marca *El trabajador declara haber leído
-   conscientemente este documento antes de firmarlo* y toca **Confirmar firma**.
+3. Revisa el documento con ella para que lo lea (**Ver documento**). Luego la persona marca *El
+   trabajador declara haber leído conscientemente este documento antes de firmarlo*, **escribe su
+   propio PIN** sobre su nombre (quien asiste nunca lo conoce) y toca **Confirmar firma**.
 
    ![Firma asistida: la persona escribe su PIN](/img/firmas/firma-asistida-pin.png)
 

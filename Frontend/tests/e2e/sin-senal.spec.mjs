@@ -87,6 +87,27 @@ test('con señal, Encuestas creadas: por fecha de creación, con las completadas
     await expect(fila(2)).toHaveCount(0);
 });
 
+test('Encuestas: el día se escribe una sola vez; lo pendiente ofrece "Responder" y lo respondido, "Ver"', async ({ page }) => {
+    const encuesta = (n, dia, estado) => ({
+        surveyId: `s-${n}`, titulo: `Encuesta ${n}`, descripcion: '', estado: 'activa', createdAt: `2026-11-${dia}T12:00:00Z`,
+        createdBy: 'p-2', totalPreguntas: 2, audience: { tipo: 'todos' }, stats: { totalRecipients: 4, responded: 1 },
+        miAsignacion: { estado, respondedAt: estado === 'respondida' ? '2026-11-21T12:00:00Z' : null },
+    });
+    await prepararApp(page, { sinSenal: false, encuestas: [encuesta(1, '20', 'pendiente'), encuesta(2, '20', 'pendiente'), encuesta(3, '04', 'respondida')] });
+    await page.goto('/surveys');
+    const dias = page.locator('a.survey-row time > span');
+    await expect(dias).toHaveText(['20', '20', '4'], { timeout: 10000 });
+    // El repetido queda solo para el lector de pantalla.
+    await expect(page.locator('a.survey-row time > .fm-sr')).toHaveCount(1);
+
+    await page.getByRole('tab', { name: /Mis encuestas/ }).click();
+    await expect(page.locator('a.survey-row time > .fm-sr')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Responder Encuesta 1' })).toHaveAttribute('href', '/surveys/s-1/responder');
+    const respondida = page.getByRole('link', { name: 'Ver Encuesta 3' });
+    await expect(respondida).toHaveAttribute('href', '/surveys/s-3');
+    await expect(respondida).toContainText('Ver');
+});
+
 test('sin señal, Inicio y Mis firmas no dicen "Al día" ni "Todo al día": no está disponible', async ({ page }) => {
     await prepararApp(page, { sinSenal: true });
     await page.goto('/');

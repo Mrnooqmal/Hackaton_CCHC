@@ -72,6 +72,13 @@ export function construirFilasAsistencia(
         });
     }
 
+    // De los demás asistentes, el backend manda a un trabajador solo el
+    // identificador; y en una actividad de otra obra no están en `workers`.
+    const nombreDe = (id: string) => {
+        const w = workers.find((x) => x.personaId === id);
+        return firmadoPor.get(id)?.nombre || (w ? `${w.nombre} ${w.apellido || ''}`.trim() : 'Participante');
+    };
+
     const filas: FilaAsistencia[] = [];
     const requeridosIds = activity.asistentesRequeridos || [];
     for (const id of requeridosIds) {
@@ -79,7 +86,7 @@ export function construirFilasAsistencia(
         const firma = firmadoPor.get(id);
         filas.push({
             personaId: id,
-            nombre: firma?.nombre || (w ? `${w.nombre} ${w.apellido || ''}`.trim() : id),
+            nombre: nombreDe(id),
             cargo: firma?.cargo || nombreCargo(w?.cargo),
             asistio: !!firma,
             hora: firma?.hora || null,
@@ -90,7 +97,7 @@ export function construirFilasAsistencia(
     }
     for (const [id, firma] of firmadoPor) {
         if (requeridosIds.includes(id)) continue;
-        filas.push({ personaId: id, nombre: firma.nombre, cargo: firma.cargo, asistio: true, hora: firma.hora, convocado: false, atraso: firma.atraso, minutosAtraso: firma.minutosAtraso });
+        filas.push({ personaId: id, nombre: nombreDe(id), cargo: firma.cargo, asistio: true, hora: firma.hora, convocado: false, atraso: firma.atraso, minutosAtraso: firma.minutosAtraso });
     }
 
     const requeridos = requeridosIds.length;

@@ -225,3 +225,23 @@ test('sin el permiso de eliminar, o en la ficha de salud, no se ofrece', async (
     await expect(page.getByText('Falta 1 persona por responder')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
 });
+
+test('desde Mis firmas, quien gestiona ve solo sus propias respuestas', async ({ page }) => {
+    // Eva creó la encuesta y además la respondió, sin contestar la pregunta opcional.
+    const eva = { ...persona(9, 'Eva', 'CARPINTERO', 'respondida', r('Nunca', 2, '').slice(0, 2)) };
+    const encuesta = { ...ANONIMA, recipients: [...ANONIMA.recipients, eva] };
+    await preparar(page, encuesta, { permisos: ['encuestas.crear', 'encuestas.eliminar'] });
+    await page.goto('/surveys/s-1?ver=mias');
+    await expect(page.getByText(/Respondiste esta encuesta/)).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.sf-opciones .is-mia')).toContainText('Nunca');
+    await expect(page.locator('.sf-q').last()).toContainText('Sin responder');
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.locator('.survey-res, .survey-escala')).toHaveCount(0);
+    await expect(page.getByText('Más luz en la escala')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Eliminar/ })).toHaveCount(0);
+
+    // Desde Encuestas, los resultados de todos siguen ahí.
+    await page.goto('/surveys/s-1');
+    await expect(page.getByRole('tab', { name: /Resultados/ })).toBeVisible();
+    await expect(page.getByText('Más luz en la escala')).toBeVisible();
+});

@@ -389,6 +389,21 @@ const TABLA_DE_REFERENCIA = {
     survey: { tabla: SURVEYS_TABLE, clave: 'surveyId' },
 };
 
+/**
+ * La versión archivada del documento que lleva esta firma, o null si firmó la
+ * vigente. Se busca por el token: es lo único que liga una firma con su versión
+ * (las fechas del archivado son las del último cambio, no las de publicación).
+ * Sin esto, "ver lo que firmé" mostraría un archivo que la persona no firmó.
+ */
+const versionDeLaFirma = (versiones, token) => {
+    if (!token) return null;
+    const v = (versiones || []).find((x) => [
+        // La publicación corporativa archiva las firmas en `firmas`; el resto, en `firmasArchivadas`.
+        ...(x?.firmasArchivadas || []), ...(x?.firmas || []), x?.firmaRelator,
+    ].some((f) => f?.token === token));
+    return v?.s3Key ? { version: v.version ?? null, s3Key: v.s3Key, archivoNombre: v.archivoNombre || null } : null;
+};
+
 const nombreCompleto = (p) => (p ? `${p.nombre || ''} ${p.apellido || ''}`.trim() || null : null);
 
 /**
@@ -421,6 +436,7 @@ function resolutorDeReferencias(sesion) {
                 tipo: 'DOCUMENTO',
                 tipoLabel: item.tipoDescripcion || 'Documento',
                 solicitanteNombre: item.ultimaPublicacionNombre || item.creatorName || await nombreDePersona(item.createdBy),
+                versiones: documentoVisible(item) ? item.versiones : null,
             };
         }
         if (firma.referenciaTipo === 'activity') {
@@ -501,7 +517,16 @@ module.exports.getHistoryByWorker = async (event) => {
                 const requestResult = await docClient.send(
                     new GetCommand({ TableName: TABLE_NAME, Key: { requestId: firma.requestId } })
                 );
-                historial.push({ firma: conNombreDelFirmante(firma, persona, inputId, sesion), solicitud: esDeLaEmpresa(requestResult.Item, sesion) ? requestResult.Item : null });
+                const solicitud = esDeLaEmpresa(requestResult.Item, sesion) ? requestResult.Item : null;
+                // Con adjuntos, la firma ya dice qué archivo se firmó. Sin ellos, la
+                // solicitud apunta a un documento, que pudo cambiar de versión después.
+                const documentId = !firma.documentosFirmados?.length && solicitud?.referenciaTipo === 'document'
+                    ? solicitud.referenciaId || solicitud.documentId : null;
+                const ref = documentId ? await resolver({ referenciaTipo: 'document', referenciaId: documentId }) : null;
+                historial.push({
+                    firma: conNombreDelFirmante({ ...firma, versionFirmada: versionDeLaFirma(ref?.versiones, firma.token) }, persona, inputId, sesion),
+                    solicitud,
+                });
             } else {
                 // Firmas de FirmaService (documento, actividad, encuesta): no
                 // guardan título ni solicitante, solo la referencia. Sin esto el
@@ -514,6 +539,7 @@ module.exports.getHistoryByWorker = async (event) => {
                         requestTipo: firma.requestTipo || ref?.tipo || null,
                         requestTipoLabel: ref?.tipoLabel || null,
                         solicitanteNombre: firma.solicitanteNombre || ref?.solicitanteNombre || null,
+                        versionFirmada: versionDeLaFirma(ref?.versiones, firma.token),
                     }, persona, inputId, sesion),
                     solicitud: null,
                 });

@@ -1891,7 +1891,8 @@ export default function ObraEquipoPanel({ obraId }: { obraId: string }) {
                         className="eq2-card-popover"
                         style={{
                             position: 'fixed',
-                            top: Math.min(cardAction.rect.bottom + 6, window.innerHeight - 140),
+                            // 200: el alto del menú con sus cuatro acciones, para que en el celular no se corte.
+                            top: Math.max(8, Math.min(cardAction.rect.bottom + 6, window.innerHeight - 200)),
                             left: Math.min(cardAction.rect.left, window.innerWidth - 210),
                             zIndex: 1999,
                         }}

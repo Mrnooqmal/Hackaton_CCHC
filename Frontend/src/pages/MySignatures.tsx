@@ -1,11 +1,10 @@
-import { useState, useEffect, useEffectEvent, useMemo } from 'react';
+import { useState, useEffect, useEffectEvent, useMemo, useRef } from 'react';
 import { LARGO_PIN } from '../utils/pin';
 import { useLocation, useNavigate } from 'react-router-dom';
-import FirmaModal, { FichaFirma } from '../components/firmas/FirmaModal';
+import FirmaModal, { ArchivoPorLeer, ArchivosPorLeer } from '../components/firmas/FirmaModal';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import LecturaEnVoz from '../components/LecturaEnVoz';
 import { FUNCIONES } from '../config/funciones';
-import { useLecturaActiva } from '../components/lecturaActiva';
 import { avisarFirmasCambiaron } from '../utils/firmasPendientes';
 import { useOfflineSignature } from '../hooks/useOfflineSignature';
 import { useAlVolverLaSenal } from '../hooks/useSenal';
@@ -23,11 +22,8 @@ import {
     FiAlertTriangle,
     FiDownload,
     FiEdit3,
-    FiShield,
     FiRefreshCw,
-    FiFilter,
     FiChevronRight,
-    FiExternalLink,
 } from 'react-icons/fi';
 
 import {
@@ -36,7 +32,6 @@ import {
     documentsApi,
     uploadsApi,
     type SignatureRequest,
-    type NewSignature,
     type DocumentoAdjunto,
     type Document as DocumentoApi,
     type DocumentAssignment,
@@ -103,16 +98,20 @@ const esDelRepresentante = (doc: { tipo?: string; asignaciones?: Array<{ rol?: s
     requiereFirmaRepresentante(doc.tipo)
     && (doc.asignaciones || []).some((a) => a.rol === ROL_REPRESENTANTE);
 import { useAuth } from '../context/AuthContext';
-import { AlertBanner, Modal, PageHeader, SearchInput, Select } from '../components/ui';
+import { useToast } from '../context/ToastContext';
+import { PERMISSIONS } from '../permissions';
+import { AlertBanner, PageHeader } from '../components/ui';
+import HistorialFirmas from '../components/firmas/HistorialFirmas';
+import DetalleFirmaModal from '../components/firmas/DetalleFirmaModal';
+import { loFirmado, tipoPreciso, tituloDeFirma, type FirmaDelHistorial, type LoFirmado } from '../utils/loFirmado';
+import { resolverDocumentoFirmable } from '../utils/documentoFirmado';
+import { previewKindOf } from '../utils/previewKind';
 import { AVISO_DOCUMENTO_ENLAZADO, estadoDocumentoEnlazado } from '../utils/documentoEnlazado';
 import { requiereFirmaRepresentante, ROL_REPRESENTANTE } from '../utils/firmaRepresentante';
-import { MsigAvanceSkeleton, MsigCardSkeleton, MsigHistRowSkeleton } from '../components/firmas/FirmasSkeleton';
+import { MsigAvanceSkeleton, MsigCardSkeleton } from '../components/firmas/FirmasSkeleton';
 import { ancla } from '../ayuda/registro';
 
 type TabType = 'pendientes' | 'historial';
-
-const etiquetaTipo = (firma: NewSignature) =>
-    REQUEST_TYPES[firma.requestTipo]?.label || firma.requestTipoLabel || firma.requestTipo || 'Documento';
 
 const formatLocalDateTime = (timestamp: string) => {
     const d = new Date(timestamp);
@@ -155,44 +154,30 @@ const bytesToLabel = (bytes: number) => {
 
 /** Documentos de una solicitud: abrir la vista previa o escucharlos ahí mismo. */
 function DocPreviewCards({ documentos, onVer }: { documentos: DocumentoAdjunto[]; onVer: (doc: DocumentoAdjunto) => void }) {
-    const lectura = useLecturaActiva();
-    if (documentos.length === 0) return null;
     return (
-        <div className="msig-doc-cards">
-            {documentos.map((doc, idx) => (
-                // "Escuchar" va en la misma tarjeta y no solo en el visor: quien
-                // no sabe leer no tiene por qué abrir el documento para oírlo.
-                <div key={idx} className="msig-doc-card msig-doc-card--con-lectura">
-                    <div className="msig-doc-card-fila">
-                        <span className="msig-doc-card-icon"><FiFileText size={16} /></span>
-                        <div className="msig-doc-card-body">
-                            <span className="msig-doc-card-name">{doc.nombre}</span>
-                            {bytesToLabel(doc.tamaño) && <span className="msig-doc-card-size">{bytesToLabel(doc.tamaño)}</span>}
-                        </div>
-                        <button
-                            type="button"
-                            className="msig-doc-card-action"
-                            onClick={() => { lectura?.alRevisar(); onVer(doc); }}
-                        >
-                            <span className="msig-doc-card-action-largo">Ver documento</span>
-                            <span className="msig-doc-card-action-corto">Abrir</span>
-                            <FiExternalLink size={13} />
-                        </button>
-                    </div>
+        <ArchivosPorLeer>
+            {documentos.map((doc, i) => (
+                <ArchivoPorLeer key={i} nombre={doc.nombre} detalle={bytesToLabel(doc.tamaño)} onVer={() => onVer(doc)}>
+                    {/* "Escuchar" va aquí y no solo en el visor: quien no sabe leer no
+                        tiene por qué abrir el documento para oírlo. */}
                     {FUNCIONES.lecturaEnVoz && doc.url && <LecturaEnVoz fileKey={doc.url} compacto />}
-                </div>
+                </ArchivoPorLeer>
             ))}
-        </div>
+        </ArchivosPorLeer>
     );
 }
 
 export default function MySignatures() {
-    const { user } = useAuth();
+    const { user, hasPermission } = useAuth();
+    const { toast } = useToast();
     const location = useLocation();
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState<TabType>('pendientes');
+    // `?tab=historial`: al volver de la encuesta o la actividad que se firmó.
+    const [activeTab, setActiveTab] = useState<TabType>(
+        () => (new URLSearchParams(location.search).get('tab') === 'historial' ? 'historial' : 'pendientes'),
+    );
     const [pendingRequests, setPendingRequests] = useState<PendingItem[]>([]);
-    const [signatureHistory, setSignatureHistory] = useState<{ firma: NewSignature; solicitud: SignatureRequest | null }[]>([]);
+    const [signatureHistory, setSignatureHistory] = useState<FirmaDelHistorial[]>([]);
     const [loading, setLoading] = useState(true);
     const [selectedRequest, setSelectedRequest] = useState<PendingItem | null>(null);
     const [showSignModal, setShowSignModal] = useState(false);
@@ -207,12 +192,7 @@ export default function MySignatures() {
     const [pendientesSinDatos, setPendientesSinDatos] = useState(false);
     const [historialSinDatos, setHistorialSinDatos] = useState(false);
 
-    // Historial: buscador + filtro por tipo + paginación. Crece con el
-    // tiempo, así que no todo cabe en pantalla de una vez.
-    const [historySearch, setHistorySearch] = useState('');
-    const [historyTipo, setHistoryTipo] = useState('');
-    const [historyVisible, setHistoryVisible] = useState(8);
-    const [selectedHistorial, setSelectedHistorial] = useState<{ firma: NewSignature; solicitud: SignatureRequest | null } | null>(null);
+    const [selectedHistorial, setSelectedHistorial] = useState<FirmaDelHistorial | null>(null);
 
     // Se carga al entrar y cada vez que cambia la persona. `loadData` se lee
     // desde un evento de efecto: es una función nueva en cada render, y como
@@ -396,30 +376,6 @@ export default function MySignatures() {
             .slice(0, 2);
     }, [pendingRequests]);
 
-    const tiposEnHistorial = useMemo(() => {
-        const vistos = new Set<string>();
-        const opciones: { value: string; label: string }[] = [];
-        signatureHistory.forEach(({ firma }) => {
-            if (vistos.has(firma.requestTipo)) return;
-            vistos.add(firma.requestTipo);
-            opciones.push({ value: firma.requestTipo, label: etiquetaTipo(firma) });
-        });
-        return opciones;
-    }, [signatureHistory]);
-
-    const historialFiltrado = useMemo(() => {
-        const q = historySearch.trim().toLowerCase();
-        return signatureHistory.filter(({ firma, solicitud }) => {
-            if (historyTipo && firma.requestTipo !== historyTipo) return false;
-            if (!q) return true;
-            const titulo = (firma.requestTitulo || solicitud?.titulo || '').toLowerCase();
-            const solicitante = (firma.solicitanteNombre || '').toLowerCase();
-            return titulo.includes(q) || solicitante.includes(q);
-        });
-    }, [signatureHistory, historySearch, historyTipo]);
-
-    const historialVisible = historialFiltrado.slice(0, historyVisible);
-
     const DocChips = ({ documentos }: { documentos: DocumentoAdjunto[] }) => (
         documentos.length === 0 ? null : (
             <div className="msig-docs">
@@ -437,19 +393,72 @@ export default function MySignatures() {
     // ── Vista previa real del documento (no una silueta decorativa): abre
     // el mismo DocumentPreviewModal que ya usa el Repositorio, apilado sobre
     // este modal (Modal.tsx ya soporta esa pila).
-    const [previewDoc, setPreviewDoc] = useState<{ nombre: string; fileKey: string; url: string | null; documento?: DocumentoApi | null } | null>(null);
+    const [previewDoc, setPreviewDoc] = useState<{
+        nombre: string; url: string | null; fileKey?: string | null; documento?: DocumentoApi | null;
+        /** Cómo se llama lo firmado; `nombre` es el del archivo, que suele no decir nada. */
+        titulo?: string;
+        /** Lo que se ve es el PDF con el anexo de firmas: se descarga ese, no el original. */
+        conAnexo?: boolean;
+    } | null>(null);
+    // Cerrar el visor, o abrir otro documento, descarta la respuesta que venía en camino.
+    const turnoVista = useRef(0);
+    const cerrarVistaPrevia = () => { turnoVista.current += 1; setPreviewDoc(null); };
 
-    const abrirVistaPrevia = async (doc: DocumentoAdjunto, documento: DocumentoApi | null = null) => {
-        setPreviewDoc({ nombre: doc.nombre, fileKey: doc.url, url: null, documento });
-        try {
-            const response = await uploadsApi.getDownloadUrl(doc.url);
-            if (response.success && response.data) {
-                setPreviewDoc({ nombre: doc.nombre, fileKey: doc.url, url: response.data.downloadUrl, documento });
-            }
-        } catch (err) {
-            console.error('Error obteniendo la vista previa:', err);
+    const abrirVistaPrevia = async (doc: DocumentoAdjunto, documento: DocumentoApi | null = null, titulo?: string) => {
+        const turno = ++turnoVista.current;
+        const vista = { nombre: doc.nombre, fileKey: doc.url, documento, titulo };
+        setPreviewDoc({ ...vista, url: null });
+        const response = await uploadsApi.getDownloadUrl(doc.url).catch(() => null);
+        if (turno !== turnoVista.current) return;
+        if (response?.success && response.data) {
+            setPreviewDoc({ ...vista, url: response.data.downloadUrl });
+        } else {
+            setPreviewDoc(null);
+            toast.error(response?.error || 'No se pudo abrir el documento. Inténtalo de nuevo.');
         }
     };
+
+    /** Un documento firmado del repositorio: el PDF con su anexo de firmas, si se puede armar. */
+    const abrirDocumentoFirmado = async (documentId: string, titulo: string) => {
+        const turno = ++turnoVista.current;
+        setPreviewDoc({ nombre: titulo, titulo, url: null });
+        const res = await documentsApi.get(documentId).catch(() => null);
+        if (turno !== turnoVista.current) return;
+        const documento = res?.success ? res.data : null;
+        const fileKey = documento?.s3Key || documento?.archivoUrl;
+        if (!documento || !fileKey) {
+            setPreviewDoc(null);
+            toast.error(documento ? 'Este documento no tiene un archivo para mostrar.' : res?.error || 'No se pudo abrir el documento. Inténtalo de nuevo.');
+            return;
+        }
+        const nombre = documento.archivoNombre || titulo;
+        // El anexo solo se estampa en un PDF; un Word, un Excel o una foto se ven tal cual.
+        if (documento.firmas?.length && previewKindOf(fileKey, nombre) === 'pdf') {
+            const firmado = await resolverDocumentoFirmable({ documentId, firmas: documento.firmas, fileKey }).catch(() => null);
+            if (turno !== turnoVista.current) return;
+            if (firmado && 'url' in firmado) {
+                setPreviewDoc({ nombre, titulo, fileKey, documento, url: firmado.url, conAnexo: true });
+                return;
+            }
+        }
+        await abrirVistaPrevia({ nombre, url: fileKey, tipo: '', tamaño: 0 }, documento, titulo);
+    };
+
+    const visiblesDe = (item: FirmaDelHistorial) =>
+        loFirmado(item).filter((f) => f.clase !== 'actividad' || hasPermission(PERMISSIONS.ACTIVIDADES_VER));
+
+    /** Un archivo se ve aquí mismo; una encuesta o una actividad, en su propia pantalla. */
+    const verLoFirmado = (firmado: LoFirmado, item: FirmaDelHistorial) => {
+        if (firmado.clase === 'archivo') { abrirVistaPrevia(firmado.archivo); return; }
+        if (firmado.clase === 'documento') { abrirDocumentoFirmado(firmado.id, tituloDeFirma(item)); return; }
+        // "Atrás" vuelve al historial, no a Pendientes.
+        navigate(`${location.pathname}?tab=historial`, { replace: true });
+        navigate(firmado.clase === 'encuesta'
+            ? `/surveys/${encodeURIComponent(firmado.id)}?ver=mias`
+            : `/activities?actividad=${encodeURIComponent(firmado.id)}`);
+    };
+
+    const nombreDeSesion = [user?.nombre, (user as { apellido?: string } | null)?.apellido].filter(Boolean).join(' ');
 
     // "Ver documento" desde una notificación llega como ?doc=<documentId>:
     // se abre directo la vista previa, con la ficha del documento.
@@ -686,113 +695,15 @@ export default function MySignatures() {
                     </div>
                 )}
 
-                {/* Historial: buscador + filtro por tipo, filas de solo
-                    lectura que abren el detalle en un modal, y paginación —
-                    ya no expande inline, porque con el tiempo esta lista
-                    crece bastante. */}
                 {activeTab === 'historial' && (
-                    <div className="msig-hist-wrap">
-                        {signatureHistory.length > 0 && (
-                            <div className="msig-hist-toolbar">
-                                <SearchInput
-                                    value={historySearch}
-                                    onChange={(v) => { setHistorySearch(v); setHistoryVisible(8); }}
-                                    placeholder="Buscar por nombre de documento o solicitante…"
-                                    maxWidth="360px"
-                                />
-                                {tiposEnHistorial.length > 1 && (
-                                    <Select
-                                        value={historyTipo}
-                                        onChange={(v) => { setHistoryTipo(v); setHistoryVisible(8); }}
-                                        options={[{ value: '', label: 'Todos los tipos' }, ...tiposEnHistorial]}
-                                        leadingIcon={<FiFilter size={14} />}
-                                        ariaLabel="Filtrar por tipo de documento"
-                                        className="msig-hist-filter"
-                                    />
-                                )}
-                            </div>
-                        )}
-
-                        {loading ? (
-                            <div className="msig-history">
-                                <MsigHistRowSkeleton i={0} />
-                                <MsigHistRowSkeleton i={1} />
-                                <MsigHistRowSkeleton i={2} />
-                            </div>
-                        ) : signatureHistory.length === 0 && historialSinDatos ? (
-                            <SinConexion detalle="Tu historial se carga cuando vuelva la señal." />
-                        ) : signatureHistory.length === 0 ? (
-                            <div className="empty-state" style={{ padding: 'var(--space-16)' }}>
-                                <div className="empty-state-icon">
-                                    <FiFileText size={40} style={{ color: 'var(--text-muted)' }} />
-                                </div>
-                                <h3 className="empty-state-title">Sin historial</h3>
-                                <p className="empty-state-description">
-                                    Aún no has firmado ningún documento. Aparecerán aquí con su información de validación.
-                                </p>
-                            </div>
-                        ) : historialFiltrado.length === 0 ? (
-                            <div className="empty-state" style={{ padding: 'var(--space-10)' }}>
-                                <p className="empty-state-description">Ninguna firma coincide con la búsqueda.</p>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="msig-history">
-                                    {historialVisible.map(({ firma, solicitud }) => {
-                                        const { date, time } = formatLocalDateTime(firma.timestamp || firma.createdAt);
-                                        const titulo = firma.requestTitulo || solicitud?.titulo || etiquetaTipo(firma);
-                                        const esValida = firma.estado === 'valida';
-                                        return (
-                                            <button
-                                                key={firma.signatureId}
-                                                type="button"
-                                                className="msig-hist-row"
-                                                onClick={() => setSelectedHistorial({ firma, solicitud })}
-                                            >
-                                                <span className="msig-hist-icon">
-                                                    {tipoIcon(firma.requestTipo)}
-                                                </span>
-                                                <span className="msig-hist-body">
-                                                    <span className="msig-hist-title">{titulo}</span>
-                                                    <span className="msig-hist-meta">
-                                                        <span className="msig-meta-item"><FiCalendar size={11} />{date} · {time}</span>
-                                                        {firma.solicitanteNombre && (
-                                                            <>
-                                                                <span className="msig-meta-sep">·</span>
-                                                                <span className="msig-meta-item"><FiUser size={11} />{firma.solicitanteNombre}</span>
-                                                            </>
-                                                        )}
-                                                    </span>
-                                                </span>
-                                                {/* "Válida" es el estado esperado y no lleva color — solo un
-                                                    check gris. La excepción real (disputada/revocada) es la
-                                                    única que se resalta, para que el color marque lo distinto
-                                                    y no se repita fila tras fila. */}
-                                                {esValida ? (
-                                                    <span className="msig-hist-status">
-                                                        <FiCheck size={13} /> Válida
-                                                    </span>
-                                                ) : (
-                                                    <span className="msig-pill msig-pill--atencion">
-                                                        {firma.estado === 'disputada' ? 'Disputada' : firma.estado === 'revocada' ? 'Revocada' : firma.estado === 'superada' ? 'Versión anterior' : firma.estado}
-                                                    </span>
-                                                )}
-                                                <FiChevronRight size={18} className="msig-hist-chevron" />
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                {historyVisible < historialFiltrado.length && (
-                                    <div className="msig-hist-pagination">
-                                        <span>Mostrando {historialVisible.length} de {historialFiltrado.length} firmas</span>
-                                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHistoryVisible((n) => n + 10)}>
-                                            Cargar más
-                                        </button>
-                                    </div>
-                                )}
-                            </>
-                        )}
-                    </div>
+                    <HistorialFirmas
+                        historial={signatureHistory}
+                        loading={loading}
+                        sinDatos={historialSinDatos}
+                        visibles={visiblesDe}
+                        onAbrir={setSelectedHistorial}
+                        onVer={verLoFirmado}
+                    />
                 )}
             </div>
 
@@ -806,104 +717,49 @@ export default function MySignatures() {
                 onConfirm={handleSign}
                 firmando={signing}
                 error={error}
-                titulo="Firmar documento"
-                subtitulo={selectedRequest?.titulo}
+                titulo={selectedRequest?.titulo || 'Firmar documento'}
+                datos={selectedRequest ? [
+                    REQUEST_TYPES[selectedRequest.tipo]?.label || selectedRequest.__tipoLabel || 'Documento',
+                    selectedRequest.solicitanteNombre && `Solicitó ${selectedRequest.solicitanteNombre}`,
+                    selectedRequest.fechaLimite && `Plazo: ${formatLocalDateTime(selectedRequest.fechaLimite).date}`,
+                    selectedRequest.ubicacion,
+                    selectedRequest.trabajadores.length > 1
+                        && `${selectedRequest.trabajadores.filter((t) => t.firmado).length} de ${selectedRequest.trabajadores.length} ya firmaron`,
+                ] : undefined}
             >
-                {selectedRequest && (
+                {selectedRequest && (selectedRequest.descripcion || selectedRequest.documentos.length > 0) && (
                     <>
-                        <FichaFirma items={[
-                            { label: 'Tipo', valor: REQUEST_TYPES[selectedRequest.tipo]?.label || selectedRequest.__tipoLabel || 'Documento' },
-                            { label: 'Solicitado por', valor: selectedRequest.solicitanteNombre },
-                            { label: 'Fecha límite', valor: selectedRequest.fechaLimite ? formatLocalDateTime(selectedRequest.fechaLimite).date : 'Sin fecha límite' },
-                            ...(selectedRequest.ubicacion ? [{ label: 'Ubicación', valor: selectedRequest.ubicacion }] : []),
-                            ...(selectedRequest.documentos.length > 0 ? [{ label: 'Documentos', valor: <DocPreviewCards documentos={selectedRequest.documentos} onVer={abrirVistaPrevia} />, full: true }] : []),
-                        ]} />
-                        {selectedRequest.trabajadores.length > 1 && (() => {
-                            const firmantes = selectedRequest.trabajadores.filter((t) => t.firmado);
-                            return (
-                                <div className="msig-otras-firmas">
-                                    <span>Otras firmas de este documento</span>
-                                    <span>{firmantes.length} de {selectedRequest.trabajadores.length} completadas</span>
-                                </div>
-                            );
-                        })()}
+                        {selectedRequest.descripcion && <p className="fm-texto">{selectedRequest.descripcion}</p>}
+                        {selectedRequest.documentos.length > 0 && <DocPreviewCards documentos={selectedRequest.documentos} onVer={abrirVistaPrevia} />}
                     </>
                 )}
             </FirmaModal>
 
-            {/* Detalle en el historial: misma estructura de modal que el de
-                firmar, para que revisar una firma ya hecha se sienta la
-                misma familia de pantalla. */}
-            <Modal
-                isOpen={!!selectedHistorial}
+            <DetalleFirmaModal
+                item={selectedHistorial}
+                firmado={selectedHistorial ? visiblesDe(selectedHistorial) : []}
+                firmanteRespaldo={nombreDeSesion}
                 onClose={() => setSelectedHistorial(null)}
-                title={selectedHistorial ? (selectedHistorial.firma.requestTitulo || selectedHistorial.solicitud?.titulo || etiquetaTipo(selectedHistorial.firma)) : ''}
-                subtitle={selectedHistorial ? `Firmada el ${formatLocalDateTime(selectedHistorial.firma.timestamp || selectedHistorial.firma.createdAt).date} a las ${formatLocalDateTime(selectedHistorial.firma.timestamp || selectedHistorial.firma.createdAt).time}` : undefined}
-                icon={<FiFileText size={22} />}
-                size="lg"
-                footer={
-                    <>
-                        <button className="btn btn-secondary" onClick={() => setSelectedHistorial(null)}>Cerrar</button>
-                        <button
-                            className="btn btn-primary"
-                            onClick={() => selectedHistorial && descargarComprobanteFirma({
-                                firma: selectedHistorial.firma,
-                                titulo: selectedHistorial.firma.requestTitulo || selectedHistorial.solicitud?.titulo || etiquetaTipo(selectedHistorial.firma),
-                                tipo: etiquetaTipo(selectedHistorial.firma),
-                                solicitante: selectedHistorial.firma.solicitanteNombre || selectedHistorial.solicitud?.solicitanteNombre || null,
-                                firmanteRespaldo: [user?.nombre, (user as { apellido?: string } | null)?.apellido].filter(Boolean).join(' ') || null,
-                            })}
-                        >
-                            <FiDownload size={16} /> Descargar comprobante
-                        </button>
-                    </>
-                }
-            >
-                {selectedHistorial && (() => {
-                    const { firma, solicitud } = selectedHistorial;
-                    const documentos = solicitud?.documentos?.length ? solicitud.documentos : firma.documentosFirmados;
-                    const esValida = firma.estado === 'valida';
-                    return (
-                        <div className="msig-modal-grid">
-                            <div className="msig-modal-col">
-                                <FichaFirma items={[
-                                    { label: 'Tipo', valor: etiquetaTipo(firma) },
-                                    { label: 'Solicitado por', valor: firma.solicitanteNombre || solicitud?.solicitanteNombre || '—' },
-                                    ...(documentos?.length ? [{ label: 'Documentos', valor: <DocPreviewCards documentos={documentos} onVer={abrirVistaPrevia} />, full: true }] : []),
-                                ]} />
-                                {solicitud && solicitud.trabajadores.length > 1 && (() => {
-                                    const firmantes = solicitud.trabajadores.filter((t) => t.firmado);
-                                    return (
-                                        <div className="msig-otras-firmas">
-                                            <span>Otras firmas de este documento</span>
-                                            <span>{firmantes.length} de {solicitud.trabajadores.length} completadas</span>
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-
-                            <div className="msig-modal-col">
-                                <div className="msig-hist-detail-status">
-                                    {esValida ? <FiCheck size={15} /> : <FiAlertCircle size={15} />}
-                                    {esValida ? 'Firma válida' : firma.estado === 'disputada' ? 'Firma disputada' : firma.estado === 'superada' ? 'Firma de una versión anterior' : firma.estado}
-                                </div>
-                                <div className="msig-verif">
-                                    <span className="msig-verif-label"><FiShield size={13} /> Token de verificación</span>
-                                    <span className="msig-token">{firma.token}</span>
-                                    <span className="msig-verif-sub">Validado con {firma.metodoValidacion || 'PIN'}{firma.ipAddress ? ` · IP ${firma.ipAddress}` : ''}</span>
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })()}
-            </Modal>
+                onVer={verLoFirmado}
+                onComprobante={(item) => descargarComprobanteFirma({
+                    firma: item.firma,
+                    titulo: tituloDeFirma(item),
+                    tipo: tipoPreciso(item.firma),
+                    solicitante: item.firma.solicitanteNombre || item.solicitud?.solicitanteNombre || null,
+                    firmanteRespaldo: nombreDeSesion || null,
+                })}
+            />
 
             <DocumentPreviewModal
                 isOpen={!!previewDoc}
-                onClose={() => setPreviewDoc(null)}
+                onClose={cerrarVistaPrevia}
                 url={previewDoc?.url ?? null}
                 fileName={previewDoc?.nombre}
-                onDownload={() => previewDoc && downloadDocument(previewDoc.fileKey, previewDoc.nombre)}
+                titulo={previewDoc?.titulo}
+                onDownload={previewDoc?.fileKey ? () => {
+                    if (previewDoc.conAnexo && previewDoc.url) window.open(previewDoc.url, '_blank', 'noopener');
+                    else downloadDocument(previewDoc.fileKey!, previewDoc.nombre);
+                } : undefined}
                 fileKey={previewDoc?.fileKey ?? null}
                 documento={previewDoc?.documento ?? null}
             />
@@ -1005,7 +861,6 @@ export default function MySignatures() {
                     padding-top: var(--space-3);
                     border-top: 1px solid var(--surface-border);
                 }
-                .msig-ficha .msig-docs { margin-top: var(--space-1); padding-top: 0; border-top: none; }
                 .msig-doc-chip {
                     display: inline-flex;
                     align-items: center;
@@ -1025,69 +880,6 @@ export default function MySignatures() {
                 }
                 .msig-doc-chip-size { color: var(--text-muted); }
 
-                /* Tarjeta de documento en los modales de detalle: más peso que
-                   el chip de descarga de la lista, con acción explícita para
-                   abrir la vista previa real (DocumentPreviewModal), no una
-                   silueta decorativa. */
-                .msig-doc-cards { display: flex; flex-direction: column; gap: var(--space-2); }
-                .msig-doc-card {
-                    display: flex;
-                    align-items: center;
-                    gap: var(--space-3);
-                    padding: var(--space-3);
-                    background: var(--surface-elevated);
-                    border: 1px solid var(--surface-border);
-                    border-radius: 14px;
-                }
-                .msig-doc-card-icon {
-                    flex-shrink: 0;
-                    width: 36px;
-                    height: 36px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    background: var(--surface-hover);
-                    border-radius: 9px;
-                    color: var(--text-secondary);
-                }
-                .msig-doc-card--con-lectura { flex-direction: column; align-items: stretch; }
-                .msig-doc-card-fila { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-                .msig-doc-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-                .msig-doc-card-name {
-                    font-size: var(--text-sm);
-                    font-weight: 600;
-                    color: var(--text-primary);
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-                .msig-doc-card-size { font-size: 12px; color: var(--text-secondary); }
-                /* Botón con borde, no un enlace suelto: en el celular es un
-                   blanco de dedo de 40 px. */
-                .msig-doc-card-action {
-                    flex-shrink: 0;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 7px;
-                    height: 36px;
-                    padding: 0 12px;
-                    background: var(--surface-card);
-                    border: 1px solid var(--surface-border);
-                    border-radius: 9px;
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: var(--accent-text);
-                    cursor: pointer;
-                    font-family: inherit;
-                    transition: border-color 0.15s, background 0.15s;
-                }
-                .msig-doc-card-action:hover { border-color: var(--accent); background: var(--accent-tint); }
-                .msig-doc-card-action-corto { display: none; }
-                @media (max-width: 640px) {
-                    .msig-doc-card-action { height: 40px; }
-                    .msig-doc-card-action-largo { display: none; }
-                    .msig-doc-card-action-corto { display: inline; }
-                }
                 .msig-card-action {
                     flex-shrink: 0;
                     display: flex;
@@ -1096,10 +888,8 @@ export default function MySignatures() {
                     gap: var(--space-2);
                 }
 
-                /* Pastilla neutra reutilizable: "Hoy"/"Mañana" usan un tono un
-                   poco más marcado que el resto (nunca color de alerta); la
-                   excepción real (disputada/revocada) usa ámbar, la única
-                   vez que este flujo usa un color con significado. */
+                /* Pastilla de urgencia: "Hoy"/"Mañana" usan un tono un poco más
+                   marcado que el resto, nunca color de alerta. */
                 .msig-pill {
                     display: inline-flex;
                     align-items: center;
@@ -1112,7 +902,6 @@ export default function MySignatures() {
                     color: var(--text-secondary);
                 }
                 .msig-pill--hoy { background: var(--surface-active, var(--surface-hover)); color: var(--text-primary); }
-                .msig-pill--atencion { background: rgba(234, 179, 8, 0.16); color: var(--warning-500); }
 
                 /* ── Panel "Tu avance" ── */
                 .msig-avance-card {
@@ -1173,131 +962,12 @@ export default function MySignatures() {
                     font-family: inherit;
                 }
 
-                /* ── Historial ── */
-                .msig-hist-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
-                .msig-hist-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-                .msig-hist-filter { min-width: 180px; }
-                .msig-history {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 0;
-                    background: var(--surface-card);
-                    border: 1px solid var(--surface-border);
-                    border-radius: var(--radius-xl);
-                    overflow: hidden;
-                }
-                .msig-hist-row {
-                    display: flex;
-                    align-items: center;
-                    gap: var(--space-3);
-                    width: 100%;
-                    padding: var(--space-3) var(--space-4);
-                    background: none;
-                    border: none;
-                    border-bottom: 1px solid var(--surface-border);
-                    text-align: left;
-                    cursor: pointer;
-                    font-family: inherit;
-                    transition: background 0.12s;
-                }
-                .msig-hist-row:last-child { border-bottom: none; }
-                .msig-hist-row:hover { background: var(--surface-hover); }
-                .msig-hist-icon {
-                    flex-shrink: 0;
-                    width: 32px;
-                    height: 32px;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    background: var(--surface-elevated);
-                    border: 1px solid var(--surface-border);
-                    border-radius: var(--radius-md);
-                    color: var(--text-secondary);
-                    font-size: 15px;
-                }
-                .msig-hist-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-                .msig-hist-title {
-                    font-size: var(--text-sm);
-                    font-weight: 500;
-                    color: var(--text-primary);
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-                .msig-hist-meta {
-                    display: flex;
-                    align-items: center;
-                    flex-wrap: wrap;
-                    gap: var(--space-1);
-                    font-size: 11px;
-                    color: var(--text-muted);
-                }
-                .msig-hist-status {
-                    flex-shrink: 0;
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 5px;
-                    font-size: var(--text-xs);
-                    color: var(--text-secondary);
-                }
-                .msig-hist-chevron { flex-shrink: 0; color: var(--text-muted); }
-                .msig-hist-pagination {
-                    display: flex;
-                    align-items: center;
-                    justify-content: space-between;
-                    gap: var(--space-3);
-                    padding: var(--space-2) var(--space-1);
-                    font-size: var(--text-xs);
-                    color: var(--text-muted);
-                }
-
-                .msig-otras-firmas {
-                    display: flex;
-                    flex-direction: column;
-                    gap: 3px;
-                    font-size: var(--text-xs);
-                    color: var(--text-muted);
-                }
-                .msig-otras-firmas span:last-child { color: var(--text-secondary); }
-                .msig-hist-detail-status {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 6px;
-                    align-self: flex-start;
-                    font-size: var(--text-sm);
-                    font-weight: 600;
-                    color: var(--text-primary);
-                }
-                .msig-verif {
-                    display: flex;
-                    flex-direction: column;
-                    gap: var(--space-2);
-                    padding: var(--space-3) var(--space-4);
-                    background: var(--surface-elevated);
-                    border: 1px solid var(--surface-border);
-                    border-radius: var(--radius-md);
-                }
-                .msig-verif-label {
-                    display: inline-flex;
-                    align-items: center;
-                    gap: 6px;
-                    font-size: 10.5px;
-                    font-weight: 600;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
-                    color: var(--text-muted);
-                }
-                .msig-token { font-family: var(--font-mono); font-size: var(--text-sm); letter-spacing: 0.02em; color: var(--text-secondary); word-break: break-all; }
-                .msig-verif-sub { font-size: 10.5px; color: var(--text-muted); }
-
                 /* ── Mobile ── */
                 @media (max-width: 640px) {
                     .msig-card-main { flex-wrap: wrap; }
                     .msig-card-action { flex-direction: column; align-items: stretch; width: 100%; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--surface-border); }
                     .msig-card-action .msig-pill { align-self: flex-start; }
                     .msig-card-action .btn { width: 100%; justify-content: center; }
-                    .msig-hist-toolbar { flex-direction: column; align-items: stretch; }
-                    .msig-hist-toolbar .ui-search-input { max-width: none !important; }
                 }
             `}</style>
         </>

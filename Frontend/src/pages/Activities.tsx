@@ -33,7 +33,7 @@ import {
     type PermisoTrabajo,
     type EvaluacionRespaldo,
 } from '../api/client';
-import FirmaModal, { FichaFirma } from '../components/firmas/FirmaModal';
+import FirmaModal from '../components/firmas/FirmaModal';
 import { estadoSeguimiento, hoyISO } from '../utils/seguimientoActividad';
 import { construirFilasAsistencia, labelDe, listaSeleccion, CLIMA_LABEL, estadoDuracion, formatoDuracion } from '../utils/reporteActividad';
 import { construirReporteActividadPdf, nombreArchivoReporte } from '../utils/reporteActividadPdf';
@@ -60,7 +60,7 @@ import { useAlVolverLaSenal } from '../hooks/useSenal';
 import { haySenal } from '../utils/conexion';
 import SinConexion from '../components/SinConexion';
 import { guardarCopia, leerCopia, deCuando } from '../utils/copiaLocal';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 // Catálogos de tipos, subtipos y periodicidad: compartidos con los
 // formularios a pantalla completa (Nueva actividad / Planificar el mes).
@@ -505,6 +505,20 @@ export default function Activities() {
         setDetailActivity(activity);
         setShowDetailModal(true);
     };
+
+    // `?actividad=<id>`: el detalle de una actividad que se firmó, desde Mis firmas.
+    // Se pide por su id: puede ser de otra obra, o no estar en la lista cargada.
+    const [params, setParams] = useSearchParams();
+    const actividadDeEnlace = params.get('actividad');
+    useEffect(() => {
+        if (!actividadDeEnlace) return;
+        setParams({}, { replace: true });
+        activitiesApi.get(actividadDeEnlace).catch(() => null).then((res) => {
+            if (res?.success && res.data) openDetailModal(res.data);
+            else toast.error(res?.error || 'No se pudo abrir la actividad. Inténtalo de nuevo.');
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [actividadDeEnlace]);
 
     const handleSaveRegistro = async () => {
         if (!editActivity || editSaving || !user?.personaId) return;
@@ -1576,13 +1590,16 @@ export default function Activities() {
                             onConfirm={handleConfirmCurrentWorker}
                             firmando={firmando}
                             error={signatureError}
-                            titulo={`Firma de ${currentNombre}`}
-                            subtitulo={`${selectedActivity?.titulo || ''} · Trabajador ${signingIndex + 1} de ${selectedWorkers.length}`}
-                            icono={<FiCalendar size={22} />}
+                            titulo={selectedActivity?.titulo || ''}
+                            datos={selectedActivity ? [
+                                selectedWorkers.length > 1 && `Firma ${signingIndex + 1} de ${selectedWorkers.length}`,
+                                ...datosDeAsistencia(selectedActivity),
+                            ] : undefined}
+                            firmante={currentNombre}
                             declaracion={`${currentNombre} declara haber participado en esta actividad`}
                             accionSecundaria={selectedWorkers.length > 1 ? { label: 'Saltar este trabajador', onClick: handleSkipCurrentWorker } : undefined}
                         >
-                            {selectedActivity && <FichaAsistencia activity={selectedActivity} firmante={currentNombre} />}
+                            {selectedActivity?.descripcion && <p className="fm-texto">{selectedActivity.descripcion}</p>}
                         </FirmaModal>
                     );
                 })()}
@@ -1594,12 +1611,11 @@ export default function Activities() {
                     onConfirm={handleSelfSign}
                     firmando={firmando}
                     error={signatureError}
-                    titulo="Registrar mi asistencia"
-                    subtitulo={selfSignActivity?.titulo}
-                    icono={<FiCalendar size={22} />}
+                    titulo={selfSignActivity?.titulo || ''}
+                    datos={selfSignActivity ? datosDeAsistencia(selfSignActivity) : undefined}
                     declaracion="Declaro haber participado en esta actividad"
                 >
-                    {selfSignActivity && <FichaAsistencia activity={selfSignActivity} />}
+                    {selfSignActivity?.descripcion && <p className="fm-texto">{selfSignActivity.descripcion}</p>}
                 </FirmaModal>
 
                 {/* Detalle de la actividad */}
@@ -2639,19 +2655,11 @@ const activitiesStyles = `
 .act-plan-hint { font-size: var(--text-xs); color: var(--text-muted); line-height: 1.5; margin: 0 0 var(--space-2); }
 `;
 
-/** Lo que se firma al registrar asistencia: paso 1 del modal de firma. */
-function FichaAsistencia({ activity: a, firmante }: { activity: Activity; firmante?: string }) {
+/** Lo que identifica la actividad al firmar la asistencia, bajo su título. */
+function datosDeAsistencia(a: Activity): string[] {
     const tipo = ACTIVITY_TYPES[a.tipo]?.label || a.tipoDescripcion || a.tipo;
     const subtipo = a.subtipo ? (a.subtipoDescripcion || CAPACITACION_SUBTIPOS[a.subtipo] || a.subtipo) : '';
-    const horario = `${(a.horaInicio || '—').slice(0, 5)}${a.horaFin ? `–${a.horaFin.slice(0, 5)}` : ''}`;
-    return (
-        <FichaFirma items={[
-            ...(firmante ? [{ label: 'Firmante', valor: firmante }] : []),
-            { label: 'Tipo', valor: subtipo ? `${tipo} · ${subtipo}` : tipo },
-            { label: 'Fecha', valor: new Date(`${a.fecha}T00:00:00`).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', year: 'numeric' }) },
-            { label: 'Horario', valor: horario },
-            ...(a.ubicacion ? [{ label: 'Lugar', valor: a.ubicacion }] : []),
-            ...(a.descripcion ? [{ label: 'Descripción', valor: a.descripcion, full: true }] : []),
-        ]} />
-    );
+    const fecha = new Date(`${a.fecha}T00:00:00`).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
+    const horario = a.horaInicio ? `${a.horaInicio.slice(0, 5)}${a.horaFin ? `–${a.horaFin.slice(0, 5)}` : ''}` : '';
+    return [subtipo || tipo, fecha, horario, a.ubicacion || ''];
 }

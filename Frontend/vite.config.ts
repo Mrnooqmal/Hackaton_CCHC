@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import borradoresRecorridos from './vite-borradores.ts'
 import manualPendiente from './vite-manual-pendiente.ts'
+import recursosPdfjs from './vite-pdfjs.ts'
 
 /** Commit del build, para que un ticket diga contra qué versión se reportó. */
 function commitDelBuild(): string {
@@ -34,6 +35,8 @@ export default defineConfig({
     borradoresRecorridos(),
     // También las páginas del manual pendientes de revisión normativa.
     manualPendiente(),
+    // Decodificadores y fuentes que pide el visor de PDF.
+    recursosPdfjs(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.svg', 'pwa-192x192.svg', 'pwa-512x512.svg'],
@@ -71,7 +74,8 @@ export default defineConfig({
         // Las capturas del manual pesan varios MB y solo se ven al abrirlo, que
         // ya es un chunk aparte: precachearlas haría que cada instalación de la
         // app las descargue entera.
-        globIgnores: ['manual-img/**'],
+        // Los recursos de PDF.js, igual: se piden solo si un documento los usa.
+        globIgnores: ['manual-img/**', 'pdfjs-*/**'],
         // El bundle principal pasó los 2 MiB que Workbox precachea por
         // defecto. La app tiene modo offline real (firmas y sincronización),
         // así que dejarlo fuera del precaché rompería justo eso: se sube el

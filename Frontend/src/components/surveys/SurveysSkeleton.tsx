@@ -16,7 +16,7 @@ const Linea = ({ ancho, alto }: { ancho: number | string; alto: number }) => (
 
 const AvanceSkeleton = () => (
     <span className="survey-row-avance">
-        <span className="survey-avance-cifras"><Linea ancho={40} alto={14} /><Linea ancho={56} alto={12} /></span>
+        <span className="survey-avance-cifras" style={{ alignItems: 'center' }}><Linea ancho={40} alto={14} /><Linea ancho={56} alto={12} /></span>
         <span className="survey-avance-barra" />
     </span>
 );
@@ -30,13 +30,13 @@ export function SurveyRowsSkeleton({ rows = 5, avance = false }: { rows?: number
                 {Array.from({ length: rows }, (_, i) => (
                     <li key={i}>
                         <div className="survey-row survey-row--skel">
-                            <span className="survey-row-fecha"><Linea ancho={20} alto={14} /></span>
+                            <span className="survey-row-fecha"><Linea ancho={18} alto={13} /></span>
                             <div className="survey-row-main">
-                                <Linea ancho={`calc(${ANCHOS[i % ANCHOS.length]} * 0.6)`} alto={17} />
-                                <div style={{ marginTop: 11 }}><Linea ancho={ANCHOS[(i + 2) % ANCHOS.length]} alto={12} /></div>
+                                <Linea ancho={`calc(${ANCHOS[i % ANCHOS.length]} * 0.6)`} alto={15} />
+                                <div style={{ marginTop: 10 }}><Linea ancho={ANCHOS[(i + 2) % ANCHOS.length]} alto={12} /></div>
                             </div>
                             {avance
-                                ? <><AvanceSkeleton /><span className="survey-row-chevron" style={{ width: 16 }} /></>
+                                ? <AvanceSkeleton />
                                 : <span className="survey-row-pendiente"><Linea ancho={96} alto={34} /></span>}
                         </div>
                     </li>

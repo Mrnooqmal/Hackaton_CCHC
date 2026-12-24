@@ -16,7 +16,7 @@ const abrirAsistida = async (p) => {
         const b = p.getByRole('button', { name: /Firmar asistido|Firma asistida/ }).first();
         if (await b.count()) { await b.dispatchEvent('click'); break; }
     }
-    await p.locator('.fa-doc-row').first().waitFor();
+    await p.locator('.fm-archivos button').first().waitFor();
 };
 const abrirMenuPersona = async (p) => {
     const tarjeta = p.getByText(TEXTOS.personaAsistida).first();
@@ -70,8 +70,8 @@ export const CAPTURAS = [
     { archivo: 'firmas/mis-firmas', quien: 'admin', ruta: '/my-signatures', ver: 'Procedimiento de trabajo seguro en altura', marcar: boton('Firmar') },
     { archivo: 'firmas/firmar', quien: 'admin', ruta: '/my-signatures', pasos: clic(boton('Firmar')), ver: 'Confirmar firma', marcar: boton(/Confirmar firma/) },
     { archivo: 'firmas/historial', quien: 'admin', ruta: '/my-signatures', ver: 'Descargar comprobante', pasos: seguidos(clic(pestana(/Historial/)), clic(texto(/Reglamento interno/i))), marcar: boton('Descargar comprobante') },
-    { archivo: 'firmas/firma-asistida', quien: 'supervisor', ruta: '/personas', pasos: abrirAsistida, ver: 'Documentos pendientes', marcar: (p) => p.locator('.fa-doc-row').first() },
-    { archivo: 'firmas/firma-asistida-pin', quien: 'supervisor', ruta: '/personas', pasos: seguidos(abrirAsistida, clic((p) => p.locator('.fa-doc-row').first())), ver: 'Confirmar firma', marcar: (p) => p.locator('.pin-input-container') },
+    { archivo: 'firmas/firma-asistida', quien: 'supervisor', ruta: '/personas', pasos: abrirAsistida, ver: 'Documentos pendientes', marcar: (p) => p.locator('.fm-archivos button').first() },
+    { archivo: 'firmas/firma-asistida-pin', quien: 'supervisor', ruta: '/personas', pasos: seguidos(abrirAsistida, clic((p) => p.locator('.fm-archivos button').first())), ver: 'Confirmar firma', marcar: (p) => p.locator('.fm-firma') },
 
     { archivo: 'bandeja-entrada/inicio', quien: 'admin', ruta: '/inbox', ver: 'Recibidos' },
     { archivo: 'bandeja-entrada/mensaje', quien: 'admin', ruta: '/inbox', pasos: clic(texto(TEXTOS.mensaje)), ver: 'Mañana a las 8:00', marcar: (p) => p.getByRole('button', { name: /Archivar/ }).first() },
