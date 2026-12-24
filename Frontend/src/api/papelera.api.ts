@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import type { SurveyQuestionType } from './surveys.api';
 
 export interface ElementoEliminado {
     tipo: 'documento' | 'encuesta';
@@ -17,7 +18,7 @@ export interface ContenidoEliminado {
     version?: string | number | null;
     fecha?: string | null;
     tieneArchivo?: boolean;
-    preguntas?: { questionId: string; titulo: string; tipo: 'multiple' | 'escala' | 'abierta'; opciones: string[]; escalaMax: number | null }[];
+    preguntas?: { questionId: string; titulo: string; tipo: SurveyQuestionType; opciones: string[]; escalaMax: number | null }[];
     respuestas?: Record<string, (string | number)[]> | null;
 }
 

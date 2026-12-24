@@ -333,3 +333,27 @@ test('preguntas: avisa qué falta y lleva ahí; se duplican, ordenan y eliminan'
     await continuar(page);
     await expect(page.getByRole('alert')).toContainText('«Nunca» está repetida');
 });
+
+test('verdadero o falso: las opciones vienen puestas y se conservan las escritas si se vuelve a selección múltiple', async ({ page }) => {
+    const enviados = await abrir(page);
+    await escribirPreguntas(page);
+    const elegirTipo = async (nombre) => {
+        await page.getByRole('button', { name: 'Tipo de respuesta' }).click();
+        await page.getByRole('option', { name: nombre }).click();
+    };
+    const primera = page.locator('.sf-q').first();
+    await page.getByRole('button', { name: /Editar pregunta 1/ }).click();
+    await elegirTipo('Verdadero o falso');
+    await expect(primera.locator('.sf-opciones li')).toHaveText(['Verdadero', 'Falso']);
+    await expect(primera.getByRole('button', { name: 'Agregar opción' })).toHaveCount(0);
+    await elegirTipo('Selección múltiple');
+    await expect(page.getByLabel('Opción 1', { exact: true })).toHaveValue('Siempre');
+    await elegirTipo('Verdadero o falso');
+
+    await continuar(page);
+    await page.getByRole('radio', { name: 'Toda la obra' }).check();
+    await page.getByRole('button', { name: 'Crear encuesta' }).click();
+    await expect.poll(() => enviados.length).toBe(1);
+    expect(enviados[0].preguntas[0]).toMatchObject({ tipo: 'verdadero_falso', required: true });
+    expect(enviados[0].preguntas[0].opciones).toBeUndefined();
+});

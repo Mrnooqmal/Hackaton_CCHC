@@ -11,7 +11,7 @@ import { PageHeader } from '../components/ui';
 import { SurveyDetalleSkeleton } from '../components/surveys/SurveysSkeleton';
 import { Avance, FechaIndice, MarcaRespuesta, VistaRespuesta } from '../components/surveys/PiezasEncuesta';
 import { useCargoCatalog } from '../hooks/useCargoCatalog';
-import { estadoAvance, etiquetaAudiencia, fechaCorta, fechaHora, porcentaje, type EstadoAvance } from '../utils/encuestas';
+import { estadoAvance, etiquetaAudiencia, fechaCorta, fechaHora, porcentaje, seEligeOpcion, type EstadoAvance } from '../utils/encuestas';
 
 const idDe = (r: SurveyRecipient) => r.personaId || r.workerId;
 const nombreDe = (r: SurveyRecipient) => `${r.nombre} ${r.apellido || ''}`.trim();
@@ -313,7 +313,7 @@ function Pregunta({ numero, pregunta, propia, deOtro = false, resultado }: {
                     </>
                 )}
 
-                {pregunta.tipo !== 'multiple' && propia !== undefined && (
+                {!seEligeOpcion(pregunta.tipo) && propia !== undefined && (
                     <p className="survey-q-propia">{marca}: <strong>{String(propia)}</strong></p>
                 )}
                 {sinResponder && <p className="survey-q-propia">Sin responder</p>}
@@ -444,7 +444,7 @@ function ResultadoPregunta({ pregunta, resultado, esPropia }: {
     // Solo se destaca lo más elegido: lo demás queda neutro.
     const mayor = Math.max(...Object.values(resultado.conteo));
 
-    if (pregunta.tipo === 'multiple') {
+    if (seEligeOpcion(pregunta.tipo)) {
         return (
             <ul className="survey-res">
                 {(pregunta.opciones || []).map((op) => {

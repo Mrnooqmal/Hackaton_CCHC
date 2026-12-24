@@ -176,6 +176,28 @@ test('responder: avisa y lleva a lo que falta, cuenta lo respondido y envía la 
     ]);
 });
 
+test('verdadero o falso: se responde eligiendo una, y los resultados cuentan las dos', async ({ page }) => {
+    const preguntas = [{ questionId: 'q1', titulo: 'El arnés se revisa antes de cada uso', tipo: 'verdadero_falso', opciones: ['Verdadero', 'Falso'], required: true }];
+    const respondio = (n, nombre, valor) => persona(n, nombre, 'CARPINTERO', 'respondida', [{ questionId: 'q1', value: valor }]);
+    const eva = { ...respondio(9, 'Eva', 'Falso'), personaId: 'p-9', workerId: 'p-9' };
+    await preparar(page, { ...ENCUESTA, anonima: false, preguntas, recipients: [respondio(1, 'Ana', 'Verdadero'), respondio(2, 'Beto', 'Verdadero'), eva] });
+
+    await page.goto('/surveys/s-1');
+    const filas = page.locator('.survey-res li');
+    await expect(filas).toHaveCount(2, { timeout: 10000 });
+    await expect(filas.nth(0)).toContainText('Verdadero');
+    await expect(filas.nth(0)).toContainText('67%');
+    await expect(filas.nth(1)).toContainText('Tu respuesta');
+    // La propia ya va marcada en su opción: no se repite debajo.
+    await expect(page.locator('.survey-q-propia')).toHaveCount(0);
+
+    await page.goto('/surveys/s-1/responder');
+    const grupo = page.getByRole('radiogroup', { name: 'El arnés se revisa antes de cada uso' });
+    await expect(grupo.getByRole('radio', { name: 'Falso' })).toBeChecked({ timeout: 10000 });
+    await grupo.getByRole('radio', { name: 'Verdadero' }).check();
+    await expect(grupo.getByRole('radio', { name: 'Falso' })).not.toBeChecked();
+});
+
 test('eliminar: pide confirmar, y solo entonces la elimina y vuelve a la lista', async ({ page }) => {
     const enviados = await preparar(page, ANONIMA);
     await page.goto('/surveys/s-1');
