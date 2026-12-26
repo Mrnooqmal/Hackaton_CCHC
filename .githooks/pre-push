@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+protected='^refs/heads/(main|pruebas)$'
+zero='0000000000000000000000000000000000000000'
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [[ "$remote_ref" =~ $protected ]] || continue
+    branch="${remote_ref#refs/heads/}"
+    if [ "$local_sha" = "$zero" ]; then
+        echo "pre-push: deleting $branch is not allowed." >&2
+        exit 1
+    fi
+    if [ "$remote_sha" != "$zero" ] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+        echo "pre-push: force push to $branch is not allowed." >&2
+        exit 1
+    fi
+    echo "pre-push: direct push to $branch is not allowed; open a pull request." >&2
+    echo "Only the prod deployer moves main, with: git push --no-verify origin <commit>:main" >&2
+    exit 1
+done
