@@ -38,7 +38,7 @@
     "devDependencies": {
         "@eslint/js": "^9.39.2",
         "eslint": "^9.39.2",
-        "globals": "^16.5.0",
+        "globals": "^17.15.1",
         "serverless": "^4.0.0",
         "serverless-offline": "^14.0.0",
         "serverless-prune-plugin": "^2.1.0"
