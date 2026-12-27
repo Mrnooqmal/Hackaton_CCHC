@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FiLock, FiUnlock } from 'react-icons/fi';
 import { incidentsApi, type Incident } from '../api/client';
 import { useToast } from '../context/ToastContext';
-import { MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA } from '../utils/casos';
+import { MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, esRechazado } from '../utils/casos';
 
 interface Props {
     incidente: Incident;
@@ -67,8 +67,8 @@ export default function CierreDelCaso({ incidente, cerrado, onCambio }: Props) {
         return (
             <section className="inc-ficha-card" aria-label="Cierre del caso">
                 <div>
-                    <h2 className="inc-papeles-titulo">Caso cerrado</h2>
-                    {comentario && <p className="inc-ficha-texto">Comentario de cierre: {comentario}</p>}
+                    <h2 className="inc-papeles-titulo">{esRechazado(incidente) ? 'Reporte rechazado' : 'Caso cerrado'}</h2>
+                    {comentario && <p className="inc-ficha-texto">{esRechazado(incidente) ? 'Motivo del rechazo' : 'Comentario de cierre'}: {comentario}</p>}
                     {fechaDelCierre(incidente) && <p className="inc-ficha-texto inc-papeles-ayuda">Cerrado el {fechaDelCierre(incidente)}.</p>}
                 </div>
                 {!reabriendo ? (

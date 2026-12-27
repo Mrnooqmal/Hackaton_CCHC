@@ -8,7 +8,7 @@ const { HUELLA_SHA256, urlDeSubida, s3Client } = require('../../lib/clients/s3')
 const almacenamiento = require('../../lib/almacenamiento');
 const {
     EXTENSION_POR_MIME, EXTENSION_POR_MIME_FOTO, MIME_PAPELES, MAX_BYTES_PAPEL, MAX_MEDIDAS_INMEDIATAS,
-    tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA, CAUSA_CIERRE_RECLASIFICACION,
+    tipoPapelConSalud, PAPEL_INFORME_FIRMADO, esTipoPapel, esHallazgo, clasificacionDelTipo, papelesDelCaso, ESTADOS_MEDIDA, CAUSA_CIERRE_RECLASIFICACION, esRechazado,
     MIME_FOTOS, MAX_BYTES_FOTO,
 } = require('../../lib/casos');
 const { leido, vigente, casosDeLaEmpresa } = require('../../lib/incidentes-lectura');
@@ -731,7 +731,7 @@ class IncidentsRepository {
 
         let items = await this.itemsDeLaEmpresa(tenantId);
         if (obraId) items = items.filter(item => item.obraId === obraId);
-        items = items.filter(item => item.fecha && item.fecha.startsWith(mes));
+        items = items.filter(item => item.fecha && item.fecha.startsWith(mes) && !esRechazado(item));
 
         const accidentes = items.filter(i => i.tipo === 'accidente');
         const numAccidentes = accidentes.length;
@@ -876,6 +876,7 @@ class IncidentsRepository {
             triaje,
         };
         if (!esHallazgoNuevo) campos.gravedad = datos.gravedad;
+        if (!esHallazgoNuevo || !esHallazgo(incidente)) campos.fueIncidente = true;
         const quitar = esHallazgoNuevo && !esHallazgo(incidente) && incidente.gravedad !== undefined ? ['gravedad'] : [];
         if (!esHallazgoNuevo && incidente.estado === 'reportado') campos.estado = 'en_investigacion';
         if (esHallazgoNuevo) {
@@ -1020,7 +1021,7 @@ class IncidentsRepository {
 
     async cerrar(incidente, comentarioCierre, personaId, gobernanzaExtra = {}, camposExtra = {}) {
         const ahora = new Date().toISOString();
-        const campos = { ...camposExtra, cierre: { comentario: comentarioCierre, cerradoPor: personaId, cerradoEn: ahora } };
+        const campos = { ...camposExtra, cierre: { comentario: comentarioCierre, cerradoPor: personaId, cerradoEn: ahora, ...(camposExtra.rechazado ? { causa: 'rechazo' } : {}) } };
         if (esHallazgo(incidente)) {
             campos.gobernanza = {
                 ...(incidente.gobernanza || {}),
@@ -1037,10 +1038,32 @@ class IncidentsRepository {
         return this.actualizarCaso(incidente, campos);
     }
 
+    async avisarRechazo(incidente, motivo, personaId) {
+        const destinatario = incidente.reportadoPor;
+        if (!destinatario || destinatario === personaId) return;
+        await conNeutro('incidente.aviso.rechazo', () => this.dynamo.send(new PutCommand({
+            TableName: this.inboxTable,
+            Item: construirMensaje({
+                recipientId: destinatario,
+                baseMessageId: uuidv4(),
+                now: new Date().toISOString(),
+                senderId: 'sistema',
+                senderName: 'Sistema de Incidentes',
+                senderRol: 'system',
+                type: 'alert',
+                priority: 'normal',
+                subject: 'Tu reporte fue rechazado',
+                content: `El hallazgo que reportaste no corresponde y quedó cerrado.\n\nMotivo: ${motivo}`,
+                linkedEntity: { type: 'incident', id: incidente.incidentId },
+            }),
+        })), null, { incidentId: incidente.incidentId, destinatario });
+    }
+
     async reabrir(incidente, motivo, personaId) {
         const ahora = new Date().toISOString();
         const reapertura = { motivo, reabiertoPor: personaId, reabiertoEn: ahora, cierreAnterior: incidente.cierre || null };
         const campos = { reaperturas: [...(incidente.reaperturas || []), reapertura].slice(-20), cierre: null };
+        if (esRechazado(incidente)) campos.rechazado = false;
         if (esHallazgo(incidente)) {
             campos.gobernanza = {
                 ...(incidente.gobernanza || {}),
@@ -1209,7 +1232,7 @@ class IncidentsRepository {
     // GET ANALYTICS
     async getAnalytics({ tenantId, obraId, fechaInicio, fechaFin }) {
         fechaFin = fechaFin || new Date().toISOString().split('T')[0];
-        let items = await this.itemsDeLaEmpresa(tenantId);
+        let items = (await this.itemsDeLaEmpresa(tenantId)).filter(item => !esRechazado(item));
 
         if (obraId) items = items.filter(item => item.obraId === obraId);
         if (fechaInicio) items = items.filter(item => item.fecha >= fechaInicio);

@@ -37,6 +37,7 @@ function resumenDelCaso(incidente) {
         anonimizadoEl: inc.anonimizadoEl || null,
         estado: estaCerrado(inc) ? 'cerrado' : 'abierto',
         clasificado: Boolean(inc.triaje),
+        ...(inc.rechazado === true ? { rechazado: true } : {}),
         avance: avanceDelCaso(inc),
         requeridos: papelesRequeridos(inc).map(({ clave, etiqueta, cumplido }) => ({ clave, etiqueta, cumplido })),
         informeInvestigacion: inc.teniaInforme === true || tieneInforme(inc) || investigacionAnterior(inc),

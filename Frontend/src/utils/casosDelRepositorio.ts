@@ -23,8 +23,9 @@ export const fechaDelCaso = (c: CasoResumen): string => {
     return c.hora ? `${fecha}, ${c.hora.slice(0, 5)}` : fecha;
 };
 
-export const estadoDelCaso = (c: CasoResumen): 'Anonimizado' | 'Cerrado' | 'Abierto' => {
+export const estadoDelCaso = (c: CasoResumen): 'Anonimizado' | 'Rechazado' | 'Cerrado' | 'Abierto' => {
     if (c.anonimizadoEl) return 'Anonimizado';
+    if (c.rechazado) return 'Rechazado';
     return c.estado === 'cerrado' ? 'Cerrado' : 'Abierto';
 };
 

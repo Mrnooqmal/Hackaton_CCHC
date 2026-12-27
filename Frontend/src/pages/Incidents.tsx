@@ -6,7 +6,8 @@ import {
     FiCalendar, FiActivity, FiShield, FiZap, FiTrendingUp,
     FiAlertCircle, FiFileText,
     FiPieChart, FiList, FiBarChart2,
-    FiCheckCircle, FiClock, FiCircle
+    FiCheckCircle, FiClock, FiCircle,
+    FiSlash
 } from 'react-icons/fi';
 import { incidentsApi } from '../api/client';
 import type { Incident, IncidentStats, AnalyticsData, HallazgoGobernanza } from '../api/client';
@@ -18,7 +19,7 @@ import { Modal, Select, PageHeader, SegmentedControl, SearchInput, StatCard, Emp
 import { incidenteCerrado, ordenarCasos, ETAPAS_CONSTRUCTIVAS } from '../utils/incidentes';
 import VisorDeFotos from '../components/VisorDeFotos';
 import { fechaCorta } from '../utils/papeles';
-import { esHallazgo } from '../utils/casos';
+import { esHallazgo, esRechazado } from '../utils/casos';
 import { ancla } from '../ayuda/registro';
 import { useAlVolverLaSenal, useHaySenal } from '../hooks/useSenal';
 import SinConexion from '../components/SinConexion';
@@ -305,7 +306,8 @@ export default function Incidents() {
         return <span className="badge badge-accent"><FiCircle size={10} /> Reportado</span>;
     };
 
-    const renderCierreBadge = (estadoCierre: string) => {
+    const renderCierreBadge = (estadoCierre: string, caso: Incident) => {
+        if (esRechazado(caso)) return <span className="badge badge-neutral"><FiSlash size={11} /> Rechazado</span>;
         if (estadoCierre === 'cerrado') return <span className="badge badge-neutral"><FiCheckCircle size={11} /> Cerrado</span>;
         if (estadoCierre === 'en_proceso') return <span className="badge badge-secondary"><FiClock size={11} /> En proceso</span>;
         return <span className="badge badge-accent"><FiCircle size={10} /> Abierto</span>;
@@ -365,7 +367,7 @@ export default function Incidents() {
             const dateStr = date.toISOString().split('T')[0];
 
             // Find incidents on this day
-            const dayIncidents = incidents.filter(inc => inc.fecha === dateStr);
+            const dayIncidents = incidents.filter(inc => inc.fecha === dateStr && !esRechazado(inc));
             const hasIncident = dayIncidents.length > 0;
 
             // Get worst severity for the day
@@ -414,7 +416,7 @@ export default function Incidents() {
                 inc.centroTrabajo,
                 (inc.trabajadorNombre || inc.trabajador?.nombre || ''),
                 inc.gravedad,
-                inc.estado,
+                esRechazado(inc) ? 'rechazado' : inc.estado,
                 inc.diasPerdidos || 0
             ]);
 
@@ -557,12 +559,13 @@ export default function Incidents() {
                 {/* Statistics Dashboard Tab */}
                 {activeTab === 'estadisticas' && canVerEstadisticas && (() => {
                     if (loading) return <IncidentesStatsSkeleton />;
-                    const hallazgosCount = incidents.filter(esHallazgo).length;
-                    const accidentesCount = incidents.filter(i => i.tipo === 'accidente').length;
-                    const incidentesCount = incidents.filter(i => !esHallazgo(i) && i.tipo === 'incidente').length;
-                    const total = incidents.length;
+                    const contables = incidents.filter((i) => !esRechazado(i));
+                    const hallazgosCount = contables.filter(esHallazgo).length;
+                    const accidentesCount = contables.filter(i => i.tipo === 'accidente').length;
+                    const incidentesCount = contables.filter(i => !esHallazgo(i) && i.tipo === 'incidente').length;
+                    const total = contables.length;
                     const tasaCorregida = total > 0 ? (accidentesCount / total * 100) : 0;
-                    const hallazgosCerrados = incidents.filter(i => esHallazgo(i) && incidenteCerrado(i)).length;
+                    const hallazgosCerrados = contables.filter(i => esHallazgo(i) && incidenteCerrado(i)).length;
                     const pctCerrados = hallazgosCount > 0 ? (hallazgosCerrados / hallazgosCount * 100) : 0;
                     const indiceProactivo = total > 0 ? (hallazgosCount / total * 100) : 0;
 
@@ -571,7 +574,7 @@ export default function Incidents() {
                         const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
                         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
                         const label = d.toLocaleDateString('es-CL', { month: 'short' });
-                        const monthIncs = incidents.filter(inc => (inc.fecha || '').startsWith(key));
+                        const monthIncs = contables.filter(inc => (inc.fecha || '').startsWith(key));
                         return {
                             label,
                             hallazgos: monthIncs.filter(esHallazgo).length,
@@ -582,15 +585,15 @@ export default function Incidents() {
                     const maxTrend = Math.max(...trendMonths.map(m => m.hallazgos + m.incidentes + m.accidentes), 1);
 
                     const etapaData = ETAPAS_CONSTRUCTIVAS
-                        .map(e => ({ label: e, count: incidents.filter(i => i.etapaConstructiva === e).length }))
+                        .map(e => ({ label: e, count: contables.filter(i => i.etapaConstructiva === e).length }))
                         .filter(e => e.count > 0)
                         .sort((a, b) => b.count - a.count);
                     const maxEtapa = Math.max(...etapaData.map(e => e.count), 1);
 
                     const gravedadTotal = Math.max(
-                        incidents.filter(i => i.gravedad === 'leve').length +
-                        incidents.filter(i => i.gravedad === 'grave').length +
-                        incidents.filter(i => i.gravedad === 'fatal').length, 1
+                        contables.filter(i => i.gravedad === 'leve').length +
+                        contables.filter(i => i.gravedad === 'grave').length +
+                        contables.filter(i => i.gravedad === 'fatal').length, 1
                     );
 
                     const barW = 40;
@@ -721,9 +724,9 @@ export default function Incidents() {
                                         las barras verde/ámbar/rojo que traía esta tarjeta. */}
                                     <div className="chart-container" style={{ height: 'auto', padding: 'var(--space-4)' }}>
                                         {(() => {
-                                            const leveN = incidents.filter(i => i.gravedad === 'leve').length;
-                                            const graveN = incidents.filter(i => i.gravedad === 'grave').length;
-                                            const fatalN = incidents.filter(i => i.gravedad === 'fatal').length;
+                                            const leveN = contables.filter(i => i.gravedad === 'leve').length;
+                                            const graveN = contables.filter(i => i.gravedad === 'grave').length;
+                                            const fatalN = contables.filter(i => i.gravedad === 'fatal').length;
                                             const pLeve = (leveN / gravedadTotal) * 100;
                                             const pGrave = (graveN / gravedadTotal) * 100;
                                             return (
@@ -813,8 +816,9 @@ export default function Incidents() {
                         if (filtroEtapa && i.etapaConstructiva !== filtroEtapa) return false;
                         return true;
                     });
-                    const abiertos = base.filter((i) => !incidenteCerrado(i)).length;
-                    const cerrados = base.length - abiertos;
+                    const vigentes = base.filter((i) => !esRechazado(i));
+                    const abiertos = vigentes.filter((i) => !incidenteCerrado(i)).length;
+                    const cerrados = vigentes.length - abiertos;
 
                     return (
                         <div className="card">
@@ -827,7 +831,7 @@ export default function Incidents() {
                                     value={listTab}
                                     onChange={(v) => setListTab(v as 'hallazgos' | 'incidentes')}
                                     options={[
-                                        { value: 'hallazgos', label: `Hallazgos (${incidents.filter(esHallazgo).length})` },
+                                        { value: 'hallazgos', label: `Hallazgos (${incidents.filter((i) => esHallazgo(i) && !esRechazado(i)).length})` },
                                         { value: 'incidentes', label: `Incidentes (${incidents.filter((i) => !esHallazgo(i)).length})` },
                                     ]}
                                 />
@@ -904,7 +908,7 @@ export default function Incidents() {
                                                 </div>
                                                 <div className="incident-row-status">
                                                     {esHallazgo(incident)
-                                                        ? renderCierreBadge(estadoDeCierre(incident))
+                                                        ? renderCierreBadge(estadoDeCierre(incident), incident)
                                                         : renderEstadoBadge(incident.estado)}
                                                     {renderGravedadBadge(incident.gravedad)}
                                                 </div>
@@ -964,7 +968,7 @@ export default function Incidents() {
                                                 </div>
                                                 <div className="incident-row-status">
                                                     {esHallazgo(incident)
-                                                        ? renderCierreBadge(estadoDeCierre(incident))
+                                                        ? renderCierreBadge(estadoDeCierre(incident), incident)
                                                         : renderEstadoBadge(incident.estado)}
                                                 </div>
                                             </div>
@@ -1020,7 +1024,7 @@ export default function Incidents() {
                                 tabla de datos — mismo lenguaje que las filas del listado. */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', paddingBottom: 'var(--space-4)', borderBottom: '1px solid var(--surface-border)' }}>
                                 {esHallazgo(selectedIncident)
-                                    ? renderCierreBadge(estadoDeCierre(selectedIncident))
+                                    ? renderCierreBadge(estadoDeCierre(selectedIncident), selectedIncident)
                                     : renderEstadoBadge(selectedIncident.estado)}
                                 {renderGravedadBadge(selectedIncident.gravedad)}
                                 <span style={{ flexGrow: 1 }} />
@@ -1169,7 +1173,7 @@ export default function Incidents() {
                                                         </div>
                                                         {gob.comentarioCierre && (
                                                             <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                                                                “{gob.comentarioCierre}”
+                                                                {esRechazado(selectedIncident) ? 'Motivo del rechazo: ' : ''}“{gob.comentarioCierre}”
                                                             </p>
                                                         )}
                                                     </div>
@@ -1216,7 +1220,7 @@ export default function Incidents() {
                                     )}
 
                                     {/* Gestionar — acciones con permisos */}
-                                    {(canCreateIncidente || canCalificarAccidente) && !selectedIncident.anonimizadoEl && (
+                                    {(canCreateIncidente || canCalificarAccidente) && !selectedIncident.anonimizadoEl && !incidenteCerrado(selectedIncident) && (
                                         <div>
                                             <div className="inc-detail-label">Gestionar</div>
                                             <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>

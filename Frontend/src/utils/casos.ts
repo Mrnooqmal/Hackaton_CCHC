@@ -32,6 +32,7 @@ export const admiteOtroPapel = (papeles?: { anulado?: unknown; legado?: boolean;
 };
 
 export interface CasoParaPapeles {
+    rechazado?: boolean;
     incidentId?: string;
     tenantId?: string;
     tipo?: string;
@@ -143,7 +144,7 @@ export function papelesRequeridos(incidente?: CasoParaPapeles | null): PapelRequ
     const exigir = (clave: string, etiqueta: string, cumplido: boolean, tipoDocumento: TipoPapel | null = null) =>
         lista.push({ clave, etiqueta, cumplido: Boolean(cumplido), tipoDocumento });
 
-    if (inc.anonimizadoEl) return lista;
+    if (inc.anonimizadoEl || esRechazado(inc)) return lista;
 
     if (esHallazgo(inc)) {
         exigir('foto', 'Al menos una foto del hallazgo', hayLista(inc.evidencias));
@@ -197,6 +198,18 @@ export interface CasoParaPasos extends Omit<CasoParaPapeles, 'medidasCorrectivas
     medidasCorrectivas?: { numero?: number | string; medida?: string; estado?: string }[];
     gobernanza?: { responsableId?: string | null; plazoRespuestaISO?: string | null; comentarioCierre?: string | null; estadoCierre?: string | null } | null;
 }
+
+export const esRechazado = (inc?: { rechazado?: boolean } | null): boolean => inc?.rechazado === true;
+
+export const tieneHistoriaDeIncidente = (inc: {
+    fueIncidente?: boolean;
+    reclasificacion?: unknown;
+    documentos?: { diat?: unknown; diep?: unknown } | null;
+    papeles?: { tipo?: string }[];
+    triaje?: unknown;
+}): boolean => Boolean(inc.fueIncidente || inc.reclasificacion || inc.documentos?.diat || inc.documentos?.diep
+    || inc.papeles?.some((p) => p.tipo === 'diat' || p.tipo === 'diep')
+    || (inc.triaje as { anteriores?: { tipo?: string; clasificacion?: string }[] } | null | undefined)?.anteriores?.some((t) => t.clasificacion === 'incidente' || t.tipo === 'incidente' || t.tipo === 'accidente'));
 
 export const estaCerrado = (inc?: CasoParaPasos | null): boolean => (esHallazgo(inc)
     ? inc?.gobernanza?.estadoCierre === 'cerrado' || inc?.estado === 'cerrado'

@@ -135,6 +135,14 @@ Un caso cerrado **no admite cambios**, salvo seguir completando sus papeles. Par
 toca **Reabrir el caso** y escribe el **motivo**: es obligatorio y queda registrado junto con el
 cierre anterior. Al reabrir un hallazgo se borra su comentario de cierre (el anterior queda en el
 historial) y habrá que escribir uno nuevo al volver a cerrarlo.
+
+### Rechazar un hallazgo
+
+Si lo que se reportó no corresponde, en un hallazgo abierto está **No corresponde**. Escribe el
+**motivo** (obligatorio) y toca **Rechazar y cerrar**. No exige clasificarlo ni subir fotos.
+El caso queda marcado como **Rechazado**, deja de contar en las estadísticas y quien lo reportó
+recibe el motivo en su bandeja. Si fue un error, se puede **reabrir**.
+Un caso que antes fue incidente o accidente, o que tiene DIAT o DIEP, no se puede rechazar.
 ::::
 
 ### Un incidente ingresado por error

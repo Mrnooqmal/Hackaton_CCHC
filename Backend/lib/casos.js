@@ -43,6 +43,10 @@ const MAX_MOTIVO_ANULACION = 500;
 const MIN_MOTIVO_RECLASIFICACION = 10;
 const MAX_MOTIVO_RECLASIFICACION = 500;
 const CAUSA_CIERRE_RECLASIFICACION = 'reclasificacion';
+const esRechazado = (inc) => inc?.rechazado === true;
+const tieneHistoriaDeIncidente = (inc) => Boolean(inc?.fueIncidente || inc?.reclasificacion || inc?.documentos?.diat || inc?.documentos?.diep
+    || inc?.papeles?.some((p) => p.tipo === 'diat' || p.tipo === 'diep')
+    || inc?.triaje?.anteriores?.some((t) => t.clasificacion === 'incidente' || TIPOS_INCIDENTE.includes(t.tipo)));
 const PAPEL_INFORME_FIRMADO = 'informe-firmado';
 const MAX_EVIDENCIAS_POR_ENVIO = 10;
 const MAX_EVIDENCIAS_TOTAL = 20;
@@ -98,7 +102,7 @@ function papelesRequeridos(incidente) {
     const lista = [];
     const exigir = (clave, etiqueta, cumplido, tipoDocumento = null) => lista.push({ clave, etiqueta, cumplido: Boolean(cumplido), tipoDocumento });
 
-    if (inc.anonimizadoEl) return lista;
+    if (inc.anonimizadoEl || esRechazado(inc)) return lista;
 
     if (esHallazgo(inc)) {
         exigir('foto', 'Al menos una foto del hallazgo', hayLista(inc.evidencias));
@@ -207,5 +211,5 @@ module.exports = {
     esHallazgo, papelesDelCaso, tieneInforme, hayTexto, hayLista, papelesRequeridos, avanceDelCaso,
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR, ESTADOS_MEDIDA,
     medidaTerminada, estaCerrado, pendientesDeCierre, siguientePaso,
-    MIN_MOTIVO_RECLASIFICACION, MAX_MOTIVO_RECLASIFICACION, CAUSA_CIERRE_RECLASIFICACION, reservadoAlAdministrador,
+    MIN_MOTIVO_RECLASIFICACION, MAX_MOTIVO_RECLASIFICACION, CAUSA_CIERRE_RECLASIFICACION, esRechazado, tieneHistoriaDeIncidente, reservadoAlAdministrador,
 };
