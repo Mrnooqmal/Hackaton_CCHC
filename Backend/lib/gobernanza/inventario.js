@@ -87,7 +87,7 @@ const personasDeIncidente = (it, ctx = {}) => [
  */
 const personasDelDocumento = (it) => [
     ...ids(it.asignaciones), ...ids(it.firmas), ...uno(it.firmaRelator?.personaId), ...uno(it.relatorId),
-    ...(Array.isArray(it.versiones) ? it.versiones.flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]) : []),
+    ...[...(it.versiones || []), ...(it.versionesQuitadas || [])].flatMap((v) => [...ids(v.firmasArchivadas), ...ids(v.asignacionesArchivadas)]),
 ];
 
 const FUENTES = [
@@ -118,7 +118,7 @@ const FUENTES = [
         personasDePlazo: (it) => personasDelDocumento(it),
         archivosDe: (it) => [
             ...uno(it.s3Key), ...uno(it.archivoUrl && !/^https?:/.test(it.archivoUrl) ? it.archivoUrl : null),
-            ...(Array.isArray(it.versiones) ? it.versiones.map((v) => v.s3Key).filter(Boolean) : []),
+            ...[...(it.versiones || []), ...(it.versionesQuitadas || [])].map((v) => v.s3Key).filter(Boolean),
         ],
     },
     {

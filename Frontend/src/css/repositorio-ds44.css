@@ -168,3 +168,5 @@
   .rd-paneles { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   .rd-secciones { position: static; max-height: 220px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--surface-border); }
 }
+
+.rd-ficha__bloque:empty { display: none; }

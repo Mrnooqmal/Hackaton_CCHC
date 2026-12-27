@@ -151,6 +151,20 @@ Al publicar:
   prevención) y a los **representantes de los trabajadores** (comité paritario, delegado).
 ::::
 
+:::: solo repositorio.subir obra.subir_documentos
+## Eliminar un documento cargado por error
+
+Toca **Eliminar documento**, en el requisito de la obra o en el detalle del documento en el
+repositorio. El documento va a la **papelera** de Mi Empresa, desde donde se puede restaurar, y el
+requisito vuelve a quedar pendiente si no tiene otro que lo acredite.
+
+Si el documento tiene versiones anteriores, el botón dice **Eliminar versión**: se quita solo la
+actual y vuelve a quedar vigente la anterior, con sus firmas.
+
+Un documento **con firmas no se puede eliminar**: publica una nueva versión o, si es de un tipo que
+no se versiona, sube un documento nuevo.
+::::
+
 ## Si cambias el archivo de un documento firmado
 
 Las firmas quedan guardadas con la versión anterior y quienes habían firmado **deben firmar de

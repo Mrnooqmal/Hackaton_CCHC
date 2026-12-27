@@ -70,6 +70,15 @@ test('un documento firmado sigue sin poder eliminarse', async () => {
     assert.equal(documento('doc-f').tenantId, A);
 });
 
+test('la firma del relator o de una persona asignada también impide eliminar', async () => {
+    await nuevoDocumento('doc-r', { firmaRelator: { personaId: 'p-2', estado: 'firmado' } });
+    await nuevoDocumento('doc-a', { asignaciones: [{ personaId: 'p-2', estado: 'firmado' }] });
+    for (const id of ['doc-r', 'doc-a']) {
+        assert.equal((await eliminarDocumento(id)).statusCode, 409);
+        assert.equal(documento(id).tenantId, A);
+    }
+});
+
 test('una encuesta eliminada aparece en la papelera y se restaura', async () => {
     await poner('SURVEYS_TABLE', { surveyId: 'enc-1', tenantId: A, titulo: 'Clima', recipients: [], eliminadaEn: '2026-12-22T10:00:00.000Z', eliminadaPor: 'p-1' });
     assert.deepEqual((await listar()).map((i) => [i.tipo, i.id, i.titulo]), [['encuesta', 'enc-1', 'Clima']]);

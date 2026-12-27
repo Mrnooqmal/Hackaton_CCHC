@@ -206,7 +206,6 @@ export default function ObraDetalle() {
   const [isDs44ModalOpen, setIsDs44ModalOpen] = useState(false);
   const [selectedDs44Doc, setSelectedDs44Doc] = useState<Ds44Item | null>(null);
   const [historialModal, setHistorialModal] = useState<{ titulo: string; versiones: VersionHistorial[] } | null>(null);
-  const [docAEliminar, setDocAEliminar] = useState<{ documentId: string; titulo: string } | null>(null);
   const [ds44Titulo, setDs44Titulo] = useState('');
   // Motivo del cambio: obligatorio al reemplazar el archivo de un documento
   // versionable (hoy, la MIPER). Queda en el historial y en el aviso al mando.
@@ -214,7 +213,6 @@ export default function ObraDetalle() {
   // FUF 51: participantes de la revisión que origina esta nueva versión.
   const [ds44Participantes, setDs44Participantes] = useState<EntidadRevision[]>([]);
   const [ds44ParticipantesDetalle, setDs44ParticipantesDetalle] = useState('');
-  const [eliminandoDoc, setEliminandoDoc] = useState(false);
   const [docPreview, setDocPreview] = useState<{ url: string | null; name: string } | null>(null);
   const [selectedDs44Detail, setSelectedDs44Detail] = useState<any | null>(null);
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<string[]>([]);
@@ -1139,26 +1137,6 @@ export default function ObraDetalle() {
     }
   };
 
-
-  const eliminarDocumento = async () => {
-    if (!docAEliminar) return;
-    setEliminandoDoc(true);
-    try {
-      const res = await documentsApi.remove(docAEliminar.documentId, user?.personaId);
-      if (!res.success) {
-        alert(res.error || 'No se pudo eliminar el documento.');
-        return;
-      }
-      setObraDocs((prev) => prev.filter((d: DocumentoApi) => d.documentId !== docAEliminar.documentId));
-      void recargarCompletitud();
-      setDocAEliminar(null);
-    } catch (err) {
-      console.error('Error deleting document:', err);
-      alert('Error de conexión al eliminar el documento.');
-    } finally {
-      setEliminandoDoc(false);
-    }
-  };
 
 
 
@@ -2221,28 +2199,6 @@ export default function ObraDetalle() {
             })}
           </div>
         </div>
-      </Modal>
-
-      <Modal
-        isOpen={!!docAEliminar}
-        onClose={() => !eliminandoDoc && setDocAEliminar(null)}
-        preventClose={eliminandoDoc}
-        title="Eliminar documento"
-        subtitle={docAEliminar?.titulo}
-        footer={
-          <>
-            <button className="btn btn-secondary" disabled={eliminandoDoc} onClick={() => setDocAEliminar(null)}>Cancelar</button>
-            <button className="btn btn-danger" disabled={eliminandoDoc} onClick={eliminarDocumento}>
-              {eliminandoDoc ? 'Eliminando…' : 'Eliminar'}
-            </button>
-          </>
-        }
-      >
-        <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-          Se quita de la obra y va a la papelera de Mi Empresa, con su historial de
-          versiones, desde donde se puede restaurar. Los documentos ya firmados no se
-          pueden eliminar.
-        </p>
       </Modal>
 
       {/* Historial de versiones: la vigente arriba, las archivadas debajo */}

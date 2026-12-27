@@ -9,11 +9,12 @@ const enPapelera = (doc) => String(doc?.tenantId || '').startsWith(PREFIJO);
 const enviarAPapelera = (dynamo, doc, personaId) => dynamo.send(new UpdateCommand({
     TableName: tabla(),
     Key: { documentId: doc.documentId },
-    ConditionExpression: 'tenantId = :actual AND (attribute_not_exists(firmas) OR firmas = :vacio)',
+    ConditionExpression: 'tenantId = :actual AND (attribute_not_exists(firmas) OR firmas = :vacio) AND (attribute_not_exists(version) OR version = :version)',
     UpdateExpression: 'SET tenantId = :papelera, eliminado = :eliminado, updatedAt = :ahora',
     ExpressionAttributeValues: {
         ':actual': doc.tenantId,
         ':vacio': [],
+        ':version': doc.version || 1,
         ':papelera': particionDe(doc.tenantId),
         ':eliminado': { en: new Date().toISOString(), por: personaId },
         ':ahora': new Date().toISOString(),

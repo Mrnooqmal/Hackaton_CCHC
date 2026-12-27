@@ -112,6 +112,7 @@ const OPERACIONES = {
     'caso.eliminacion': CATEGORIAS.DATOS,
     'caso.restauracion': CATEGORIAS.DATOS,
     'documento.eliminacion': CATEGORIAS.DATOS,
+    'documento.version_eliminada': CATEGORIAS.DATOS,
     'documento.restauracion': CATEGORIAS.DATOS,
     // Lecturas de datos personales (punto 6 del simulacro: sin estas, una cuenta
     // comprometida podía llevarse el directorio completo y la auditoría solo

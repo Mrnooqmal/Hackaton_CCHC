@@ -54,6 +54,7 @@ const OPERACION_LABEL: Record<string, string> = {
     'caso.eliminacion': 'Caso enviado a la papelera',
     'caso.restauracion': 'Caso restaurado desde la papelera',
     'documento.eliminacion': 'Documento enviado a la papelera',
+    'documento.version_eliminada': 'Versión de documento eliminada',
     'documento.restauracion': 'Documento restaurado desde la papelera',
     'datos.lectura_directorio': 'Consulta del listado de personal',
     'datos.lectura_ficha': 'Consulta de la ficha de otra persona',
