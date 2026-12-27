@@ -28,11 +28,9 @@ Parameters:
     Type: String
     Default: ''
     Description: >-
-      Politica CSP. Vacia = la restrictiva de abajo, que es la que corresponde a
-      un sitio estatico que no habla con ninguna API: la puerta la pone
-      CloudFront (ver HashesUsuarios) y no una pantalla de la aplicacion. Cuando
-      la consola pase a leer sus numeros de una API autenticada habra que
-      autorizar ese origen en `connect-src`.
+      Politica CSP. Vacia = la restrictiva de abajo: el propio origen, la API de
+      prod (connect-src) y las capturas de los tickets, que llegan como URL
+      firmada del bucket de trabajo de prod (img-src).
 
   WebAclArn:
     Type: String
@@ -198,7 +196,7 @@ Resources:
             ContentSecurityPolicy: !If
               - ConCsp
               - !Ref Csp
-              - "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+              - "default-src 'self'; img-src 'self' data: https://buildandserve-trabajo-prod.s3.us-east-1.amazonaws.com; style-src 'self'; script-src 'self'; connect-src 'self' https://api.buildandserve.cl; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
           ReferrerPolicy:
             Override: true
             ReferrerPolicy: strict-origin-when-cross-origin

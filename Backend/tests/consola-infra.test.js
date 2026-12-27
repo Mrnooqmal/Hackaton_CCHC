@@ -74,19 +74,46 @@ test('solo esta distribucion lee el bucket, y nunca sin TLS', () => {
 
 /* ─── La CSP ─────────────────────────────────────────────────────────────── */
 
-test('la CSP por omision no permite scripts en linea ni origenes externos', () => {
+function cspPorOmision() {
     const cabeceras = recurso('CabecerasSeguridad');
-    // La política por omisión es la última rama del !If, escrita entre comillas.
     const porOmision = /- "(default-src[^"]+)"/.exec(cabeceras);
     assert.ok(porOmision, 'hay una CSP por omisión escrita en la plantilla');
-    const csp = porOmision[1];
+    return porOmision[1];
+}
+const directiva = (csp, nombre) => (csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${nombre} `)) || '').split(/\s+/).slice(1);
 
+test('la CSP por omision no permite scripts en linea, y los unicos origenes externos son la API y las capturas', () => {
+    const csp = cspPorOmision();
     assert.ok(!csp.includes('unsafe-inline'), 'la consola la escribimos nosotros: no necesita inline');
     assert.ok(!csp.includes('unsafe-eval'));
-    assert.ok(!/https?:\/\//.test(csp), 'ningún origen externo autorizado');
-    for (const d of ["default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'"]) {
+    for (const d of ["default-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "script-src 'self'", "style-src 'self'"]) {
         assert.ok(csp.includes(d), `falta ${d}`);
     }
+    const externos = [...csp.matchAll(/https?:\/\/\S+/g)].map((m) => m[0].replace(/;$/, '')).sort();
+    assert.deepEqual(externos, ['https://api.buildandserve.cl', 'https://buildandserve-trabajo-prod.s3.us-east-1.amazonaws.com']);
+});
+
+test('la consola publicada habla con la API de prod, y la API la acepta', async () => {
+    const csp = cspPorOmision();
+    const sls = leer('Backend', 'serverless.yml');
+    const api = `https://${/\n {4}prod: (api\.\S+)\n/.exec(sls.slice(sls.indexOf('  dominioApi:')))[1]}`;
+    assert.deepEqual(directiva(csp, 'connect-src'), ["'self'", api]);
+
+    const publicar = leer('infra', 'publicar-consola.sh');
+    assert.match(publicar, new RegExp(`\\nAPI_CONSOLA="${api.replace(/\./g, '\\.')}"\\n`), 'la consola se construye contra otra API');
+    assert.match(publicar, /VITE_API_CONSOLA="\$API_CONSOLA" npm run build/, 'sin VITE_API_CONSOLA la consola no sabe a qué API pedir');
+
+    const dominio = /DOMINIO="\$\{DOMINIO_CONSOLA:-([^}]+)\}"/.exec(script)[1];
+    const cors = /\n {2}corsOriginsApi:\n {4}prod:\n((?: {6}- .+\n)+)/.exec(sls)[1];
+    assert.ok(cors.includes(`- https://${dominio}\n`), `el CORS de la API de prod no acepta https://${dominio}`);
+
+    process.env.AWS_ACCESS_KEY_ID ||= 'prueba';
+    process.env.AWS_SECRET_ACCESS_KEY ||= 'prueba';
+    const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
+    const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+    const url = await getSignedUrl(new S3Client({ region: 'us-east-1' }),
+        new GetObjectCommand({ Bucket: 'buildandserve-trabajo-prod', Key: 'tenants/t/soporte/c.png' }), { expiresIn: 300 });
+    assert.ok(directiva(csp, 'img-src').includes(new URL(url).origin), `la CSP bloquearía la captura de un ticket: ${new URL(url).origin}`);
 });
 
 /* ─── TLS y dominio ──────────────────────────────────────────────────────── */

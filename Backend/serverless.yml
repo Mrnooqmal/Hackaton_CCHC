@@ -49,6 +49,11 @@ custom:
       - https://${cf:BuildAndServe-frontend.DominioDistribucionDev}
       - http://localhost:5173
       - http://localhost:3000
+  corsOriginsApi:
+    prod:
+      - https://buildandserve.cl
+      - https://consola.buildandserve.cl
+    dev: ${self:custom.corsOrigins.dev}
 
   # Dos buckets, y la diferencia entre ellos es de consecuencias, no de orden:
   # lo que entra en `evidencia` no se puede borrar durante cinco años. La regla
@@ -209,7 +214,7 @@ provider:
       # defensa contra un atacante con un script —CORS no gobierna eso— sino
       # contra que una página cualquiera haga peticiones a la API desde el
       # navegador de quien la visite.
-      allowedOrigins: ${self:custom.corsOrigins.${self:provider.stage}, self:custom.corsOrigins.prod}
+      allowedOrigins: ${self:custom.corsOriginsApi.${self:provider.stage}, self:custom.corsOriginsApi.prod}
       allowedHeaders:
         - Content-Type
         - Authorization

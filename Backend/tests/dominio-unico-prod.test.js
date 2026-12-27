@@ -20,12 +20,22 @@ const CF_PROD = 'd30jksx91fodea.cloudfront.net';
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
 
-test('el CORS de prod (API y buckets) acepta solo el dominio propio', () => {
+test('el CORS de prod de los buckets acepta solo el dominio propio', () => {
     const yml = leer('Backend', 'serverless.yml');
     const bloque = /\n {2}corsOrigins:\n {4}prod:\n((?: {6}- .+\n)+)/.exec(yml);
     assert.ok(bloque, 'no se encontró corsOrigins.prod');
     const origenes = [...bloque[1].matchAll(/- (\S+)/g)].map((m) => m[1]);
     assert.deepEqual(origenes, ['https://buildandserve.cl']);
+    assert.equal((yml.match(/AllowedOrigins: \$\{self:custom\.corsOrigins\./g) || []).length, 2, 'un bucket dejó de usar la lista de la aplicación');
+});
+
+test('el CORS de prod de la API acepta el dominio propio y la consola, nada más', () => {
+    const yml = leer('Backend', 'serverless.yml');
+    const bloque = /\n {2}corsOriginsApi:\n {4}prod:\n((?: {6}- .+\n)+) {4}dev: \$\{self:custom\.corsOrigins\.dev\}\n/.exec(yml);
+    assert.ok(bloque, 'no se encontró corsOriginsApi, o dev dejó de ser la misma lista de la aplicación');
+    const origenes = [...bloque[1].matchAll(/- (\S+)/g)].map((m) => m[1]);
+    assert.deepEqual(origenes, ['https://buildandserve.cl', 'https://consola.buildandserve.cl']);
+    assert.match(yml, /\n {6}allowedOrigins: \$\{self:custom\.corsOriginsApi\.\$\{self:provider\.stage\}, self:custom\.corsOriginsApi\.prod\}\n/);
 });
 
 // ─── Redirección ─────────────────────────────────────────────────────────────
