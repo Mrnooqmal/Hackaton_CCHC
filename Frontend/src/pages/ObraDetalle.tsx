@@ -22,6 +22,7 @@ import { useObraContext } from '../context/ObraContext';
 import EstructuraPreventivaPanel from '../components/EstructuraPreventivaPanel';
 import { EventosSobrevinientes, RegistrosGestion } from '../components/obra/ModulosHacer';
 import RegistroActividad from '../components/obra/RegistroActividad';
+import { esRechazado } from '../utils/casos';
 import OnboardingObra from '../components/obra/OnboardingObra';
 import { ConsolidadoPeriodo, Investigaciones, type Consolidado } from '../components/obra/ModulosVerificar';
 import { Actualizaciones, MedidasCorrectivas } from '../components/obra/ModulosActuar';
@@ -425,7 +426,7 @@ export default function ObraDetalle() {
         }
         setDocumentosPrevencion(uniqueDocsPrev);
 
-        setIncidentes((incidentsRes.success && incidentsRes.data ? incidentsRes.data : []).filter((inc: any) => inc.obraId === obraId));
+        setIncidentes((incidentsRes.success && incidentsRes.data ? incidentsRes.data : []).filter((inc: any) => inc.obraId === obraId && !esRechazado(inc)));
         const faltaPlanPorMirar = (incidentsRes.data || []).some((inc: any) => inc.obraId === obraId && inc.estado !== 'cerrado'
           && (['grave', 'fatal'].includes(inc.gravedad) || inc.esFatal) && !(inc.medidasCorrectivas || []).length);
         if (faltaPlanPorMirar && hasPermission(PERMISSIONS.INCIDENTES_HISTORIAL)) incidentsApi.getCasosResumen(obraId as string).then((res) => {

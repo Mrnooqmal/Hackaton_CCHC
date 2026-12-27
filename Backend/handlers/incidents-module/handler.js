@@ -17,7 +17,7 @@ const {
     papelesRequeridos, avanceDelCaso,
     PERMISO_CLASIFICAR, PERMISO_GESTIONAR,
     medidaTerminada, estaCerrado, pendientesDeCierre, siguientePaso,
-    TIPOS_HALLAZGO, TIPOS_INCIDENTE, GRAVEDADES, clasificacionDelTipo, esHallazgo,
+    TIPOS_HALLAZGO, TIPOS_INCIDENTE, GRAVEDADES, clasificacionDelTipo, esHallazgo, tieneHistoriaDeIncidente, esRechazado,
     MIN_MOTIVO_RECLASIFICACION, MAX_MOTIVO_RECLASIFICACION, reservadoAlAdministrador,
     MAX_COMENTARIO_CIERRE, MAX_MOTIVO_REAPERTURA, MAX_EVIDENCIAS_POR_ENVIO, MAX_EVIDENCIAS_TOTAL, MIME_FOTOS, EXTENSION_POR_MIME_FOTO,
 } = require('../../lib/casos');
@@ -785,7 +785,8 @@ async function cerrar(request) {
         const incidente = await incidenteDelTenant(request.params.id, sesion);
         const rechazo = rechazoParaGestionar(incidente, sesion, PERMISO_CLASIFICAR, 'Solo quien clasifica incidentes puede cerrar el caso.');
         if (rechazo) return rechazo;
-        const body = parseBody(request.event);
+        const body = parseBody(request.event) || {};
+        if (body.rechazar === true) return await rechazarHallazgo(request, sesion, incidente, body);
         const cierre = evaluarCierre(incidente, body.comentarioCierre);
         if (cierre.pendientes) return respuestaPendientes(cierre.pendientes);
         if (cierre.error) return jsonResponse({ success: false, error: cierre.error }, cierre.estado);
@@ -795,6 +796,49 @@ async function cerrar(request) {
     } catch (err) {
         return errorResponse(err);
     }
+}
+
+const motivoInvalido = (motivo, accion) => {
+    if (motivo.replace(/\p{Cf}/gu, '').trim().length < MIN_MOTIVO_RECLASIFICACION) {
+        return solicitudInvalida(`El motivo ${accion} es obligatorio (al menos ${MIN_MOTIVO_RECLASIFICACION} caracteres).`);
+    }
+    if (motivo.length > MAX_MOTIVO_RECLASIFICACION) {
+        return solicitudInvalida(`El motivo admite hasta ${MAX_MOTIVO_RECLASIFICACION} caracteres.`);
+    }
+    return null;
+};
+
+async function rechazarHallazgo(request, sesion, incidente, body) {
+    if (!esHallazgo(incidente)) {
+        return solicitudInvalida('Solo se puede rechazar un hallazgo. Un incidente mal ingresado se reclasifica.');
+    }
+    const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
+    const repetido = esRechazado(incidente) && incidente.cierre?.cerradoPor === sesion.personaId && incidente.cierre?.comentario === motivo;
+    if (repetido) {
+        return jsonResponse({ success: true, data: { incident: incidente, siguientePaso: siguientePaso(incidente) }, message: 'Hallazgo rechazado.' });
+    }
+    const cerrado = rechazoSiCerrado(incidente);
+    if (cerrado) return cerrado;
+    if (tieneHistoriaDeIncidente(incidente)) {
+        return jsonResponse({ success: false, error: 'Este caso fue antes un incidente o accidente: no se puede rechazar.' }, 409);
+    }
+    const invalido = motivoInvalido(motivo, 'del rechazo');
+    if (invalido) return invalido;
+
+    const incident = await incidentsRepo.cerrar(incidente, motivo, sesion.personaId, {}, { rechazado: true });
+    await auditoria.registrar({
+        tenantId: sesion.tenantId,
+        operacion: 'caso.rechazo',
+        actor: { id: sesion.personaId, tipo: 'persona', rol: sesion.rol },
+        origen: auditoria.origenDe(request.event),
+        recurso: { tipo: 'incidente', id: incidente.incidentId },
+        detalle: { tipo: incidente.tipo || null, cerrado: true },
+    });
+    const reportante = await personaDeLaEmpresa(incident.reportadoPor, sesion).catch(() => null);
+    if (reportante?.estado === 'activo' && !reportante.solicitudesBloqueo?.length) {
+        await incidentsRepo.avisarRechazo(incident, motivo, sesion.personaId);
+    }
+    return jsonResponse({ success: true, data: { incident, siguientePaso: siguientePaso(incident) }, message: 'Hallazgo rechazado.' });
 }
 
 const RESERVADO_AL_ADMINISTRADOR = {
@@ -821,12 +865,8 @@ async function reclasificarComoHallazgo(request) {
             return solicitudInvalida(`Indica qué tipo de hallazgo es. Valores válidos: ${TIPOS_HALLAZGO.join(', ')}`);
         }
         const motivo = typeof body.motivo === 'string' ? body.motivo.trim() : '';
-        if (motivo.length < MIN_MOTIVO_RECLASIFICACION) {
-            return solicitudInvalida(`El motivo de la reclasificación es obligatorio (al menos ${MIN_MOTIVO_RECLASIFICACION} caracteres).`);
-        }
-        if (motivo.length > MAX_MOTIVO_RECLASIFICACION) {
-            return solicitudInvalida(`El motivo admite hasta ${MAX_MOTIVO_RECLASIFICACION} caracteres.`);
-        }
+        const invalido = motivoInvalido(motivo, 'de la reclasificación');
+        if (invalido) return invalido;
         const reserva = reservadoAlAdministrador(incidente);
         if (reserva && normalizeRol(sesion.rol) !== 'admin') return sinPermiso(RESERVADO_AL_ADMINISTRADOR[reserva]);
 

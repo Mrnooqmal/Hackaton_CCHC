@@ -108,6 +108,7 @@ const OPERACIONES = {
     'derechos.supresion_ejecutada': CATEGORIAS.DERECHOS,
     'datos.modificacion': CATEGORIAS.DATOS,
     'caso.reclasificacion': CATEGORIAS.DATOS,
+    'caso.rechazo': CATEGORIAS.DATOS,
     'caso.eliminacion': CATEGORIAS.DATOS,
     'caso.restauracion': CATEGORIAS.DATOS,
     'documento.eliminacion': CATEGORIAS.DATOS,

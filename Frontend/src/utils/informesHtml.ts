@@ -158,7 +158,7 @@ export function htmlImpresionIncidentes({ incidents, stats, tipoLabel, ahora = n
                     <td>${e(inc.centroTrabajo)}</td>
                     <td>${e(inc.trabajadorNombre || inc.trabajador?.nombre || '')}</td>
                     <td>${e(inc.gravedad)}</td>
-                    <td>${e(String(inc.estado || '').replace('_', ' '))}</td>
+                    <td>${e(inc.rechazado ? 'rechazado' : String(inc.estado || '').replace('_', ' '))}</td>
                 </tr>`).join('');
 
     return `<!DOCTYPE html>

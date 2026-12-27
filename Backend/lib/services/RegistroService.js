@@ -28,6 +28,7 @@ const { PersonaService } = require('./PersonaService');
 
 const DOCUMENTS_TABLE = process.env.DOCUMENTS_TABLE || 'Documents';
 const { vigente, documentoVisible } = require('../incidentes-lectura');
+const { esRechazado } = require('../casos');
 const INCIDENTS_TABLE = process.env.INCIDENTS_TABLE || 'Incidents';
 const ACTIVITIES_TABLE = process.env.ACTIVITIES_TABLE || 'Activities';
 const almacenamiento = require('../almacenamiento');
@@ -201,7 +202,7 @@ class RegistroService {
             items = (res.Items || []).filter(i => i.tenantId === tenantId);
         }
         return items.filter(i =>
-            vigente(i) &&
+            vigente(i) && !esRechazado(i) &&
             (!obraId || i.obraId === obraId) &&
             RegistroService.enPeriodo(i.fecha, periodo)
         );

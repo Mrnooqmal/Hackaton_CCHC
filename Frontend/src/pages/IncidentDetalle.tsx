@@ -12,11 +12,12 @@ import ClasificacionDelCaso from '../components/ClasificacionDelCaso';
 import MedidasAnteriores from '../components/MedidasAnteriores';
 import CierreDelCaso from '../components/CierreDelCaso';
 import ReclasificarComoHallazgo from '../components/ReclasificarComoHallazgo';
+import RechazarHallazgo from '../components/RechazarHallazgo';
 import EliminarCaso from '../components/EliminarCaso';
 import { ETIQUETA_TIPO } from '../utils/etiquetaTipoCaso';
 import AgregarFotosAlCaso from '../components/AgregarFotosAlCaso';
 import {
-    PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
+    PERMISO_CLASIFICAR, PERMISO_GESTIONAR, esHallazgo, esRechazado, tieneHistoriaDeIncidente, estaCerrado, siguientePaso as calcularSiguientePaso, type PasoDelCaso,
 } from '../utils/casos';
 import { plural } from '../utils/plural';
 
@@ -147,6 +148,7 @@ export default function IncidentDetalle() {
     const comentarioCierre = clase === 'hallazgo' && etapa === 'cerrado' ? incidente.gobernanza?.comentarioCierre : null;
     const siguiente = incidente.siguientePaso ?? calcularSiguientePaso(incidente);
     const cerrado = siguiente.paso === 'cerrado';
+    const rechazado = esRechazado(incidente);
     const puedeAgregarFotos = !eliminado && !cerrado && (incidente.reportadoPor === user?.personaId || puedeSubirPapeles);
     const anonimizado = Boolean(incidente.anonimizadoEl);
     const afectado = incidente.trabajador?.nombre || incidente.trabajadorNombre || '';
@@ -191,21 +193,21 @@ export default function IncidentDetalle() {
                     <span className="inc-ficha-sigue-icono"><FiArrowRight size={16} /></span>
                     <div>
                         <div className="inc-ficha-label">Qué sigue</div>
-                        <p>{anonimizado ? siguiente.detalle : QUE_SIGUE[clase][siguiente.paso]}</p>
+                        <p>{anonimizado ? siguiente.detalle : rechazado ? 'Se revisó el reporte y se determinó que no corresponde.' : QUE_SIGUE[clase][siguiente.paso]}</p>
                         {clase === 'hallazgo' && siguiente.paso === 'cerrar' && plazoLegible(incidente.gobernanza?.plazoRespuestaISO) && (
                             <p className="inc-ficha-sigue-nota">Plazo para corregirlo: {plazoLegible(incidente.gobernanza?.plazoRespuestaISO)}.</p>
                         )}
                         {siguiente.permiso && (meToca
                             ? <p className="inc-ficha-sigue-turno">Te toca: {siguiente.titulo}. {siguiente.detalle}</p>
                             : verPapeles && <p className="inc-ficha-sigue-nota">Le toca a {QUIEN_HACE[siguiente.permiso] ?? 'otra persona'}: {siguiente.titulo.charAt(0).toLowerCase()}{siguiente.titulo.slice(1)}.</p>)}
-                        {comentarioCierre && <p className="inc-ficha-sigue-nota">Comentario de cierre: {comentarioCierre}</p>}
+                        {comentarioCierre && <p className="inc-ficha-sigue-nota">{rechazado ? 'Motivo del rechazo' : 'Comentario de cierre'}: {comentarioCierre}</p>}
                     </div>
                 </section>}
 
                 <section className="inc-ficha-card">
                     <div className="inc-ficha-cabecera">
                         <span className={`badge ${etapa === 'cerrado' ? 'badge-neutral' : etapa === 'en_curso' ? 'badge-secondary' : 'badge-accent'}`}>
-                            <IconoEtapa etapa={etapa} /> {ETIQUETA_ETAPA[clase][etapa]}
+                            <IconoEtapa etapa={etapa} /> {rechazado ? 'Rechazado' : ETIQUETA_ETAPA[clase][etapa]}
                         </span>
                         <span className="badge badge-neutral">{ETIQUETA_TIPO[incidente.tipo] || incidente.tipo}</span>
                         {incidente.reclasificacion && (
@@ -251,7 +253,7 @@ export default function IncidentDetalle() {
                     {eliminado && (incidente.cierre?.comentario || comentarioCierre) && (
                         <div>
                             <div className="inc-ficha-label">
-                                Cierre{incidente.cierre?.cerradoEn ? ` · ${new Date(incidente.cierre.cerradoEn).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' })}` : ''}
+                                {rechazado ? 'Rechazo' : 'Cierre'}{incidente.cierre?.cerradoEn ? ` · ${new Date(incidente.cierre.cerradoEn).toLocaleDateString('es-CL', { timeZone: 'America/Santiago' })}` : ''}
                             </div>
                             <p className="inc-ficha-texto">{incidente.cierre?.comentario || comentarioCierre}</p>
                         </div>
@@ -299,6 +301,10 @@ export default function IncidentDetalle() {
 
                 {verPapeles && !soloLectura && puedeClasificar && (cerrado || siguiente.paso !== 'clasificar') && (
                     <CierreDelCaso key={`cierre-${incidente.updatedAt}`} incidente={incidente} cerrado={cerrado} onCambio={recargar} />
+                )}
+
+                {verPapeles && !soloLectura && puedeClasificar && !cerrado && clase === 'hallazgo' && !tieneHistoriaDeIncidente(incidente) && (
+                    <RechazarHallazgo key={`rechazar-${incidente.updatedAt}`} avisa={incidente.reportadoPor !== user?.personaId} incidente={incidente} onCambio={recargar} />
                 )}
 
                 {verPapeles && !soloLectura && puedeClasificar && !cerrado && clase === 'incidente' && (

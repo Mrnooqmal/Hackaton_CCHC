@@ -24,6 +24,8 @@ const incidentes = require('../handlers/incidents-module/handler');
 const fuente = FUENTES.find((f) => f.tabla === 'INCIDENTS_TABLE');
 
 const CONSERVADOS = {
+    fueIncidente: 'hecho del caso: impide rechazarlo',
+    rechazado: 'hecho del caso: lo saca de los conteos',
     incidentId: 'clave',
     tenantId: 'empresa',
     obraId: 'obra',

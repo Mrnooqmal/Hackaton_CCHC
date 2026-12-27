@@ -105,6 +105,8 @@ export interface Incident {
     motivoEliminacion?: string;
     eliminacionReservada?: boolean;
     cierre?: { comentario: string; cerradoPor: string; cerradoEn: string; causa?: string } | null;
+    rechazado?: boolean;
+    fueIncidente?: boolean;
     reclasificacion?: {
         tipoOriginal: string;
         clasificacionOriginal: string;
@@ -228,6 +230,7 @@ export interface CasoResumen {
     anonimizadoEl: string | null;
     estado: 'abierto' | 'cerrado';
     clasificado: boolean;
+    rechazado?: boolean;
     avance: AvanceDelCaso;
     requeridos: Pick<PapelRequerido, 'clave' | 'etiqueta' | 'cumplido'>[];
     informeInvestigacion: boolean;
@@ -466,6 +469,12 @@ export const incidentsApi = {
         apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/cerrar`, {
             method: 'PUT',
             body: JSON.stringify({ comentarioCierre }),
+        }),
+
+    rechazarHallazgo: (id: string, motivo: string) =>
+        apiRequest<{ incident: Incident; siguientePaso: SiguientePaso }>(`/incidents/${id}/cerrar`, {
+            method: 'PUT',
+            body: JSON.stringify({ rechazar: true, motivo }),
         }),
 
     reclasificarComoHallazgo: (id: string, tipo: string, motivo: string) =>
