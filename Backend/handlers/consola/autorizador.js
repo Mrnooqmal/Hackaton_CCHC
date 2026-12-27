@@ -14,12 +14,13 @@
  */
 
 const sesion = require('../../lib/consola/sesion');
+const secretos = require('../../lib/consola/secretos');
 
 module.exports.autorizar = async (event) => {
     const cab = event.headers?.authorization || event.headers?.Authorization || '';
-    const secreto = process.env.CONSOLA_FIRMA || '';
-
-    if (!secreto || !cab.startsWith('Bearer ')) return { isAuthorized: false };
+    if (!cab.startsWith('Bearer ')) return { isAuthorized: false };
+    const secreto = await secretos.firma();
+    if (!secreto) return { isAuthorized: false };
 
     const { usuario } = sesion.leer(cab.slice(7).trim(), secreto);
     if (!usuario) return { isAuthorized: false };

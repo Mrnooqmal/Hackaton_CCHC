@@ -49,6 +49,11 @@ custom:
       - https://${cf:BuildAndServe-frontend.DominioDistribucionDev}
       - http://localhost:5173
       - http://localhost:3000
+  corsOriginsApi:
+    prod:
+      - https://buildandserve.cl
+      - https://consola.buildandserve.cl
+    dev: ${self:custom.corsOrigins.dev}
 
   # Dos buckets, y la diferencia entre ellos es de consecuencias, no de orden:
   # lo que entra en `evidencia` no se puede borrar durante cinco años. La regla
@@ -209,7 +214,7 @@ provider:
       # defensa contra un atacante con un script —CORS no gobierna eso— sino
       # contra que una página cualquiera haga peticiones a la API desde el
       # navegador de quien la visite.
-      allowedOrigins: ${self:custom.corsOrigins.${self:provider.stage}, self:custom.corsOrigins.prod}
+      allowedOrigins: ${self:custom.corsOriginsApi.${self:provider.stage}, self:custom.corsOriginsApi.prod}
       allowedHeaders:
         - Content-Type
         - Authorization
@@ -403,6 +408,7 @@ provider:
           Resource:
             - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/credencial-pepper'
             - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
+            - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/firma'
         - Effect: Allow
           Action:
             - sns:Publish
@@ -442,7 +448,7 @@ functions:
   consolaAuthorizer:
     handler: handlers/consola/autorizador.autorizar
     environment:
-      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+      CONSOLA_FIRMA_PARAM: /${self:service}/${self:provider.stage}/consola/firma
 
   # ========================================
   # TENANTS (Empresas / Multi-Tenant)
@@ -1455,8 +1461,8 @@ functions:
     handler: handlers/consola/api.enrutar
     role: RolConsolaApi
     environment:
-      CONSOLA_USUARIOS: ${env:CONSOLA_USUARIOS, ''}
-      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+      CONSOLA_USUARIOS_PARAM: /${self:service}/${self:provider.stage}/consola/usuarios
+      CONSOLA_FIRMA_PARAM: /${self:service}/${self:provider.stage}/consola/firma
     timeout: 29
     events:
       - httpApi:
@@ -2556,6 +2562,13 @@ resources:
                 - Effect: Allow
                   Action: [s3:GetObject]
                   Resource: !Sub 'arn:aws:s3:::${self:custom.trabajoBucketName}/tenants/*/soporte/*'
+                - Effect: Allow
+                  Action: [ssm:GetParameter]
+                  Resource:
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/usuarios'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/firma'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/credencial-pepper'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
 
     RolAgregados:
       Type: AWS::IAM::Role

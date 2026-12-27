@@ -33,6 +33,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 STACK="${STACK_CONSOLA:-BuildAndServe-consola}"
+API_CONSOLA="https://api.buildandserve.cl"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 
 RAIZ="$(git rev-parse --show-toplevel)"
@@ -66,7 +67,7 @@ git -C "$RAIZ" worktree add --quiet --detach "$TMP/wt" "$SHA"
 trap 'git -C "$RAIZ" worktree remove --force "$TMP/wt" >/dev/null 2>&1 || true; rm -rf "$TMP"' EXIT
 
 echo "== Construyendo la consola desde $SHA"
-( cd "$TMP/wt/Consola" && npm ci --silent && npm test --silent && npm run build --silent )
+( cd "$TMP/wt/Consola" && npm ci --silent && npm test --silent && VITE_API_CONSOLA="$API_CONSOLA" npm run build --silent )
 DIST="$TMP/wt/Consola/dist"
 [ -f "$DIST/index.html" ] || { echo "El build no dejó un index.html." >&2; exit 1; }
 

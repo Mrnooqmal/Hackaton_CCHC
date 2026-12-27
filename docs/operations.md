@@ -12,7 +12,7 @@ se hace a mano.
 | API | `https://api-dev.buildandserve.cl` | `https://api.buildandserve.cl` |
 | Stack del backend | `BuildAndServe-dev` | `BuildAndServe-prod` |
 | Stack del frontend | `BuildAndServe-frontend` (las dos distribuciones) | el mismo |
-| Consola | — | `BuildAndServe-consola` |
+| Consola | local, contra la API de dev | `BuildAndServe-consola` |
 
 Cuenta AWS `772706200162`, región `us-east-1`. Todos los comandos de esta guía
 suponen:
@@ -71,8 +71,9 @@ Qué hace, en orden:
    `handlers/` y `lib/` del commit. Exige que todas las funciones compartan ese
    paquete, salvo `corsPreflight`, que tiene uno propio con exactamente
    `handlers/cors` y `lib/utils/response.js`.
-7. Exige al menos una suscripción confirmada en el tópico de alarmas.
-8. Imprime el CNAME que debe existir en Cloudflare para el dominio de la API.
+7. Dice si existen los parámetros de la consola en el ambiente.
+8. Exige al menos una suscripción confirmada en el tópico de alarmas.
+9. Imprime el CNAME que debe existir en Cloudflare para el dominio de la API.
 
 Qué revisar en la salida:
 
@@ -83,6 +84,7 @@ Qué revisar en la salida:
 | `recursos: N` | Hoy 487. Anotarlo en el pull request si sube |
 | `archivos: N, distintos: 0` | El código desplegado es el del commit |
 | `Desplegado <sha> en <ambiente> (un paquete común, y …corsPreflight con su paquete propio)` | Despliegue verificado |
+| `== consola: /BuildAndServe/<ambiente>/consola/… existe` | Los dos parámetros de la consola están. Si sale `AVISO: no existe`, el ingreso a la consola responde 503 hasta crearlo (ver «Consola») |
 | `== alarmas: 1 suscripción(es) confirmada(s)` | Las alarmas le llegan a alguien |
 | `== Cloudflare: CNAME api -> …` | El registro que debe estar en Cloudflare, solo DNS (nube gris). Compararlo con el actual solo si cambió el dominio |
 
@@ -372,42 +374,189 @@ desplegado.
   `docs/gobernanza-y-seguridad-de-datos.md`.
 - `vista-previa-ticket.js`: vista previa de los correos de soporte.
 
-## Consola de administración
+## Consola
 
-Sitio aparte, con su propio stack (`BuildAndServe-consola`), que muestra
-agregados de todas las empresas.
+Aplicación interna que muestra agregados de todas las empresas y los tickets de
+soporte. Pantallas y datos: `docs/consola-app.md`. Ingreso: `docs/consola-login.md`.
+
+| | dev | prod |
+| --- | --- | --- |
+| Sitio | no hay sitio publicado: se usa la consola local en `http://localhost:5173` | `https://consola.buildandserve.cl` (stack `BuildAndServe-consola`) |
+| API | `https://api-dev.buildandserve.cl` | `https://api.buildandserve.cl` |
+| Parámetros | `/BuildAndServe/dev/consola/usuarios` y `/consola/firma` | `/BuildAndServe/prod/consola/usuarios` y `/consola/firma` |
+
+### Los parámetros
+
+Dos `SecureString` por ambiente, cifrados con la CMK del stack
+(`alias/BuildAndServe-datos-<ambiente>`):
+
+- `/BuildAndServe/<ambiente>/consola/usuarios`: una línea `usuario:hash` por
+  persona, separadas por `;`. El hash no es la clave y no sirve para entrar.
+- `/BuildAndServe/<ambiente>/consola/firma`: 64 caracteres hexadecimales con los
+  que se firman los tokens de sesión.
+
+El backend los lee en ejecución y los guarda 5 minutos por contenedor. Un cambio
+llega a todas las funciones en 5 minutos como máximo, sin desplegar. No pasan por
+`serverless.yml` ni por la plantilla de CloudFormation, así que no quedan en
+claro en ninguna variable de la Lambda. Si un parámetro no existe, está vacío o
+SSM falla, el ingreso responde 503 y el autorizador no deja pasar a nadie.
+
+Los comandos de esta sección suponen:
 
 ```bash
-cd Consola && npm run local
+export AWS_PROFILE=adrean_cchc AWS_REGION=us-east-1
+STAGE=dev   # o prod
+LLAVE=alias/BuildAndServe-datos-$STAGE
+USUARIOS=/BuildAndServe/$STAGE/consola/usuarios
+FIRMA=/BuildAndServe/$STAGE/consola/firma
 ```
 
-Arma la consola y la sirve en `http://localhost:8099`, detrás de la misma puerta
-que en CloudFront y con las tablas en memoria: nunca llega a AWS. Con
-`VITE_API_CONSOLA=` vacía habla con el mismo origen. Las credenciales salen de
-`CONSOLA_HASHES`; sin esa variable genera un usuario de prueba y lo imprime.
-`node Consola/servidor-local.mjs --ejemplo` carga los datos inventados de
-`Consola/datos-ejemplo/`.
+Ver si existen, sin ver su valor:
 
 ```bash
-infra/desplegar-infra-consola.sh <commit>
-node Backend/scripts/volcar-agregados.js --stage prod --salida ~/consola-datos/agregados.json
-infra/publicar-consola.sh <commit> --datos ~/consola-datos
+aws ssm describe-parameters \
+  --parameter-filters "Key=Name,Option=BeginsWith,Values=/BuildAndServe/$STAGE/consola/" \
+  --query 'Parameters[].[Name,Type,KeyId,LastModifiedDate]' --output table
 ```
 
-`desplegar-infra-consola.sh` crea o cambia el bucket y la distribución; busca un
-certificado emitido para el dominio y, si no lo hay, sirve en `cloudfront.net` y
-avisa. `publicar-consola.sh` construye `Consola/` y la sube; con `--datos` sube
-también los JSON, que nunca van al repositorio. Se niega a subir datos si la
-consola no tiene puerta.
+Quiénes tienen acceso, sin mostrar los hashes:
 
-**El ingreso hoy no funciona.** El backend lee `CONSOLA_USUARIOS` (hashes de los
-usuarios, de `consola-usuarios.js`) y `CONSOLA_FIRMA` (el secreto de los tokens)
-de variables de entorno del momento del despliegue. Como `desplegar-backend.sh`
-no las define, quedan vacías y el ingreso responde 503: falta una variable y la
-consola se cierra, que es lo que debe pasar. Propuesta: guardarlas en SSM como
-`SecureString`, igual que la pimienta, y que `serverless.yml` las lea de ahí
-(`${ssm:/BuildAndServe/<stage>/consola-usuarios}`), para que no dependan de quién
-despliega.
+```bash
+aws ssm get-parameter --name "$USUARIOS" --with-decryption --query Parameter.Value --output text \
+  | tr ';' '\n' | cut -d: -f1
+```
+
+### Crear la firma (una vez por ambiente)
+
+```bash
+aws ssm put-parameter --name "$FIRMA" --type SecureString --key-id "$LLAVE" \
+  --value "$(openssl rand -hex 32)"
+```
+
+El valor se genera dentro del comando: no pasa por la pantalla ni por el
+historial, y nadie necesita conocerlo.
+
+### Dar acceso a una persona
+
+1. La persona, en su máquina y desde la raíz del repositorio (no necesita AWS
+   ni `npm install`):
+   ```bash
+   node Backend/scripts/consola-usuarios.js <usuario>
+   ```
+   Imprime su clave una sola vez, que guarda en su gestor de claves y no manda a
+   nadie, y la línea `usuario:hash`, que es lo único que manda.
+2. Quien administra agrega esa línea. Con comillas simples, porque el hash lleva
+   `$`:
+   ```bash
+   NUEVA='<usuario>:$scrypt$ln=15,r=8,p=1,pv=0$...'
+   ```
+   Si el parámetro todavía no existe (primera persona del ambiente):
+   ```bash
+   aws ssm put-parameter --name "$USUARIOS" --type SecureString --key-id "$LLAVE" --value "$NUEVA"
+   ```
+   Si ya existe:
+   ```bash
+   ACTUAL="$(aws ssm get-parameter --name "$USUARIOS" --with-decryption --query Parameter.Value --output text)"
+   aws ssm put-parameter --name "$USUARIOS" --type SecureString --key-id "$LLAVE" --overwrite \
+     --value "$ACTUAL;$NUEVA"
+   ```
+3. A los 5 minutos como máximo, la persona entra con su usuario y su clave.
+
+Para cambiarle la clave a alguien, se le quita el acceso y se le da de nuevo con
+la línea que genere.
+
+### Quitar el acceso
+
+```bash
+QUITAR=<usuario>
+ACTUAL="$(aws ssm get-parameter --name "$USUARIOS" --with-decryption --query Parameter.Value --output text)"
+RESTO="$(printf '%s' "$ACTUAL" | tr ';' '\n' | grep -v "^$QUITAR:" | paste -sd ';' -)"
+aws ssm put-parameter --name "$USUARIOS" --type SecureString --key-id "$LLAVE" --overwrite --value "$RESTO"
+```
+
+Si era la última persona, `RESTO` queda vacío y SSM no acepta un valor vacío: se
+borra el parámetro (`aws ssm delete-parameter --name "$USUARIOS"`) y la consola
+responde 503 hasta que vuelva a existir.
+
+Quitar a alguien de la lista le impide volver a entrar, pero **no cierra la
+sesión que ya tiene**: un token dura hasta 8 horas y solo se comprueba su firma.
+Para cortarla de inmediato, se rota también la firma.
+
+### Rotar la firma
+
+```bash
+aws ssm put-parameter --name "$FIRMA" --type SecureString --key-id "$LLAVE" --overwrite \
+  --value "$(openssl rand -hex 32)"
+```
+
+Cierra todas las sesiones abiertas en 5 minutos como máximo, sin desplegar.
+Quienes estén dentro vuelven a la pantalla de ingreso y entran con su misma
+clave. Rotarla cuando alguien deja el equipo, y si se sospecha que se filtró.
+
+### Dev: la consola local contra la API de dev
+
+Dev no tiene sitio publicado. La consola se levanta en local y habla con
+`api-dev`, que acepta el origen `http://localhost:5173`:
+
+```bash
+cd Consola
+npm ci
+VITE_API_CONSOLA=https://api-dev.buildandserve.cl npm run dev -- --port 5173 --strictPort
+```
+
+Se abre `http://localhost:5173` y se entra con un usuario de
+`/BuildAndServe/dev/consola/usuarios`. `--strictPort` importa: en otro puerto el
+CORS de dev rechaza las llamadas. Salud sigue saliendo de un archivo estático y
+en este modo aparece vacía.
+
+Para probar sin AWS, con datos inventados: `node Consola/servidor-local.mjs --ejemplo`
+(`docs/consola-app.md`).
+
+### Prod: desplegar y publicar
+
+La consola sale de `main`: los dos scripts lo exigen. Se corren desde la carpeta
+del commit (ver «La carpeta del commit»), en este orden:
+
+1. El backend de prod con el commit, si todavía no lo tiene
+   (`infra/desplegar-backend.sh <commit> prod`), y los parámetros de prod. La
+   salida del despliegue dice si existen.
+2. El certificado de `consola.buildandserve.cl` en ACM, en `us-east-1` (lo exige
+   CloudFront). Ver si ya está:
+   ```bash
+   aws acm list-certificates --certificate-statuses ISSUED PENDING_VALIDATION \
+     --query "CertificateSummaryList[?DomainName=='consola.buildandserve.cl'].[CertificateArn,Status]" --output table
+   ```
+   Si no hay ninguno:
+   ```bash
+   aws acm request-certificate --domain-name consola.buildandserve.cl --validation-method DNS
+   ```
+   y el CNAME de validación que imprime `desplegar-infra-consola.sh` va en
+   Cloudflare, solo DNS (nube gris).
+3. La infraestructura:
+   ```bash
+   infra/desplegar-infra-consola.sh <commit>
+   ```
+   La primera vez crea el stack `BuildAndServe-consola`. Sin certificado
+   emitido, la distribución queda solo en `cloudfront.net` y el script lo avisa:
+   cuando esté emitido se vuelve a correr. El aviso «la consola quedó SIN
+   PUERTA» se refiere a la puerta opcional de CloudFront, que viene apagada: la
+   puerta es la pantalla de ingreso.
+4. En Cloudflare, el registro que imprime el paso 3: `CNAME consola ->
+   dXXXX.cloudfront.net`, solo DNS (nube gris).
+5. La publicación:
+   ```bash
+   infra/publicar-consola.sh <commit>
+   ```
+   Construye la consola apuntando a `https://api.buildandserve.cl` y la sube.
+   Sin `--datos`, porque Salud es un archivo estático y se niega a subirlo sin
+   la puerta de CloudFront.
+6. Se entra en `https://consola.buildandserve.cl` con un usuario de
+   `/BuildAndServe/prod/consola/usuarios`.
+
+La CSP de la consola permite exactamente su propio origen, la API de prod y el
+bucket de trabajo de prod (las capturas de los tickets). Si cambia el dominio de
+la API, hay que cambiar `infra/consola.yml` y `infra/publicar-consola.sh`; una
+prueba exige que coincidan.
 
 ## Mantenimiento del equipo local
 

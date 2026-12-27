@@ -4,8 +4,9 @@
  *
  *   node scripts/consola-usuarios.js [usuario ...]
  *
- * Imprime la clave UNA vez y no la guarda en ninguna parte: lo que viaja al
- * despliegue es el hash. No toca AWS y no escribe ningun archivo.
+ * Imprime la clave UNA vez y no la guarda en ninguna parte. Lo que se comparte
+ * es la linea usuario:hash, que va al parametro /BuildAndServe/<stage>/consola/usuarios
+ * (docs/operations.md, "Consola"). No toca AWS y no escribe ningun archivo.
  *
  * (El script `consola-credenciales.js` es otra cosa: genera los hashes de la
  * puerta opcional de CloudFront, que es una capa aparte y viene apagada.)
@@ -29,7 +30,7 @@ async function main() {
     const usuarios = process.argv.slice(2).length ? process.argv.slice(2) : ['adrean', 'benjamin'];
     const pares = [];
 
-    process.stdout.write('\n  Usuarios de la consola. La clave se muestra una sola vez.\n\n');
+    process.stdout.write('\n  Usuarios de la consola. La clave se muestra una sola vez: guárdala en tu gestor de claves.\n\n');
     for (const usuario of usuarios) {
         if (!/^[a-z0-9._-]{3,32}$/.test(usuario)) throw new Error(`usuario inválido: ${usuario}`);
         const secreto = clave();
@@ -37,14 +38,9 @@ async function main() {
         process.stdout.write(`    ${usuario.padEnd(12)} ${secreto}\n`);
     }
 
-    // El separador es `;` y NO `,`: el hash de scrypt lleva comas adentro
-    // (`$scrypt$ln=15,r=8,p=1,...`), así que con coma cada hash se parte.
-    process.stdout.write('\n  Para desplegar (el hash no es la clave: no sirve para entrar):\n\n');
-    process.stdout.write(`    export CONSOLA_USUARIOS='${pares.join(';')}'\n`);
-    process.stdout.write(`    export CONSOLA_FIRMA='${crypto.randomBytes(32).toString('hex')}'\n`);
-    process.stdout.write('    infra/desplegar-backend.sh <commit> dev\n\n');
-    process.stdout.write('  CONSOLA_FIRMA se genera UNA vez y se guarda: cambiarla cierra las sesiones abiertas.\n');
-    process.stdout.write('  Entregá cada clave por un canal distinto del correo donde llegan las alarmas.\n\n');
+    process.stdout.write('\n  Manda SOLO esta línea a quien administra la consola. Es el hash, no la clave: no sirve para entrar.\n\n');
+    for (const par of pares) process.stdout.write(`    ${par}\n`);
+    process.stdout.write('\n  La clave no se manda a nadie, por ningún canal.\n\n');
 }
 
 if (require.main === module) main().catch((e) => { process.stderr.write(`${e.message}\n`); process.exit(1); });

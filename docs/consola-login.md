@@ -78,11 +78,18 @@ varias obras. Acá no hay ninguna razón legítima para pedirlo seguido.
 ## 5. Las claves
 
 ```bash
-node Backend/scripts/consola-usuarios.js adrean benjamin
+node Backend/scripts/consola-usuarios.js <usuario>
 ```
 
-Imprime cada clave **una sola vez** y no la guarda. Lo que viaja al despliegue es
-el hash, en `CONSOLA_USUARIOS`.
+Cada persona lo corre en su máquina, sin AWS. Imprime su clave **una sola vez**
+y no la guarda, y la línea `usuario:hash`, que es lo único que se manda a quien
+administra. Esa línea va al parámetro `/BuildAndServe/<stage>/consola/usuarios`
+(`docs/operations.md`, «Consola»).
+
+El hash se hace sin pimienta (`pv=0`), porque la pimienta vive en SSM y quien
+genera su clave no tiene acceso. No hace falta: la pimienta existe para que un
+PIN de cuatro dígitos no se pueda probar contra un hash robado, y esta clave son
+160 bits al azar.
 
 ### El separador es `;` y no `,`
 
@@ -96,20 +103,31 @@ Con coma como separador, cada hash se partía en pedazos y **nadie podía entrar
 con un mensaje de «clave incorrecta» que no apuntaba a nada. Lo encontró una
 prueba que usa un hash de verdad en vez de uno inventado, y esa prueba quedó.
 
-## 6. Variables
+## 6. Parámetros y variables
 
-| Variable | Dónde | Qué pasa si falta |
+| Qué | Dónde | Qué pasa si falta |
 |---|---|---|
-| `CONSOLA_USUARIOS` | Lambda | Nadie entra: el ingreso responde 503 diciendo que no hay usuarios configurados |
-| `CONSOLA_FIRMA` | Lambda y autorizador | **Nadie entra**: sin secreto no se emite ni se lee ningún token. Es a propósito — una variable faltante tiene que cerrar la consola, no abrirla |
+| `/BuildAndServe/<stage>/consola/usuarios` (SSM, `SecureString`) | Lambda de la API | Nadie entra: el ingreso responde 503 diciendo que no hay usuarios configurados |
+| `/BuildAndServe/<stage>/consola/firma` (SSM, `SecureString`) | Lambda de la API y autorizador | **Nadie entra**: sin secreto no se emite ni se lee ningún token. Es a propósito: un parámetro faltante tiene que cerrar la consola, no abrirla |
 | `VITE_API_CONSOLA` | build de la consola | Ausente: la consola lo dice. Vacía: mismo origen (así corre en local). En el sitio publicado son orígenes distintos, así que ahí es obligatoria |
+
+Los dos parámetros se leen en ejecución, con permiso `ssm:GetParameter` solo
+sobre esas rutas, y quedan 5 minutos en memoria de cada contenedor. No se
+resuelven con `${ssm:...}` al desplegar porque así el valor quedaría en claro en
+las variables de la Lambda y en la plantilla de CloudFormation. Una falla de SSM
+cierra la consola igual que un parámetro ausente. En las pruebas y en el
+servidor local, `CONSOLA_USUARIOS` y `CONSOLA_FIRMA` del entorno ganan sobre SSM.
 
 ## 7. Qué ve la API, y qué no
 
-El rol de la función (`RolConsolaApi`) puede hacer **una sola cosa**: recorrer la
-tabla de agregados. No alcanza las tablas de la aplicación, ni S3, ni KMS, y no
-puede escribir ni borrar nada. Si esa función se compromete, lo que entrega son
-conteos.
+El rol de la función (`RolConsolaApi`) recorre la tabla de agregados, lee y
+cambia el estado de los tickets, escribe la traza de quién leyó un ticket, lee
+las capturas de los tickets en S3, descifra con la CMK del stack y lee cuatro
+parámetros de SSM por su ruta exacta: los dos de la consola, la pimienta (para
+verificar la clave) y la llave HMAC (para sellar la traza). No alcanza las
+tablas de la aplicación y no puede borrar nada. Una prueba
+(`Backend/tests/consola-secretos.test.js`) falla si la función o el autorizador
+leen un parámetro sobre el que su rol no tiene permiso.
 
 ## 8. Qué queda afuera
 

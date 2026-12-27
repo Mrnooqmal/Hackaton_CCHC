@@ -76,19 +76,24 @@ mirar.
 
 ### Una CSP más estricta
 
-Sin `unsafe-inline`, sin `unsafe-eval` y sin ningún origen externo:
+Sin `unsafe-inline`, sin `unsafe-eval`, y con solo dos orígenes externos: la
+API de prod y el bucket de trabajo de prod, del que llegan las capturas de los
+tickets como URL firmada:
 
 ```
-default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';
-connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none';
-object-src 'none'
+default-src 'self'; img-src 'self' data: https://buildandserve-trabajo-prod.s3.us-east-1.amazonaws.com;
+style-src 'self'; script-src 'self'; connect-src 'self' https://api.buildandserve.cl;
+frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'
 ```
 
 La consola la escribimos nosotros y no carga nada de terceros. La de la
 aplicación tiene que permitir más porque sirve a navegadores en obra.
 
-Cuando exista la autenticación habrá que autorizar el dominio de Cognito y el de
-la API de la consola en `connect-src`. Es el parámetro `Csp`.
+La API tiene que coincidir con la que usa `infra/publicar-consola.sh` al
+construir (`VITE_API_CONSOLA`), y el CORS de la API de prod tiene que aceptar
+`https://consola.buildandserve.cl` (`corsOriginsApi` en `serverless.yml`). Lo
+exige `Backend/tests/consola-infra.test.js`. Se puede reemplazar con el parámetro
+`Csp`.
 
 ## 4. El certificado se descubre, no se escribe
 
