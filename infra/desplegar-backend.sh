@@ -105,6 +105,14 @@ while IFS= read -r f; do
     cmp -s "$TMP/wt/Backend/$f" "$TMP/cors/$f" || { echo "DISTINTO en $FN_CORS: $f" >&2; exit 1; }
 done <<< "$ESPERADOS_CORS"
 echo "Desplegado $SHA en $STAGE (un paquete común, y $FN_CORS con su paquete propio)."
+for p in usuarios firma; do
+    PARAM="/BuildAndServe/$STAGE/consola/$p"
+    if [ "$(aws ssm describe-parameters --parameter-filters "Key=Name,Values=$PARAM" --query 'length(Parameters)' --output text 2>/dev/null || echo 0)" = 1 ]; then
+        echo "== consola: $PARAM existe"
+    else
+        echo "== AVISO: no existe $PARAM; el ingreso a la consola responde 503 hasta crearlo (docs/operations.md, «Consola»)." >&2
+    fi
+done
 TOPICO_ALERTAS="$(aws cloudformation describe-stack-resource --stack-name "BuildAndServe-$STAGE" --logical-resource-id AlertasOperacionTopic --query StackResourceDetail.PhysicalResourceId --output text)"
 CONFIRMADAS="$(aws sns get-topic-attributes --topic-arn "$TOPICO_ALERTAS" --query Attributes.SubscriptionsConfirmed --output text)"
 if [ "${CONFIRMADAS:-0}" -lt 1 ] 2>/dev/null || ! [[ "$CONFIRMADAS" =~ ^[0-9]+$ ]]; then

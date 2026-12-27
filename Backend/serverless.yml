@@ -403,6 +403,7 @@ provider:
           Resource:
             - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/credencial-pepper'
             - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
+            - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/firma'
         - Effect: Allow
           Action:
             - sns:Publish
@@ -442,7 +443,7 @@ functions:
   consolaAuthorizer:
     handler: handlers/consola/autorizador.autorizar
     environment:
-      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+      CONSOLA_FIRMA_PARAM: /${self:service}/${self:provider.stage}/consola/firma
 
   # ========================================
   # TENANTS (Empresas / Multi-Tenant)
@@ -1455,8 +1456,8 @@ functions:
     handler: handlers/consola/api.enrutar
     role: RolConsolaApi
     environment:
-      CONSOLA_USUARIOS: ${env:CONSOLA_USUARIOS, ''}
-      CONSOLA_FIRMA: ${env:CONSOLA_FIRMA, ''}
+      CONSOLA_USUARIOS_PARAM: /${self:service}/${self:provider.stage}/consola/usuarios
+      CONSOLA_FIRMA_PARAM: /${self:service}/${self:provider.stage}/consola/firma
     timeout: 29
     events:
       - httpApi:
@@ -2556,6 +2557,13 @@ resources:
                 - Effect: Allow
                   Action: [s3:GetObject]
                   Resource: !Sub 'arn:aws:s3:::${self:custom.trabajoBucketName}/tenants/*/soporte/*'
+                - Effect: Allow
+                  Action: [ssm:GetParameter]
+                  Resource:
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/usuarios'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/consola/firma'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/credencial-pepper'
+                    - !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${self:service}/${self:provider.stage}/campo-hmac-key'
 
     RolAgregados:
       Type: AWS::IAM::Role

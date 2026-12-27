@@ -10,6 +10,7 @@ const { success, error, sinCache } = require('../../lib/utils/response');
 const credenciales = require('../../lib/credenciales');
 const { registrarFallo } = require('../../lib/degradacion');
 const sesion = require('../../lib/consola/sesion');
+const secretos = require('../../lib/consola/secretos');
 const auditoria = require('../../lib/gobernanza/auditoria');
 const estados = require('../../lib/soporte/estados');
 const { GLOBAL } = require('../../lib/consola/agregados');
@@ -20,8 +21,6 @@ const almacenamiento = require('../../lib/almacenamiento');
 
 const TABLA = () => process.env.AGREGADOS_TABLE || 'Agregados';
 const TABLA_SOPORTE = () => process.env.SOPORTE_TABLE || 'SoporteTickets';
-const SECRETO = () => process.env.CONSOLA_FIRMA || '';
-const USUARIOS = () => sesion.usuariosDe(process.env.CONSOLA_USUARIOS);
 
 /** Un solo texto para toda falla de ingreso: no se dice qué parte falló. */
 const INGRESO_FALLIDO = 'Usuario o clave incorrectos.';
@@ -39,11 +38,12 @@ async function senuelo() {
 }
 
 async function ingresar(event) {
-    const usuarios = USUARIOS();
-    if (!usuarios.size || !SECRETO()) {
+    const usuarios = sesion.usuariosDe(await secretos.usuarios());
+    const firma = await secretos.firma();
+    if (!usuarios.size || !firma) {
         // Sin usuarios configurados nadie entra. No es un 500: es que la consola
         // todavía no tiene a quién dejar pasar, y decirlo ayuda a configurarla.
-        registrarFallo('consola.sin-usuarios', new Error('CONSOLA_USUARIOS o CONSOLA_FIRMA vacíos'), {});
+        registrarFallo('consola.sin-usuarios', new Error('usuarios o firma de la consola vacíos'), {});
         return error('La consola todavía no tiene usuarios configurados.', 503);
     }
 
@@ -69,7 +69,7 @@ async function ingresar(event) {
     }
     if (!valido) return error(INGRESO_FALLIDO, 401);
 
-    const token = sesion.emitir(usuario, SECRETO());
+    const token = sesion.emitir(usuario, firma);
     return sinCache(success({
         token,
         usuario,
@@ -79,10 +79,10 @@ async function ingresar(event) {
 
 /* ─── Lectura de la sesion ───────────────────────────────────────────────── */
 
-function quienEs(event) {
+async function quienEs(event) {
     const cab = event.headers?.authorization || event.headers?.Authorization || '';
     if (!cab.startsWith('Bearer ')) return null;
-    const { usuario, motivo } = sesion.leer(cab.slice(7).trim(), SECRETO());
+    const { usuario, motivo } = sesion.leer(cab.slice(7).trim(), await secretos.firma());
     // El motivo queda en el registro y no en la respuesta: al navegador siempre
     // le llega lo mismo, así que un token firmado mal no se distingue de uno
     // vencido desde afuera.
@@ -323,7 +323,7 @@ module.exports.enrutar = async (event) => {
     if (!definicion) return error('Ruta no encontrada.', 404);
 
     try {
-        const usuario = module.exports._interno.quienEs(event);
+        const usuario = await module.exports._interno.quienEs(event);
         if (!definicion.publica && !usuario) return error('Sesión inválida.', 401);
         return await definicion.atender(event, usuario);
     } catch (err) {
