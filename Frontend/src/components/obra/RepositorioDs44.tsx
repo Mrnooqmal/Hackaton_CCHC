@@ -15,6 +15,8 @@ import { agruparPorSeccion, itemFuf } from '../../utils/fuf';
 import { ETIQUETA_ESTADO, etiquetaRequisito, coincideFiltro, FILTROS_ESTADO, type FiltroEstado } from '../../utils/etiquetaEstado';
 import CargaEvidencia from './CargaEvidencia';
 import NuevaVersion from './NuevaVersion';
+import EliminarDocumento from './EliminarDocumento';
+import { porVigencia } from '../../utils/documentoVigente';
 import { esVersionable } from '../../utils/versionarDocumento';
 import { requiereFirmaRepresentante, ROL_REPRESENTANTE } from '../../utils/firmaRepresentante';
 import type { CompletitudAmbito, EstadoRequisito, RequisitoFuf } from '../../utils/completitud';
@@ -266,8 +268,7 @@ export default function RepositorioDs44({
 
     /** Vigente del requisito si se renueva publicando una versión; mismo criterio que el motor. */
     const versionableDe = (r: RequisitoFuf): DocRepo | null => {
-        const vigente = docsDe(r).slice().sort((a, b) => ((b.version || 0) - (a.version || 0))
-            || String(fechaDelDoc(b)).localeCompare(String(fechaDelDoc(a))))[0];
+        const vigente = porVigencia(docsDe(r))[0];
         return vigente && esVersionable(vigente.tipo) ? vigente : null;
     };
 
@@ -536,6 +537,11 @@ export default function RepositorioDs44({
                         ))}
                     </div>
                 )}
+
+                <div className="rd-ficha__bloque">
+                    <EliminarDocumento key={d.documentId} documento={d} className="ob-btn"
+                        onRecargar={() => cargar(true)} onAPapelera={() => setFicha(null)} onNuevaVersion={setVersionDe} />
+                </div>
 
                 <div className="rd-ficha__bloque">
                     <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>

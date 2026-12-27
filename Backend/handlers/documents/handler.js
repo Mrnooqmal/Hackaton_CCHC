@@ -56,6 +56,7 @@ const { FirmaRepresentanteService, requiereFirmaRepresentante, ROL_REPRESENTANTE
 const { esEvidenciaReutilizable } = require('../../lib/ds44');
 const { documentoVisible } = require('../../lib/incidentes-lectura');
 const { enviarAPapelera } = require('../../lib/papelera/documentos');
+const { versionAnterior, solicitudesDelArchivo, algunaFirmada, quitarVersionActual } = require('../../lib/documentos/quitarVersion');
 
 /**
  * Si el documento lo firma el representante legal (el Programa de Trabajo
@@ -107,8 +108,12 @@ const puedeSubir = (sesion) => PERMISOS_SUBIR_DOC.some((p) => sesionPuede(sesion
  * legal, el mismo para todos los que lo firman (ver `downloadSigned`).
  */
 const veFirmantes = (sesion) => sesionPuede(sesion, PERMISSIONS.REPOSITORIO_VER) || sesionPuede(sesion, PERMISSIONS.PERSONAS_DETALLE);
-const vistaDocumento = (doc, sesion) => {
-    if (!doc || veFirmantes(sesion)) return doc;
+const vistaDocumento = (completo, sesion) => {
+    if (!completo) return completo;
+    // Lo que se quitó se conserva guardado, pero no se muestra.
+    const doc = { ...completo };
+    delete doc.versionesQuitadas;
+    if (veFirmantes(sesion)) return doc;
     const propia = (x) => x && x.personaId === sesion.personaId;
     return {
         ...doc,
@@ -549,28 +554,41 @@ module.exports.remove = async (event) => {
         const doc = await documentoDelTenant(id, sesion);
         if (!doc) return error('Documento no encontrado', 404);
 
-        if (Array.isArray(doc.firmas) && doc.firmas.length > 0) {
-            return error('Este documento ya tiene firmas y no se puede eliminar. Sube una versión nueva si necesitas corregirlo.', 409);
-        }
+        const firmado = 'Este documento ya tiene firmas y no se puede eliminar. Sube una versión nueva si necesitas corregirlo.';
+        if (hayFirmas(doc)) return error(firmado, 409);
 
         // El permiso se exige SIEMPRE: antes se saltaba omitiendo `?actorId=`.
         if (!puedeSubir(sesion)) {
             return error('No tienes permiso para eliminar documentos', 403);
         }
 
+        const solicitudes = await solicitudesDelArchivo(doc);
+        if (algunaFirmada(solicitudes)) return error(firmado, 409);
+        const anterior = versionAnterior(doc);
+        if (!anterior && doc.versiones?.length) {
+            return error('La versión anterior no tiene archivo guardado, así que no se puede volver a ella. Publica una versión nueva.', 409);
+        }
+        // Sin decir qué versión se quita, un reintento se llevaría también la anterior.
+        const pedida = event.queryStringParameters?.version;
+        if ((anterior || pedida !== undefined) && Number(pedida) !== (doc.version || 1)) {
+            return error('El documento cambió mientras lo eliminabas. Recarga e intenta de nuevo.', 409);
+        }
+
+        let versionVigente = null;
         try {
-            await enviarAPapelera(docClient, doc, sesion.personaId);
+            if (anterior) versionVigente = await quitarVersionActual(doc, anterior, solicitudes, sesion.personaId);
+            else await enviarAPapelera(docClient, doc, sesion.personaId);
         } catch (err) {
             if (err.name !== 'ConditionalCheckFailedException') throw err;
             return error('El documento cambió mientras lo eliminabas. Recarga e intenta de nuevo.', 409);
         }
         await auditoria.registrar({
-            tenantId: sesion.tenantId, operacion: 'documento.eliminacion',
+            tenantId: sesion.tenantId, operacion: anterior ? 'documento.version_eliminada' : 'documento.eliminacion',
             actor: { tipo: 'persona', id: sesion.personaId, rol: sesion.rol },
             recurso: { tipo: 'documento', id },
             origen: auditoria.origenDe(event),
         });
-        return success({ documentId: id });
+        return success({ documentId: id, versionVigente });
     } catch (err) {
         console.error('Error deleting document:', err);
         return error(err.message, 500);
@@ -686,6 +704,7 @@ module.exports.update = async (event) => {
                     publicadaEn: doc.updatedAt || doc.createdAt || null,
                     motivo: doc.ultimoMotivoVersion || null,
                     participantes: doc.ultimosParticipantesRevision || null,
+                    fechaCaducidad: doc.fechaCaducidad || null,
                     ...(reabreFirmas ? {
                         firmasArchivadas: doc.firmas || [],
                         asignacionesArchivadas: doc.asignaciones || [],
@@ -852,6 +871,7 @@ module.exports.nuevaVersionCorporativa = async (event) => {
                 // FUF 51 / Art. 57 inc. 5: participantes de la revisión anual.
                 participantes: doc.ultimosParticipantesRevision || null,
                 firmas: doc.firmas || [],
+                asignacionesArchivadas: doc.asignaciones || [],
                 firmaRelator: doc.firmaRelator || null,
                 publicadaPor: doc.ultimaPublicacionPor || null,
                 publicadaEn: doc.updatedAt || null,
@@ -985,6 +1005,7 @@ module.exports.nuevaVersion = async (event) => {
             // FUF 51 / Art. 57 inc. 5: participantes de la revisión (comité paritario,
             // delegado, depto. prevención, sindicato) que dieron origen a esta versión.
             participantes: doc.ultimosParticipantesRevision || null,
+            fechaCaducidad: doc.fechaCaducidad || null,
             firmasArchivadas: doc.firmas || [],
             asignacionesArchivadas: doc.asignaciones || [],
             firmaRelator: doc.firmaRelator || null,

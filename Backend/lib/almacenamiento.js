@@ -120,7 +120,7 @@ const clavesDeDocumento = (doc) => [
     doc?.s3Key,
     doc?.archivoUrl,
     doc?.documentoFirmadoS3Key,
-    ...(Array.isArray(doc?.versiones) ? doc.versiones.map((v) => v.s3Key) : []),
+    ...[...(doc?.versiones || []), ...(doc?.versionesQuitadas || [])].map((v) => v.s3Key),
 ].filter(Boolean);
 
 /**

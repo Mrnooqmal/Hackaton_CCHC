@@ -66,7 +66,7 @@ const camposDeArchivo = async (clave) => ({
 const huellaRegistradaPara = (doc, clave) => {
     if (!doc || !clave) return null;
     if (clave === doc.s3Key || clave === doc.archivoUrl) return doc.archivoHuella || null;
-    const version = (doc.versiones || []).find((v) => v.s3Key === clave);
+    const version = [...(doc.versiones || []), ...(doc.versionesQuitadas || [])].find((v) => v.s3Key === clave);
     return version?.archivoHuella || null;
 };
 

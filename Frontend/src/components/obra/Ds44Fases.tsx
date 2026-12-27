@@ -13,6 +13,8 @@ import { buscarEnFases } from '../../utils/buscarRequisitos';
 import { PREGUNTA_CONDICION, type CompletitudAmbito, type RequisitoFuf, type EstadoRequisito } from '../../utils/completitud';
 import CargaEvidencia from './CargaEvidencia';
 import NuevaVersion from './NuevaVersion';
+import EliminarDocumento from './EliminarDocumento';
+import { porVigencia } from '../../utils/documentoVigente';
 import { esVersionable } from '../../utils/versionarDocumento';
 import { documentsApi } from '../../api/documents.api';
 import { etiquetaRequisito, coincideFiltro, FILTROS_ESTADO, type FiltroEstado } from '../../utils/etiquetaEstado';
@@ -217,7 +219,7 @@ export default function Ds44Fases({
     const evidenciaDe = useCallback((r: RequisitoFuf): Document[] => {
         const tipos = new Set(r.tipos || []);
         if (tipos.size === 0) return [];
-        return documentos.filter((d) => tipos.has(d.tipo) && (d.s3Key || d.archivoUrl));
+        return porVigencia(documentos.filter((d) => tipos.has(d.tipo) && (d.s3Key || d.archivoUrl)));
     }, [documentos]);
 
     /**
@@ -226,8 +228,7 @@ export default function Ds44Fases({
      * mayor versión y, a igual versión, el más reciente.
      */
     const versionableDe = useCallback((r: RequisitoFuf): Document | null => {
-        const vigente = evidenciaDe(r).slice().sort((a, b) => ((b.version || 0) - (a.version || 0))
-            || String(b.fecha || b.updatedAt || b.createdAt || '').localeCompare(String(a.fecha || a.updatedAt || a.createdAt || '')))[0];
+        const vigente = evidenciaDe(r)[0];
         return vigente && esVersionable(vigente.tipo) ? vigente : null;
     }, [evidenciaDe]);
 
@@ -411,6 +412,10 @@ export default function Ds44Fases({
                         <button type="button" className="ob-fila__alterna" onClick={() => onVerDocumento(evidencia[0])}>
                             Ver documento cargado
                         </button>
+                    )}
+                    {evidencia.length > 0 && (
+                        <EliminarDocumento documento={evidencia[0]} className="ob-fila__alterna"
+                            onRecargar={onRecargar} onNuevaVersion={setVersionDe} />
                     )}
                 </div>
                 <span className={`ob-etiqueta ob-etiqueta--${r.estado}`}>{etiquetaRequisito(r)}</span>

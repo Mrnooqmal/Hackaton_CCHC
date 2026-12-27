@@ -86,4 +86,5 @@ module.exports = {
     relatorPendiente,
     superandoFirmas,
     superandoFirmasDelDocumento,
+    restaurarFirmas,
 };

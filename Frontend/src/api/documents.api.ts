@@ -293,9 +293,9 @@ export const documentsApi = {
         apiRequest<Document>(`/documents/${id}`),
 
     /** Elimina un documento. El backend lo rechaza si ya tiene firmas. */
-    remove: (id: string, actorId?: string) =>
-        apiRequest<{ documentId: string }>(
-            `/documents/${id}${actorId ? `?actorId=${encodeURIComponent(actorId)}` : ''}`,
+    remove: (id: string, version: number) =>
+        apiRequest<{ documentId: string; versionVigente?: number | null }>(
+            `/documents/${id}?version=${version}`,
             { method: 'DELETE' },
         ),
 
