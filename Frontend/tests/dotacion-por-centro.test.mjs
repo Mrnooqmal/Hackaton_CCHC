@@ -87,7 +87,51 @@ test('caso Bozco en el cliente: la empresa no exige comité y nombra las tres ob
     assert.match(obligaciones.ComiteParitario.motivo, /Lo requieren Marchigüe, Polpaico y El Huertón\.$/);
     assert.equal(espejo.resumenObligacionesTexto(obligaciones),
         'Con 125 personas trabajadoras corresponde constituir Departamento de Prevención de Riesgos. '
-        + 'El comité paritario se exige en 3 obras. El delegado de SST se exige en 1 obra.');
+        + 'En las obras: comité paritario en Marchigüe, Polpaico y El Huertón; delegado en Oficina Central.');
+});
+
+const resumenDe = (personas, obras) => espejo.resumenObligacionesTexto(evaluar(espejo, { personas, obras }).obligaciones);
+
+test('resumen sin nada en ninguna parte: lo dice con el total', () => {
+    assert.equal(resumenDe([...enObra('a', 5), ...enObra('b', 6)], [obra('a', 'A'), obra('b', 'B')]),
+        'Con 11 personas trabajadoras no corresponde constituir ningún órgano de forma obligatoria.');
+});
+
+test('resumen con 18 personas y una obra que requiere delegado: separa empresa y obras', () => {
+    assert.equal(resumenDe([...enObra('a', 12), ...enObra('b', 6)], [obra('a', 'Obra Norte'), obra('b', 'Obra Sur')]),
+        'A nivel empresa no corresponde constituir ningún órgano de forma obligatoria. En las obras: delegado en Obra Norte.');
+});
+
+test('resumen con departamento obligatorio: lo dice primero y después las obras', () => {
+    const texto = resumenDe(ESCENARIOS['caso Bozco'].personas, ESCENARIOS['caso Bozco'].obras);
+    assert.match(texto, /^Con 125 personas trabajadoras corresponde constituir Departamento de Prevención de Riesgos\. En las obras: /);
+});
+
+test('resumen con más de tres obras: las cuenta en vez de nombrarlas', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    assert.equal(resumenDe(ids.flatMap((id) => enObra(id, 30)), ids.map((id) => obra(id, id.toUpperCase()))),
+        'Con 120 personas trabajadoras corresponde constituir Departamento de Prevención de Riesgos. En las obras: comité paritario en 4 obras.');
+});
+
+test('resumen con tres obras o menos: las nombra, y separa figuras sin ambigüedad', () => {
+    assert.equal(resumenDe([...enObra('a', 30), ...enObra('b', 12)], [obra('a', 'A'), obra('b', 'B')]),
+        'A nivel empresa no corresponde constituir ningún órgano de forma obligatoria. En las obras: comité paritario en A y delegado en B.');
+});
+
+test('resumen de una empresa sin obras: se evalúa como su único centro, como antes', () => {
+    const personas = Array.from({ length: 18 }, (_, i) => ({ personaId: `p${i}`, estado: 'activo' }));
+    assert.equal(resumenDe(personas, []), 'Con 18 personas trabajadoras corresponde constituir Delegado de Seguridad y Salud en el Trabajo.');
+});
+
+test('el resumen nunca dice que no corresponde nada si alguna obra requiere comité o delegado', () => {
+    for (const [nombre, escenario] of Object.entries(ESCENARIOS)) {
+        const { entidad, obligaciones } = evaluar(espejo, escenario);
+        const algunaObraRequiere = entidad.centros.some((c) => Object.values(c.requiere).some(Boolean));
+        if (!algunaObraRequiere) continue;
+        const texto = espejo.resumenObligacionesTexto(obligaciones);
+        assert.doesNotMatch(texto, /^Con \d+ personas? trabajadoras? no corresponde/, nombre);
+        assert.match(texto, /En las obras: /, nombre);
+    }
 });
 
 test('la fase Hacer de la obra mide el comité con la dotación de la obra, no la de la empresa', () => {

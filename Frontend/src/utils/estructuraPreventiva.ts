@@ -361,31 +361,46 @@ export function perfilRegistrosIndicadores(dotacionEmpresa: number) {
  * Frase que resume la obligación del ámbito en lenguaje llano, para el paso de
  * estructura preventiva. El encargo la pide explícitamente (§5.1).
  */
+export const MAX_OBRAS_NOMBRADAS = 3;
+
+const FIGURA_EN_OBRAS: Partial<Record<TipoOrgano, string>> = {
+    [TIPO_ORGANO.COMITE_PARITARIO]: 'comité paritario',
+    [TIPO_ORGANO.DELEGADO_SST]: 'delegado',
+};
+
 export function resumenObligacionesTexto(obligaciones: Obligaciones): string {
     const n = obligaciones.dotacion;
     const exigidas = (Object.keys(TIPO_ORGANO_LABEL) as TipoOrgano[])
         .filter((t) => obligaciones[t]?.obligatorio)
         .map((t) => TIPO_ORGANO_LABEL[t]);
-
     const personas = `${n} ${n === 1 ? 'persona trabajadora' : 'personas trabajadoras'}`;
     const porCentro = FIGURAS_POR_CENTRO.filter((t) => obligaciones[t]?.porCentro);
-    const enObras = porCentro.map((t) => {
-        const k = (obligaciones[t].centros || []).filter((c) => c.requiere).length;
-        const figura = t === TIPO_ORGANO.COMITE_PARITARIO ? 'El comité paritario' : 'El delegado de SST';
-        return k === 0
-            ? `${figura} no se exige en ninguna obra.`
-            : `${figura} se exige en ${k} ${k === 1 ? 'obra' : 'obras'}.`;
+
+    if (porCentro.length === 0) {
+        if (exigidas.length === 0) {
+            return `Con ${personas} no corresponde constituir ningún órgano de forma obligatoria. Puedes constituirlos igualmente de forma voluntaria.`;
+        }
+        return `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`;
+    }
+
+    const enObras = porCentro.flatMap((t) => {
+        const requieren = (obligaciones[t].centros || []).filter((c) => c.requiere).map((c) => c.nombre);
+        if (requieren.length === 0) return [];
+        const donde = requieren.length > MAX_OBRAS_NOMBRADAS
+            ? `${requieren.length} obras`
+            : listaDeNombres(requieren);
+        return [{ texto: `${FIGURA_EN_OBRAS[t]} en ${donde}`, conY: donde.includes(' y ') }];
     });
-    if (porCentro.length > 0) {
-        const empresa = exigidas.length === 0
-            ? `Con ${personas} no corresponde constituir ningún órgano a nivel empresa.`
-            : `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`;
-        return [empresa, ...enObras].join(' ');
-    }
-    if (exigidas.length === 0) {
-        return `Con ${personas} no corresponde constituir ningún órgano de forma obligatoria. Puedes constituirlos igualmente de forma voluntaria.`;
-    }
-    return `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`;
+
+    const empresa = exigidas.length > 0
+        ? `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`
+        : enObras.length > 0
+            ? 'A nivel empresa no corresponde constituir ningún órgano de forma obligatoria.'
+            : `Con ${personas} no corresponde constituir ningún órgano de forma obligatoria.`;
+    if (enObras.length === 0) return empresa;
+
+    const separador = enObras.some((e) => e.conY) ? '; ' : ' y ';
+    return `${empresa} En las obras: ${enObras.map((e) => e.texto).join(separador)}.`;
 }
 
 // ─── Mandato y vigencia ──────────────────────────────────────────────────────
