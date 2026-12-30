@@ -15,8 +15,8 @@ export interface ObraResumenProps {
     comuna?: string | null;
     region?: string | null;
     personasAsignadas: number;
-    dotacionDeclarada?: number | null;
-    dotacionObservacion?: string | null;
+    dotacion: { dotacion: number; origen: string; calculada: number; declarada: number | null; observacion?: string | null } | null;
+    dotacionError?: boolean;
     faenaCompartida?: boolean | null;
     tieneMaquinaria?: boolean | null;
     agentesFQB?: boolean | null;
@@ -65,16 +65,16 @@ const CONDICIONES: Array<{ campo: CampoCondicion; titulo: string; icono: React.R
 export default function ObraResumen(props: ObraResumenProps) {
     const {
         codigo, esIdInterno, mandante, fechaInicio, registradaEn, direccion, comuna, region,
-        personasAsignadas, dotacionDeclarada, dotacionObservacion, onDeclarar,
+        personasAsignadas, dotacion: dotacionObra, dotacionError = false, onDeclarar,
         incidentesAbiertos, onVerEquipo, onVerIncidentes, onVerDocumentos,
     } = props;
     // null: sin acción · 'ok': se copió · 'error': el navegador no lo permitió.
     const [copiado, setCopiado] = useState<null | 'ok' | 'error'>(null);
     const [guardando, setGuardando] = useState<CampoCondicion | null>(null);
 
-    const declarada = typeof dotacionDeclarada === 'number' && dotacionDeclarada > 0 ? dotacionDeclarada : null;
-    const dotacion = declarada ?? personasAsignadas;
-    const tramo = posicionEnTramo(Math.max(dotacion, 1));
+    const declarada = dotacionObra?.origen === 'declarada' ? dotacionObra.declarada : null;
+    const dotacion = dotacionObra?.dotacion ?? null;
+    const tramo = posicionEnTramo(Math.max(dotacion ?? 0, 1));
     const zona = [comuna, region].filter(Boolean).join(' · ');
     const urlMapa = direccion
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([direccion, comuna, region].filter(Boolean).join(', '))}`
@@ -165,12 +165,20 @@ export default function ObraResumen(props: ObraResumenProps) {
             <section className="ob-panel ob-span-7" aria-label="Dotación">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <span className="ob-rotulo">Dotación</span>
-                    <span className="ob-dotacion__cifra">
-                        <span className="ob-dotacion__n">{dotacion}</span>
-                        <span className="ob-dotacion__unidad">{declarada ? 'personas declaradas' : 'personas asignadas'}</span>
-                    </span>
+                    {dotacion === null ? (
+                        <span className="ob-dotacion__cifra">
+                            <span className="ob-dotacion__unidad" role={dotacionError ? 'alert' : undefined}>
+                                {dotacionError ? 'No se pudo calcular la dotación de la obra. Recarga la página para intentarlo de nuevo.' : 'Calculando la dotación…'}
+                            </span>
+                        </span>
+                    ) : (
+                        <span className="ob-dotacion__cifra">
+                            <span className="ob-dotacion__n">{dotacion}</span>
+                            <span className="ob-dotacion__unidad">{declarada !== null ? 'personas declaradas' : 'personas asignadas'}</span>
+                        </span>
+                    )}
                 </div>
-                <div className="ob-tramos">
+                {dotacion !== null && <div className="ob-tramos">
                     <div className="ob-tramos__barra" aria-hidden="true">
                         {TRAMOS.map((t, i) => (
                             <span key={t.rango} className={`ob-tramos__seg${i === tramo.indice ? ' ob-tramos__seg--actual' : ''}`}>
@@ -185,14 +193,14 @@ export default function ObraResumen(props: ObraResumenProps) {
                             </span>
                         ))}
                     </div>
-                </div>
-                <div className="ob-nota">
-                    {declarada ? (
-                        <><strong>Dotación declarada:</strong> {declarada} personas{dotacionObservacion ? `. ${dotacionObservacion}` : ''}. Hay {personasAsignadas} asignadas en la plataforma.</>
+                </div>}
+                {dotacionObra && <div className="ob-nota">
+                    {declarada !== null ? (
+                        <><strong>Dotación declarada:</strong> {declarada} personas{dotacionObra.observacion ? `. ${dotacionObra.observacion}` : ''}. Hay {dotacionObra.calculada} asignadas en la plataforma.</>
                     ) : (
                         <><strong>Dotación declarada:</strong> no declarada. Se usa la de personas asignadas.</>
                     )}
-                </div>
+                </div>}
                 <div className="ob-accesos">
                     <button type="button" className="ob-btn" onClick={onVerEquipo}>
                         <LuUsers size={15} /> Equipo · {personasAsignadas} activos

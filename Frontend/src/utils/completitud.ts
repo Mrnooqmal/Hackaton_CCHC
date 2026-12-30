@@ -219,7 +219,7 @@ export interface ComponenteSgsst {
 export interface CompletitudAmbito {
     ambito: string;
     obraId: string | null;
-    dotacion: { dotacion: number; origen: string; calculada: number; declarada: number | null };
+    dotacion: { dotacion: number; origen: string; calculada: number; declarada: number | null; observacion?: string | null };
     limiteRegistroDT: string | null;
     requisitos: RequisitoFuf[];
     resumen: ResumenCompletitud;

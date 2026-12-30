@@ -8,19 +8,29 @@ paritario, un delegado, un departamento de prevención o un encargado. Este mód
 
 | Órgano | Cuándo es obligatorio | Dónde se gestiona |
 | --- | --- | --- |
-| **Delegado de Seguridad y Salud en el Trabajo** | Entre 10 y 25 personas en el lugar de trabajo | En la obra |
-| **Comité Paritario de Higiene y Seguridad** | Más de 25 personas en el lugar de trabajo | En la obra (o en la empresa) |
+| **Delegado de Seguridad y Salud en el Trabajo** | Entre 10 y 25 personas en la obra o centro, si no tiene comité paritario | En la obra |
+| **Comité Paritario de Higiene y Seguridad** | Más de 25 personas en la obra o centro | En la obra |
 | **Encargado en materia de Gestión del Riesgo** | Empresas de hasta 100 personas | En la empresa |
 | **Departamento de Prevención de Riesgos** | Empresas de más de 100 personas | En la empresa |
 
 La plataforma lo calcula sola con la **dotación**: la de cada obra para el comité y el delegado,
-y la de la empresa para el departamento y el encargado. Los órganos que no son obligatorios se
-pueden constituir igual, como voluntarios.
+y la de la empresa para el departamento y el encargado. El total de la empresa no exige un comité
+propio: con obras de 50, 30, 35 y 10 personas, el comité se exige en las tres primeras y no en la
+empresa por las 125. Si la empresa no tiene obras creadas, se evalúa como un solo centro. Los
+órganos que no son obligatorios se pueden constituir igual, como voluntarios.
+
+Cuentan las personas activas y las que aún no activan su cuenta; no cuentan las inactivas ni las
+desvinculadas. Una persona asignada a dos obras cuenta en cada una. Quien no tiene obra asignada
+cuenta en el total de la empresa, pero no en el comité ni el delegado de ningún centro: la
+plataforma lo avisa para que le asignes la obra donde trabaja.
 
 ## Dónde está
 
 - **En la obra**: **Detalle de obra → Cumplimiento DS 44 → Planificar → Estructura preventiva**.
-- **En la empresa**: **Mi Empresa → DS44 → Estructura preventiva**.
+- **En la empresa**: **Mi Empresa → DS44 → Estructura preventiva**. Ahí el comité y el delegado
+  muestran qué obras los requieren, con cuántas personas y en qué estado está cada uno. Un comité
+  que se registró antes a nivel empresa se conserva y aparece como **registrado a nivel empresa**,
+  pero no reemplaza al de cada obra.
 
 Cada órgano aparece con su estado: **Obligatorio · pendiente** si falta constituirlo,
 **Vigente**, o **Mandato vencido** si ya pasó su período. Si no es obligatorio, se explica por qué.

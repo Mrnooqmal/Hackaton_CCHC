@@ -111,9 +111,10 @@ const contextoDelTenant = async (tenantId) => {
     // puede leer, no se calcula.
     // La dotación decide la obligación legal de tener comité: cuenta también a
     // quien tiene el tratamiento bloqueado (Ley 21.719), porque sigue trabajando.
-    const [personas, tenant] = await Promise.all([
+    const [personas, tenant, obras] = await Promise.all([
         personaService.listByTenant(tenantId, { incluirBloqueadas: true }),
         tenantService.getById(tenantId),
+        obraService.listByTenant(tenantId),
     ]);
     // Documentos y actividades sí se degradan, y hacia el lado correcto: sin
     // ellos los requisitos quedan PENDIENTES, nunca cumplidos (ver sus lectores).
@@ -122,7 +123,7 @@ const contextoDelTenant = async (tenantId) => {
         listarActividadesTenant(tenantId),
         listarCasosTenant(tenantId),
     ]);
-    return { personas, documentos, actividades, casos, tenantSafe: tenant ? tenant.toSafeFormat() : null };
+    return { personas, obras, documentos, actividades, casos, tenantSafe: tenant ? tenant.toSafeFormat() : null };
 };
 
 const armarCompletitud = async (tenantId, ambito, obraId) => {
@@ -132,13 +133,10 @@ const armarCompletitud = async (tenantId, ambito, obraId) => {
         contextoDelTenant(tenantId),
         obraId ? obraService.getById(obraId) : Promise.resolve(null),
     ]);
-    const { personas, documentos, actividades, casos, tenantSafe } = base;
+    const { personas, obras, documentos, actividades, casos, tenantSafe } = base;
 
     const completitud = await estructuraService.completitudAmbito({
-        tenantId, ambito, obraId, personas, documentos, casos,
-        dotacionDeclarada: ambito === EP.AMBITO.OBRA
-            ? (obra?.dotacionDeclarada ?? null)
-            : (tenantSafe?.cantidadTrabajadores || null),
+        tenantId, ambito, obraId, personas, obras, documentos, casos,
         reglas: tenantSafe?.reglas || {},
         actividades,
         obra,
@@ -151,13 +149,13 @@ const personaService = new PersonaService();
 const tenantService = new TenantService();
 const obraService = new ObraService();
 
-const dotacionDeclaradaDelAmbito = async (tenantId, ambito, obraId) => {
-    if (ambito === EP.AMBITO.OBRA) {
-        const obra = await obraService.getById(obraId);
-        return { declarada: obra?.dotacionDeclarada ?? null, observacion: obra?.dotacionObservacion ?? null };
-    }
-    const tenant = await tenantService.getById(tenantId);
-    return { declarada: tenant?.toSafeFormat().cantidadTrabajadores || null, observacion: null };
+const datosDeDotacion = async (tenantId, ambito, obraId) => {
+    const [personas, obras, obra] = await Promise.all([
+        personaService.listByTenant(tenantId, { incluirBloqueadas: true }),
+        ambito === EP.AMBITO.EMPRESA ? obraService.listByTenant(tenantId) : Promise.resolve(null),
+        ambito === EP.AMBITO.OBRA ? obraService.getById(obraId) : Promise.resolve(null),
+    ]);
+    return { personas, obras, obra };
 };
 
 /** Traduce un ErrorValidacion de dominio a respuesta 400 con el detalle. */
@@ -234,17 +232,9 @@ module.exports.estructuraHandler = async (event) => {
             const obraId = q.obraId || null;
             if (ambito === EP.AMBITO.OBRA && !obraId) return error('obraId es requerido para el ámbito obra');
 
-            // Misma razón que en `contextoDelTenant`: de acá sale la obligación de
-            // constituir comité o delegado. No se degrada.
-            const personas = await personaService.listByTenant(tenantId, { incluirBloqueadas: true });
-
-            // La dotación declarada (override manual) vive donde ya se guarda el
-            // ámbito: en la obra o en la empresa. No se crea histórico aparte.
-            const { declarada, observacion } = await dotacionDeclaradaDelAmbito(tenantId, ambito, obraId);
-
+            const { personas, obras, obra } = await datosDeDotacion(tenantId, ambito, obraId);
             const resumen = await estructuraService.resumenAmbito({
-                tenantId, ambito, obraId, personas,
-                dotacionDeclarada: declarada, dotacionObservacion: observacion,
+                tenantId, ambito, obraId, personas, obras, obra,
             });
             return success(resumen);
         }
@@ -274,18 +264,16 @@ module.exports.estructuraHandler = async (event) => {
             const base = await contextoDelTenant(tenantId);
             // El resumen del panel evalúa TODAS las obras: si la lista falla, el
             // avance saldría calculado sobre las obras que sí se leyeron.
-            const obras = await obraService.listByTenant(tenantId);
+            const { obras } = base;
 
             const evaluar = (ambito, obra) => estructuraService.completitudAmbito({
                 tenantId, ambito,
                 obraId: obra?.obraId || null,
                 personas: base.personas,
+                obras: base.obras,
                 documentos: base.documentos,
                 actividades: base.actividades,
                 casos: base.casos,
-                dotacionDeclarada: obra
-                    ? (obra.dotacionDeclarada ?? null)
-                    : (base.tenantSafe?.cantidadTrabajadores || null),
                 reglas: base.tenantSafe?.reglas || {},
                 obra: obra || null,
             });
@@ -404,16 +392,10 @@ module.exports.estructuraHandler = async (event) => {
             // voluntario, y ese dato no puede depender de lo que mande el navegador.
             const ambito = body.ambito === EP.AMBITO.OBRA ? EP.AMBITO.OBRA : EP.AMBITO.EMPRESA;
             const obraId = body.obraId || null;
-            // La dotación decide si el órgano nace obligatorio o voluntario: no se
-            // calcula con datos degradados.
-            const personas = await personaService.listByTenant(tenantId, { incluirBloqueadas: true });
-            const organosAmbito = await estructuraService.listarOrganos(tenantId, { ambito, obraId });
-
-            const { declarada } = await dotacionDeclaradaDelAmbito(tenantId, ambito, obraId);
-            const calculada = ambito === EP.AMBITO.OBRA
-                ? EP.dotacionDeObra(personas, obraId)
-                : EP.dotacionDeEmpresa(personas);
-            const { dotacion } = EP.dotacionEfectiva({ calculada, declarada });
+            const datos = await datosDeDotacion(tenantId, ambito, obraId);
+            const { dotacion, entidad, hayCphsVigente } = await estructuraService.obligacionesParaConstituir({
+                tenantId, ambito, obraId, ...datos,
+            });
 
             const organo = await estructuraService.constituirOrgano({
                 tenantId, ambito, obraId,
@@ -423,7 +405,8 @@ module.exports.estructuraHandler = async (event) => {
                 fechaTerminoMandato: body.fechaTerminoMandato || null,
                 miembros: body.miembros || [],
                 dotacion,
-                hayCphsVigente: EP.hayCphsVigente(organosAmbito),
+                entidad,
+                hayCphsVigente,
                 creadoPor: sesion.personaId,
             });
             return created({ message: 'Órgano preventivo constituido', organo });

@@ -129,3 +129,48 @@ Nueve tests lo cubren, incluido el escape de HTML de los datos del usuario.
   El cálculo de obligaciones sí es local y determinista.
 - **Expediente consolidado con integridad verificable.** Distinto del export de
   estado: exigiría hash, sello de tiempo y cadena de firma sobre cada artefacto.
+
+## Dotación por centro de trabajo (2026-12-30)
+
+Origen: ticket de Bozco. Mi Empresa exigía comité paritario a la empresa por la suma de
+todas sus obras (125 personas en obras de 50, 30, 35 y 10).
+
+**Regla.** El comité paritario (Art. 23) y el delegado de SST (Art. 66) se exigen por obra o
+centro de trabajo. La suma no crea una obligación a nivel empresa. El delegado se confirmó
+con la DT (Dictamen 527/23 y Ord. 539): "en todo lugar de trabajo o faena en que laboren
+entre 10 y hasta 25 personas trabajadoras y siempre que en tales faenas no funcione un
+Comité Paritario". El Departamento de Prevención (Arts. 50 y 55) y el perfil de registros
+e indicadores (46/47) siguen midiéndose sobre el total de la empresa.
+
+**Un solo cálculo.** `dotacionDeEntidad` (en `lib/estructura-preventiva.js` y su espejo
+`utils/estructuraPreventiva.ts`) entrega el total, cada centro con su dotación y lo que
+requiere, las personas sin obra y las que están en más de una. Lo usan el resumen de Mi
+Empresa, el formulario de empresa y de cada obra, el informe exportado, la consola, la
+constitución de órganos y las alertas semanales. `obligacionesDeAmbito` rechaza evaluar
+la empresa sin esa entidad, así que nadie puede volver a pasarle un total suelto. Las
+pruebas `Backend/tests/dotacion-por-centro.test.js`, `Backend/tests/dotacion-fuente-unica.test.js`
+y `Frontend/tests/dotacion-por-centro.test.mjs` fallan si una pantalla cuenta por su cuenta,
+compara contra un umbral suelto o usa el contador de la empresa como dotación.
+
+**Cómo se cuenta.**
+
+- Cuentan las personas activas y las pendientes de activar; no las inactivas ni las
+  desvinculadas. Incluye a quien tiene el tratamiento bloqueado (Ley 21.719): sigue trabajando.
+- Centro de trabajo: cada obra que no está finalizada. Si la obra declaró dotación, manda la
+  declarada.
+- Una persona en dos obras cuenta en cada una (criterio conservador). La pantalla dice cuántas son.
+- Una persona sin obra cuenta en el total y en ningún centro. La pantalla lo avisa.
+- Una empresa sin obras se evalúa como su único centro.
+- El total de la empresa ya no sale de `Tenant.cantidadTrabajadores`. Ese contador no se
+  tocó y sigue sirviendo a lo que lo usaba (tamaño, consola, masa laboral de respaldo);
+  solo dejó de usarse como dotación para las reglas.
+- Si no se pueden leer las personas, las obras o los órganos, la pantalla muestra error y
+  la alerta semanal no evalúa a esa empresa (antes contaba cero o suponía que faltaba todo).
+
+**Comités ya registrados a nivel empresa.** No se borran ni se modifican. Mi Empresa los
+muestra como "registrado a nivel empresa", el ítem 30 de empresa los da por cumplidos con
+esa leyenda y sus integrantes siguen recibiendo la difusión de todas las obras. No cubren la
+obligación de ninguna obra.
+
+**Pendiente.** Mover un comité registrado a nivel empresa a la obra que corresponde; comité
+paritario de faena con contratistas (DS 76); evaluar el ítem 7 (Art. 64).

@@ -3,14 +3,15 @@ import { mensajeDeError } from '../api/client';
 import { plural } from '../utils/plural';
 import { LuArrowRight } from 'react-icons/lu';
 import { EstructuraPreventivaSkeleton } from './ui';
-import { estructuraApi, type ResumenEstructura } from '../api/estructura.api';
+import { estructuraApi, type OrganoPreventivo, type ResumenEstructura } from '../api/estructura.api';
 import { documentsApi, type Document } from '../api/documents.api';
 import { uploadsApi } from '../api/uploads.api';
 import { useAuth } from '../context/AuthContext';
 import {
     AMBITO, CONTENIDO_REGISTROS_INDICADORES, ESTADO_ORGANO, TIPO_ORGANO,
-    TIPO_ORGANO_LABEL, TIPO_ORGANO_LABEL_CORTO, estadoDocumentoPeriodico, periodoAnual,
-    resumenObligacionesTexto, type Ambito, type TipoOrgano,
+    TIPO_ORGANO_LABEL, TIPO_ORGANO_LABEL_CORTO, UMBRAL_CPHS, UMBRAL_DELEGADO_MIN, estadoDocumentoPeriodico,
+    listaDeNombres, periodoAnual, resumenObligacionesTexto,
+    type Ambito, type CentroDeFigura, type ObligacionFigura, type TipoOrgano,
 } from '../utils/estructuraPreventiva';
 import '../css/obra.css';
 
@@ -46,10 +47,94 @@ export interface EstructuraPreventivaPanelProps {
     onVerOrgano?: (organoId: string) => void;
     /** Permite ocultar las acciones cuando el panel se usa solo como resumen. */
     soloLectura?: boolean;
+    onVerObra?: (obraId: string) => void;
+}
+
+const REGLA_CENTRO: Partial<Record<TipoOrgano, string>> = {
+    [TIPO_ORGANO.COMITE_PARITARIO]: `Se exige en cada obra o centro con más de ${UMBRAL_CPHS} personas trabajadoras (Art. 23).`,
+    [TIPO_ORGANO.DELEGADO_SST]: `Se exige en cada obra o centro con ${UMBRAL_DELEGADO_MIN} a ${UMBRAL_CPHS} personas trabajadoras que no tenga comité paritario (Art. 66).`,
+};
+
+const personasTexto = (n: number) => plural(n, 'persona', 'personas');
+
+function EstadoDeCentro({ centro }: { centro: CentroDeFigura }) {
+    if (centro.estado === ESTADO_ORGANO.VIGENTE) return <span className="pm-bien">Vigente</span>;
+    if (centro.estado === ESTADO_ORGANO.VENCIDO) return <span className="pm-falta">Mandato vencido</span>;
+    return <span className="pm-falta">Obligatorio · pendiente</span>;
+}
+
+function FilaPorCentro({ tipo, ob, organo, termino, soloLectura, onVerOrgano, onVerObra }: {
+    tipo: TipoOrgano;
+    ob: ObligacionFigura;
+    organo: OrganoPreventivo | null;
+    termino: string | null;
+    soloLectura: boolean;
+    onVerOrgano?: (organoId: string) => void;
+    onVerObra?: (obraId: string) => void;
+}) {
+    const centros = ob.centros || [];
+    const requieren = centros.filter((c) => c.requiere);
+    const noRequieren = centros.filter((c) => !c.requiere);
+    const vigente = organo?.estado === ESTADO_ORGANO.VIGENTE;
+    const vencido = organo?.estado === ESTADO_ORGANO.VENCIDO;
+
+    return (
+        <div className="pm-fila pm-fila--alta">
+            <div className="pm-texto">
+                <span className="pm-titulo">{TIPO_ORGANO_LABEL[tipo]}</span>
+                {vigente && (
+                    <span className="pm-dato">
+                        <span className="pm-bien">Vigente · registrado a nivel empresa</span>
+                        {termino && ` · Mandato hasta el ${termino}`}. No reemplaza al de cada obra.
+                    </span>
+                )}
+                {vencido && (
+                    <span className="pm-dato">
+                        <span className="pm-falta">Mandato vencido · registrado a nivel empresa</span>{termino && ` el ${termino}`}
+                    </span>
+                )}
+                <span className="pm-dato">{REGLA_CENTRO[tipo]}</span>
+                <span className="pm-dato">
+                    {requieren.length === 0
+                        ? 'Ninguna obra lo requiere.'
+                        : `${requieren.length === 1 ? 'Lo requiere' : 'Lo requieren'} ${requieren.length} de ${plural(centros.length, 'obra', 'obras')}:`}
+                </span>
+                {requieren.length > 0 && (
+                    <ul className="pm-registros">
+                        {requieren.map((c) => (
+                            <li key={c.obraId}>
+                                <span className="pm-texto">
+                                    <span className="pm-registro">{c.nombre}</span>
+                                    <span className="pm-dato">{personasTexto(c.dotacion)} · <EstadoDeCentro centro={c} /></span>
+                                </span>
+                                {!soloLectura && onVerObra && (
+                                    <button className="pm-ver" type="button" aria-label={`Ver obra ${c.nombre}`} onClick={() => onVerObra(c.obraId)}>
+                                        Ver obra <LuArrowRight size={16} aria-hidden="true" />
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {noRequieren.length > 0 && (
+                    <span className="pm-dato">
+                        {noRequieren.length === 1 ? 'No lo requiere' : 'No lo requieren'}: {listaDeNombres(noRequieren.map((c) => `${c.nombre} (${personasTexto(c.dotacion)})`))}.
+                    </span>
+                )}
+            </div>
+            {!soloLectura && organo && onVerOrgano && (
+                <div className="pm-acciones">
+                    <button className="pm-ver" type="button" aria-label={`Ver ${TIPO_ORGANO_LABEL_CORTO[tipo]} registrado a nivel empresa`} onClick={() => onVerOrgano(organo.organoId)}>
+                        Ver <LuArrowRight size={16} aria-hidden="true" />
+                    </button>
+                </div>
+            )}
+        </div>
+    );
 }
 
 export default function EstructuraPreventivaPanel({
-    tenantId, ambito, obraId = null, onConstituir, onVerOrgano, soloLectura = false,
+    tenantId, ambito, obraId = null, onConstituir, onVerOrgano, onVerObra, soloLectura = false,
 }: EstructuraPreventivaPanelProps) {
     const { user } = useAuth();
     const [resumen, setResumen] = useState<ResumenEstructura | null>(null);
@@ -118,7 +203,7 @@ export default function EstructuraPreventivaPanel({
     if (!resumen) return null;
 
     const figuras = ambito === AMBITO.EMPRESA ? ORDEN_EMPRESA : ORDEN_OBRA;
-    const { dotacion, obligaciones, organos } = resumen;
+    const { dotacion, obligaciones, organos, entidad } = resumen;
 
     const organoDe = (tipo: TipoOrgano) =>
         organos.find((o) => o.tipo === tipo && o.estado === ESTADO_ORGANO.VIGENTE)
@@ -141,6 +226,21 @@ export default function EstructuraPreventivaPanel({
                         : `Es la dotación que cuenta el sistema${ambito === AMBITO.OBRA ? ' en esta obra' : ''}.`}
                 </small>
                 {ambito === AMBITO.OBRA && <small>Un comité constituido en la empresa no reemplaza al de la obra (Art. 23).</small>}
+                {entidad && entidad.sinObra > 0 && (
+                    <small>
+                        {entidad.sinObra === 1
+                            ? '1 persona no tiene obra asignada y no cuenta para el comité ni el delegado de ningún centro.'
+                            : `${entidad.sinObra} personas no tienen obra asignada y no cuentan para el comité ni el delegado de ningún centro.`}
+                        {' '}Asígnalas a la obra o centro donde trabajan.
+                    </small>
+                )}
+                {entidad && entidad.enVariasObras > 0 && (
+                    <small>
+                        {entidad.enVariasObras === 1
+                            ? '1 persona está en más de una obra y cuenta en cada una.'
+                            : `${entidad.enVariasObras} personas están en más de una obra y cuentan en cada una.`}
+                    </small>
+                )}
             </div>
 
             <div className="pm-lista">
@@ -151,6 +251,15 @@ export default function EstructuraPreventivaPanel({
                     const vencido = organo?.estado === ESTADO_ORGANO.VENCIDO;
                     const termino = organo?.fechaTerminoMandato
                         && new Date(organo.fechaTerminoMandato).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' });
+
+                    if (ob.porCentro) {
+                        return (
+                            <FilaPorCentro
+                                key={tipo} tipo={tipo} ob={ob} organo={organo} termino={termino || null}
+                                soloLectura={soloLectura} onVerOrgano={onVerOrgano} onVerObra={onVerObra}
+                            />
+                        );
+                    }
 
                     return (
                         <div key={tipo} className="pm-fila">

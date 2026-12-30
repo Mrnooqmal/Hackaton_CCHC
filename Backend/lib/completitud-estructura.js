@@ -33,6 +33,17 @@ const cualquiera = (ctx, tipo) => (ctx.organos || []).find((o) => o.tipo === tip
 
 /** Estado del órgano como requisito: vigente cumple, vencido no es lo mismo que ausente. */
 function estadoOrganoRequisito(ctx, tipo, { obligatorio }) {
+    const porCentro = ctx.obligaciones?.[tipo];
+    if (porCentro?.porCentro) {
+        const v = vigente(ctx, tipo);
+        if (v) {
+            return {
+                estado: E.CUMPLIDO,
+                detalle: `Registrado a nivel empresa, vigente desde ${String(v.fechaConstitucion || v.fechaEleccionODesignacion).slice(0, 10)}. No reemplaza al de cada obra.`,
+            };
+        }
+        return { estado: E.NO_APLICA, detalle: porCentro.motivo };
+    }
     if (!obligatorio) {
         const v = vigente(ctx, tipo);
         // Constituido sin estar obligado: cuenta como cumplido, y el export lo
@@ -58,6 +69,8 @@ const docOrgano = (ctx, tipo, clave) => {
 /** Cuando el órgano no existe, sus requisitos derivados no aplican todavía. */
 const sinOrgano = (ctx, tipo, obligatorio) => {
     if (vigente(ctx, tipo)) return null;
+    const ob = ctx.obligaciones?.[tipo];
+    if (ob?.porCentro) return { estado: E.NO_APLICA, detalle: ob.motivo };
     return obligatorio
         ? { estado: E.PENDIENTE, detalle: 'Depende de un órgano que aún no se constituye.' }
         : { estado: E.NO_APLICA, detalle: 'No exigible con la dotación de este ámbito.' };

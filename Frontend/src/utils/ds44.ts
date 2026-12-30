@@ -1,3 +1,5 @@
+import { AMBITO, TIPO_ORGANO, obligacionesDeAmbito } from './estructuraPreventiva.ts';
+
 export type Ds44DocDefinition = {
     key: string;
     tipos: string[];
@@ -91,11 +93,11 @@ export const DS44_ONBOARDING_ITEMS: Ds44OnboardingItem[] = [
 // Preventiva consolidado, Art. 72). El resto de los elementos NO son ranuras de
 // PDF uniformes: tienen naturalezas distintas (procedimiento de obra,
 // capacitacion=actividad, registro de gestion=read-model) y solo aplican segun
-// el tamaño de la entidad, faena compartida y existencia de maquinaria/agentes.
+// la dotación de la obra, faena compartida y existencia de maquinaria/agentes.
 
 // Contexto de aplicabilidad de la obra/entidad.
 export type Ds44DoContext = {
-    tamanoEntidad: number;        // Tenant.cantidadTrabajadores
+    dotacionObra: number | null;
     faenaCompartida?: boolean;    // Obra.faenaCompartida (Art. 20)
     tieneMaquinaria?: boolean;    // Obra.tieneMaquinaria (Art. 10)
     agentesFQB?: boolean;         // Obra.agentesFQB (Art. 2 N°14 c)
@@ -108,10 +110,7 @@ export type Ds44DoCondicion =
     | 'faena_compartida'   // Art. 20
     | 'tiene_maquinaria'   // Art. 10
     | 'agentes_fqb'        // Art. 2 N°14 c
-    | 'cphs'               // >= 26 trabajadores
-    | 'delegado'           // 10 a 25 trabajadores
-    | 'encargado_oa'       // <= 9 trabajadores
-    | 'depto_prevencion';  // > 100 trabajadores
+    | 'cphs';
 
 export type Ds44DoFuente = 'documento' | 'actividad' | 'readmodel';
 
@@ -150,7 +149,6 @@ export type Ds44DoElemento = {
 // Evalua si un elemento aplica a la obra. Si falta el dato para decidir,
 // devuelve 'verificar' (NO ocultar por defecto).
 export function evalAplicabilidad(cond: Ds44DoCondicion, ctx: Ds44DoContext): Ds44Aplicabilidad {
-    const n = ctx.tamanoEntidad;
     switch (cond) {
         case 'siempre': return 'aplica';
         case 'faena_compartida':
@@ -159,10 +157,10 @@ export function evalAplicabilidad(cond: Ds44DoCondicion, ctx: Ds44DoContext): Ds
             return ctx.tieneMaquinaria === undefined ? 'verificar' : ctx.tieneMaquinaria ? 'aplica' : 'no_aplica';
         case 'agentes_fqb':
             return ctx.agentesFQB === undefined ? 'verificar' : ctx.agentesFQB ? 'aplica' : 'no_aplica';
-        case 'cphs': return n >= 26 ? 'aplica' : 'no_aplica';
-        case 'delegado': return (n >= 10 && n <= 25) ? 'aplica' : 'no_aplica';
-        case 'encargado_oa': return n > 0 && n <= 9 ? 'aplica' : 'no_aplica';
-        case 'depto_prevencion': return n > 100 ? 'aplica' : 'no_aplica';
+        case 'cphs':
+            if (ctx.dotacionObra === null) return 'verificar';
+            return obligacionesDeAmbito({ dotacion: ctx.dotacionObra, ambito: AMBITO.OBRA })[TIPO_ORGANO.COMITE_PARITARIO].obligatorio
+                ? 'aplica' : 'no_aplica';
         default: return 'aplica';
     }
 }

@@ -11,7 +11,6 @@ import { mensajeDeError } from '../api/client';
 import { estructuraApi, type AvanceAmbito, type Prescripcion } from '../api/estructura.api';
 import { documentsApi } from '../api/documents.api';
 import { incidentsApi, type IncidentStats } from '../api/incidents.api';
-import { tenantsApi } from '../api/tenants.api';
 import { colorProgreso } from '../utils/completitud';
 import {
     calcularBrechas, calcularPorVencer, calcularTotales, consolidar, consolidarSiniestralidad,
@@ -55,7 +54,6 @@ export default function InicioEmpresa() {
     const [documentos, setDocumentos] = useState<DocumentoEntrada[] | null>(null);
     const [prescripciones, setPrescripciones] = useState<Prescripcion[]>([]);
     const [stats, setStats] = useState<Record<string, IncidentStats>>({});
-    const [tamanoEntidad, setTamanoEntidad] = useState(0);
     const [cargando, setCargando] = useState(true);
     const [fallo, setFallo] = useState<string | null>(null);
 
@@ -64,23 +62,16 @@ export default function InicioEmpresa() {
         setCargando(true);
         setFallo(null);
         try {
-            // Cuatro llamadas de empresa, no una por obra: el resumen del motor y
+            // Tres llamadas de empresa, no una por obra: el resumen del motor y
             // las prescripciones ya vienen de toda la empresa.
-            const [resumen, docs, presc, tenant] = await Promise.all([
+            const [resumen, docs, presc] = await Promise.all([
                 estructuraApi.resumenCompletitud(tenantId),
                 documentsApi.list(),
                 estructuraApi.listarPrescripciones(tenantId),
-                // El tamaño de la entidad decide la exigibilidad de los órganos
-                // (comité paritario, DPR). Hoy ninguna condición de los
-                // PROCEDIMIENTOS depende de él, pero se pide igual: si mañana se
-                // agrega un procedimiento con condición por dotación, pasar cero
-                // lo declararía "no aplica" en silencio.
-                tenantsApi.get(tenantId),
             ]);
             setAvances(resumen?.data?.obras || {});
             setDocumentos((docs?.data?.documents || []) as DocumentoEntrada[]);
             setPrescripciones(presc?.data?.prescripciones || []);
-            setTamanoEntidad(tenant?.data?.cantidadTrabajadores || 0);
 
             // La siniestralidad sí es por obra: el endpoint calcula sobre una.
             //
@@ -126,8 +117,8 @@ export default function InicioEmpresa() {
     const consolidado = useMemo(() => consolidar(obras.map((o) => o.avance)), [obras]);
     const promedio = useMemo(() => promediarPorcentajes(obras.map((o) => o.avance)), [obras]);
     const brechas = useMemo(
-        () => calcularBrechas(obras, documentos || [], tamanoEntidad),
-        [obras, documentos, tamanoEntidad],
+        () => calcularBrechas(obras, documentos || []),
+        [obras, documentos],
     );
     const siniestralidad = useMemo(
         () => consolidarSiniestralidad(obras.map((o) => stats[o.obraId] || null)),

@@ -138,7 +138,7 @@ class EstructuraPreventivaService {
     async constituirOrgano({
         tenantId, ambito, obraId = null, tipo,
         fechaEleccionODesignacion, fechaConstitucion = null, fechaTerminoMandato = null,
-        miembros = [], dotacion = 0, hayCphsVigente = false,
+        miembros = [], dotacion = 0, hayCphsVigente = false, entidad = null,
         creadoPor = null, ahora = new Date(),
     }) {
         if (!tenantId) throw new Error('tenantId es requerido');
@@ -170,7 +170,7 @@ class EstructuraPreventivaService {
 
         const organoId = uuidv4();
         const nowISO = ahora.toISOString();
-        const obligaciones = EP.obligacionesDeAmbito({ dotacion, ambito, hayCphsVigente });
+        const obligaciones = EP.obligacionesDeAmbito({ dotacion, ambito, hayCphsVigente, entidad });
         const origen = EP.origenSegunObligacion(Boolean(obligaciones[tipo]?.obligatorio));
 
         const organo = {
@@ -183,7 +183,7 @@ class EstructuraPreventivaService {
             estado: EP.ESTADO_ORGANO.VIGENTE,
             // Dotación al momento de constituir: deja constancia de por qué el
             // origen quedó obligatorio o voluntario.
-            dotacionAlConstituir: Number(dotacion) || 0,
+            dotacionAlConstituir: obligaciones.dotacion,
             documentos: {},          // { [tipoDocumento]: documentId }
             comprobanteRegistroDT: null,
             creadoPor, createdAt: nowISO, updatedAt: nowISO,
@@ -460,15 +460,14 @@ class EstructuraPreventivaService {
      * comité, el delegado o el DPR como receptores. La distribución documental,
      * los acuses y los plazos son de sus propios encargos.
      */
-    async resumenAmbito({ tenantId, ambito, obraId = null, personas = [], dotacionDeclarada = null, dotacionObservacion = null, ahora = new Date() }) {
-        const calculada = ambito === EP.AMBITO.OBRA
-            ? EP.dotacionDeObra(personas, obraId)
-            : EP.dotacionDeEmpresa(personas);
-
-        const dot = EP.dotacionEfectiva({ calculada, declarada: dotacionDeclarada, observacion: dotacionObservacion });
-        const organos = await this.listarOrganos(tenantId, { ambito, obraId });
-        const cphsVigente = EP.hayCphsVigente(organos, ahora);
-        const obligaciones = EP.obligacionesDeAmbito({ dotacion: dot.dotacion, ambito, hayCphsVigente: cphsVigente });
+    async resumenAmbito({ tenantId, ambito, obraId = null, personas = [], obras = null, obra = null, ahora = new Date() }) {
+        const todos = await this.listarOrganos(tenantId);
+        const { dotacion: dot, obligaciones, entidad } = EP.AMBITO.EMPRESA === ambito
+            ? this._dotacionEmpresa({ personas, obras, organos: todos, ahora })
+            : this._dotacionObra({ personas, obra, obraId, organos: todos, ahora });
+        const organos = todos.filter((o) => (ambito === EP.AMBITO.EMPRESA
+            ? o.ambito === EP.AMBITO.EMPRESA
+            : o.ambito === ambito && o.obraId === obraId));
 
         const vigentes = organos.filter((o) => o.estado === EP.ESTADO_ORGANO.VIGENTE);
         const destinatarios = [];
@@ -484,11 +483,54 @@ class EstructuraPreventivaService {
             ambito, obraId,
             dotacion: dot,
             obligaciones,
+            entidad: entidad ? {
+                total: entidad.total,
+                empresaEsCentroUnico: entidad.empresaEsCentroUnico,
+                sinObra: entidad.sinObra,
+                enVariasObras: entidad.enVariasObras,
+            } : null,
             organos,
             destinatarios,
             registrosIndicadores: ambito === EP.AMBITO.EMPRESA
                 ? EP.perfilRegistrosIndicadores(dot.dotacion)
                 : null,
+        };
+    }
+
+    _dotacionEmpresa({ personas, obras, organos, ahora }) {
+        const entidad = EP.dotacionDeEntidad({ personas, obras, organos, ahora });
+        const delaEmpresa = organos.filter((o) => o.ambito === EP.AMBITO.EMPRESA);
+        return {
+            entidad,
+            dotacion: EP.dotacionEfectiva({ calculada: entidad.total }),
+            obligaciones: EP.obligacionesDeAmbito({
+                ambito: EP.AMBITO.EMPRESA, entidad, hayCphsVigente: EP.hayCphsVigente(delaEmpresa, ahora),
+            }),
+        };
+    }
+
+    _dotacionObra({ personas, obra, obraId, organos, ahora }) {
+        if (!Array.isArray(personas)) throw new Error('No hay personas con las que calcular la dotación.');
+        const centro = EP.evaluarCentro({
+            personas: personas.filter(EP.cuentaEnDotacion),
+            obra: obra || { obraId },
+            organos, ahora,
+        });
+        return { entidad: null, dotacion: centro.dotacion, obligaciones: centro.obligaciones };
+    }
+
+    async obligacionesParaConstituir({ tenantId, ambito, obraId = null, personas, obras = null, obra = null, ahora = new Date() }) {
+        const todos = await this.listarOrganos(tenantId);
+        const { obligaciones, entidad } = ambito === EP.AMBITO.EMPRESA
+            ? this._dotacionEmpresa({ personas, obras, organos: todos, ahora })
+            : this._dotacionObra({ personas, obra, obraId, organos: todos, ahora });
+        const delAmbito = todos.filter((o) => (ambito === EP.AMBITO.EMPRESA
+            ? o.ambito === EP.AMBITO.EMPRESA
+            : o.obraId === obraId));
+        return {
+            dotacion: obligaciones.dotacion,
+            entidad,
+            hayCphsVigente: EP.hayCphsVigente(delAmbito, ahora),
         };
     }
 
@@ -593,12 +635,12 @@ class EstructuraPreventivaService {
      * discrepar.
      */
     async completitudAmbito({
-        tenantId, ambito, obraId = null, personas = [], documentos = [],
-        dotacionDeclarada = null, reglas = {}, actividades = [], obra = null, ahora = new Date(),
+        tenantId, ambito, obraId = null, personas = [], obras = null, documentos = [],
+        reglas = {}, actividades = [], obra = null, ahora = new Date(),
         casos,
     }) {
         const resumen = await this.resumenAmbito({
-            tenantId, ambito, obraId, personas, dotacionDeclarada, ahora,
+            tenantId, ambito, obraId, personas, obras, obra, ahora,
         });
 
         // Integrantes y reuniones de todos los órganos del ámbito, en paralelo.

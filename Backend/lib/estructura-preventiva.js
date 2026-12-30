@@ -106,17 +106,28 @@ const DIAS_HABILES_REGISTRO_DT = 15;
  */
 function dotacionDeObra(personas, obraId) {
     if (!Array.isArray(personas) || !obraId) return 0;
-    return personas.filter((p) => {
-        if (p?.estado === 'inactivo') return false;
-        const asignaciones = Array.isArray(p?.asignaciones) ? p.asignaciones : [];
-        return asignaciones.some((a) => a?.obraId === obraId && a?.estado !== 'finalizada');
-    }).length;
+    return personas.filter((p) => cuentaEnDotacion(p) && asignadaA(p, obraId)).length;
 }
 
 /** Dotación de la entidad empleadora: personas activas del tenant. */
 function dotacionDeEmpresa(personas) {
     if (!Array.isArray(personas)) return 0;
-    return personas.filter((p) => p?.estado !== 'inactivo').length;
+    return personas.filter(cuentaEnDotacion).length;
+}
+
+const ESTADOS_FUERA_DE_DOTACION = ['inactivo', 'desvinculado'];
+
+function cuentaEnDotacion(persona) {
+    return Boolean(persona) && !ESTADOS_FUERA_DE_DOTACION.includes(persona.estado);
+}
+
+function asignadaA(persona, obraId) {
+    const asignaciones = Array.isArray(persona?.asignaciones) ? persona.asignaciones : [];
+    return asignaciones.some((a) => a?.obraId === obraId && a?.estado !== 'finalizada');
+}
+
+function esCentroDeTrabajo(obra) {
+    return Boolean(obra?.obraId) && (obra.estado || 'activa') !== 'finalizada';
 }
 
 /**
@@ -138,6 +149,109 @@ function dotacionEfectiva({ calculada = 0, declarada = null, observacion = null 
     };
 }
 
+// ─── Dotación por centro de trabajo ─────────────────────────────────────────
+
+const FIGURAS_POR_CENTRO = [TIPO_ORGANO.COMITE_PARITARIO, TIPO_ORGANO.DELEGADO_SST];
+
+function estadoDeFigura(organos, tipo, ahora) {
+    const delTipo = (organos || []).filter((o) => o?.tipo === tipo)
+        .map((o) => ({ organoId: o.organoId, estado: estadoOrgano(o, ahora) }));
+    return delTipo.find((o) => o.estado === ESTADO_ORGANO.VIGENTE)
+        || delTipo.find((o) => o.estado === ESTADO_ORGANO.VENCIDO)
+        || null;
+}
+
+function evaluarCentro({ personas = [], obra, organos = [], ahora = new Date() }) {
+    const delCentro = (organos || []).filter((o) => o?.ambito !== AMBITO.EMPRESA && o?.obraId === obra.obraId);
+    const dotacion = dotacionEfectiva({
+        calculada: dotacionDeObra(personas, obra.obraId),
+        declarada: obra.dotacionDeclarada ?? null,
+        observacion: obra.dotacionObservacion ?? null,
+    });
+    const obligaciones = obligacionesDeAmbito({
+        dotacion: dotacion.dotacion, ambito: AMBITO.OBRA, hayCphsVigente: hayCphsVigente(delCentro, ahora),
+    });
+    const requiere = {};
+    const organoPorFigura = {};
+    for (const tipo of FIGURAS_POR_CENTRO) {
+        requiere[tipo] = Boolean(obligaciones[tipo].obligatorio);
+        organoPorFigura[tipo] = estadoDeFigura(delCentro, tipo, ahora);
+    }
+    return {
+        obraId: obra.obraId,
+        nombre: obra.nombre || 'Obra sin nombre',
+        dotacion,
+        obligaciones,
+        requiere,
+        organos: organoPorFigura,
+    };
+}
+
+function dotacionDeEntidad({ personas, obras, organos = [], ahora = new Date() } = {}) {
+    if (!Array.isArray(personas)) throw new Error('No hay personas con las que calcular la dotación.');
+    if (!Array.isArray(obras)) throw new Error('No hay obras con las que calcular la dotación.');
+
+    const vigentes = personas.filter(cuentaEnDotacion);
+    const centrosObra = obras.filter(esCentroDeTrabajo);
+    const ids = new Set(centrosObra.map((o) => o.obraId));
+
+    let sinObra = 0;
+    let enVariasObras = 0;
+    for (const p of vigentes) {
+        const enCentros = new Set((Array.isArray(p.asignaciones) ? p.asignaciones : [])
+            .filter((a) => ids.has(a?.obraId) && a?.estado !== 'finalizada')
+            .map((a) => a.obraId)).size;
+        if (enCentros === 0) sinObra += 1;
+        if (enCentros > 1) enVariasObras += 1;
+    }
+
+    return {
+        total: vigentes.length,
+        empresaEsCentroUnico: centrosObra.length === 0,
+        sinObra,
+        enVariasObras,
+        centros: centrosObra.map((obra) => evaluarCentro({ personas: vigentes, obra, organos, ahora })),
+    };
+}
+
+function listaDeNombres(nombres) {
+    if (nombres.length <= 1) return nombres.join('');
+    return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+}
+
+const REGLA_POR_CENTRO = {
+    [TIPO_ORGANO.COMITE_PARITARIO]: {
+        regla: `el comité paritario se exige en cada obra o centro con más de ${UMBRAL_CPHS} personas trabajadoras (Art. 23)`,
+        ninguno: `ninguna obra tiene más de ${UMBRAL_CPHS}`,
+    },
+    [TIPO_ORGANO.DELEGADO_SST]: {
+        regla: `el delegado de SST se exige en cada obra o centro con ${UMBRAL_DELEGADO_MIN} a ${UMBRAL_CPHS} personas trabajadoras que no tenga comité paritario (Art. 66)`,
+        ninguno: 'ninguna obra está en ese caso',
+    },
+};
+
+function figuraPorCentro(tipo, entidad) {
+    const centros = entidad.centros.map((c) => ({
+        obraId: c.obraId,
+        nombre: c.nombre,
+        dotacion: c.dotacion.dotacion,
+        requiere: c.requiere[tipo],
+        organoId: c.organos[tipo]?.organoId || null,
+        estado: c.organos[tipo]?.estado || null,
+    }));
+    const requieren = centros.filter((c) => c.requiere);
+    const { regla, ninguno } = REGLA_POR_CENTRO[tipo];
+    return {
+        aplica: true,
+        obligatorio: false,
+        porCentro: true,
+        centros,
+        motivo: requieren.length > 0
+            ? `No aplica a nivel empresa: ${regla}. ${requieren.length === 1 ? 'Lo requiere' : 'Lo requieren'} ${listaDeNombres(requieren.map((c) => c.nombre))}.`
+            : `No aplica a nivel empresa: ${regla}, y ${ninguno}.`,
+    };
+}
+
 // ─── Obligaciones por ámbito ─────────────────────────────────────────────────
 
 /**
@@ -149,9 +263,12 @@ function dotacionEfectiva({ calculada = 0, declarada = null, observacion = null 
  * @param {boolean} p.hayCphsVigente   Si en ESTE ámbito funciona un CPHS vigente.
  * @returns {object} obligación por figura, cada una con `obligatorio`, `aplica` y `motivo`.
  */
-function obligacionesDeAmbito({ dotacion = 0, ambito = AMBITO.OBRA, hayCphsVigente = false } = {}) {
-    const n = Number(dotacion) || 0;
+function obligacionesDeAmbito({ dotacion = 0, ambito = AMBITO.OBRA, hayCphsVigente = false, entidad = null } = {}) {
     const esEmpresa = ambito === AMBITO.EMPRESA;
+    if (esEmpresa && !entidad) {
+        throw new Error('El ámbito empresa se evalúa con la dotación de la entidad (dotacionDeEntidad).');
+    }
+    const n = esEmpresa ? entidad.total : (Number(dotacion) || 0);
 
     // Art. 23: más de 25. El conteo es POR ÁMBITO: que la empresa tenga comité no
     // exime a una faena de 30 personas de constituir el suyo.
@@ -169,17 +286,19 @@ function obligacionesDeAmbito({ dotacion = 0, ambito = AMBITO.OBRA, hayCphsVigen
     // obligatoria; es una opción habilitada, y deja de estarlo si hay DPR exigible.
     const encargadoAplica = esEmpresa && n <= UMBRAL_DPR;
 
+    const porCentro = esEmpresa && !entidad.empresaEsCentroUnico;
+
     return {
         dotacion: n,
         ambito,
-        [TIPO_ORGANO.COMITE_PARITARIO]: {
+        [TIPO_ORGANO.COMITE_PARITARIO]: porCentro ? figuraPorCentro(TIPO_ORGANO.COMITE_PARITARIO, entidad) : {
             aplica: true,
             obligatorio: cphsObligatorio,
             motivo: cphsObligatorio
                 ? `Más de ${UMBRAL_CPHS} personas trabajadoras en este ámbito (Art. 23).`
                 : `Con ${n} personas no es obligatorio, pero puede constituirse de forma voluntaria (Art. 23).`,
         },
-        [TIPO_ORGANO.DELEGADO_SST]: {
+        [TIPO_ORGANO.DELEGADO_SST]: porCentro ? figuraPorCentro(TIPO_ORGANO.DELEGADO_SST, entidad) : {
             aplica: true,
             obligatorio: delegadoObligatorio,
             motivo: delegadoObligatorio
@@ -531,6 +650,7 @@ module.exports = {
     UMBRAL_CPHS, UMBRAL_DELEGADO_MIN, UMBRAL_DPR,
     ANIOS_MANDATO, MESES_CURSO_OPR, DIAS_HABILES_REGISTRO_DT,
     dotacionDeObra, dotacionDeEmpresa, dotacionEfectiva,
+    cuentaEnDotacion, esCentroDeTrabajo, evaluarCentro, dotacionDeEntidad, FIGURAS_POR_CENTRO,
     obligacionesDeAmbito, origenSegunObligacion, perfilRegistrosIndicadores,
     fechaTerminoMandato, tieneMandato, estadoOrgano, hayCphsVigente, fechaLimiteCursoOpr,
     COMPOSICION_CPHS, validarMiembros, validarFechasOrgano, validarReunionRealizada,
