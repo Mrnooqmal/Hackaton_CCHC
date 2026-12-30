@@ -44,6 +44,16 @@ class Tenant {
         // mande el cliente, así que cualquiera con ese permiso podría borrar o
         // falsificar el historial. Estos solo los escribe
         // `TenantService.cambiarFichaSalud`, que toma quién y cuándo de la sesión.
+        // Quién de NUESTRO equipo atiende a esta empresa. Es un dato interno:
+        //  - NO va en `toSafeFormat`: el cliente no necesita saberlo, y lo que
+        //    no se expone no se puede filtrar.
+        //  - NO va en la lista blanca de `TenantService.updateConfig`: un admin
+        //    de la empresa no puede asignarse un responsable a sí mismo.
+        // Lo escribe un operador nuestro (hoy a mano o por script; mañana por
+        // un endpoint propio que llame la consola). Si está vacío, el ticket
+        // cae al mapa de `lib/responsables.js`.
+        this.responsable = data.responsable || null;
+
         this.fichaSaludHabilitada = data.fichaSaludHabilitada === true;
         // [{ habilitada, personaId, nombre, en }] — solo se agrega, nunca se
         // reescribe: es la prueba de que la empresa tomó la decisión.
@@ -239,6 +249,7 @@ class Tenant {
             cantidadTrabajadores: this.cantidadTrabajadores,
             estado: this.estado,
             adminPersonaId: this.adminPersonaId,
+            responsable: this.responsable,
             fichaSaludHabilitada: this.fichaSaludHabilitada,
             fichaSaludHistorial: this.fichaSaludHistorial,
             settings: this.settings,

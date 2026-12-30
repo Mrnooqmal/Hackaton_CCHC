@@ -228,6 +228,9 @@ export default function Tickets({ sesion, alCaducar }: PropsPantalla) {
                                         {empresa
                                             ? <strong>{empresa}</strong>
                                             : <strong className="aviso">sin nombre</strong>}
+                                        {/* A quién le toca. Los tickets anteriores al cambio
+                                            no lo traen: se avisa en vez de dejar el hueco. */}
+                                        <small>{t.responsable || 'sin responsable'}</small>
                                         <small className="mono">{t.tenantId.slice(0, 8)}</small>
                                     </td>
                                     <td>

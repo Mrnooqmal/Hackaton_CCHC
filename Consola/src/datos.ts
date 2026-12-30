@@ -190,6 +190,8 @@ export interface TicketResumen {
     tenantId: string;
     /** Lo guarda el handler de soporte al crear. Los tickets viejos no lo traen. */
     empresa: string | null;
+    /** Quién de nosotros atiende a esa empresa, congelado al crear el ticket. */
+    responsable: string | null;
     prioridad: 'P1' | 'P2' | 'P3' | 'P4';
     estado: EstadoTicket;
     recibidoEl: string;

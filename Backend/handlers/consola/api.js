@@ -147,6 +147,9 @@ const aResumen = (t) => ({
     // anteriores a ese cambio no lo traen: la consola cae al nombre que ya
     // tiene de los agregados, y si tampoco está, al tenantId.
     empresa: t.empresa || null,
+    // A quién de nosotros le toca. Congelado al crear el ticket: los
+    // anteriores a este cambio no lo traen y la consola muestra un guion.
+    responsable: t.responsable || null,
     prioridad: t.prioridad,
     estado: t.estado || estados.ESTADOS.RECIBIDO,
     recibidoEl: t.recibidoEl,
@@ -169,7 +172,7 @@ async function tickets() {
             TableName: TABLA_SOPORTE(),
             // Sin el contexto: la IP y el dispositivo no salen de la tabla para
             // armar una lista.
-            ProjectionExpression: 'ticketId, tenantId, empresa, prioridad, estado, recibidoEl, cerradoEl, venceRespuesta, bloqueo, alcance, mensaje, capturaClave',
+            ProjectionExpression: 'ticketId, tenantId, empresa, responsable, prioridad, estado, recibidoEl, cerradoEl, venceRespuesta, bloqueo, alcance, mensaje, capturaClave',
             ExclusiveStartKey: desde,
         }));
         filas.push(...(r.Items || []));

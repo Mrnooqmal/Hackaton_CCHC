@@ -12,7 +12,7 @@ const { registrarFallo } = require('../../lib/degradacion');
 const { fechaHoraChile } = require('../../lib/utils/fechaChile');
 const plazos = require('../../lib/soporte/plazos');
 const { ESTADOS } = require('../../lib/soporte/estados');
-const { nombreDeEmpresa } = require('../../lib/soporte/empresa');
+const { datosDeEmpresa } = require('../../lib/soporte/empresa');
 const almacenamiento = require('../../lib/almacenamiento');
 
 const TABLA = () => process.env.SOPORTE_TABLE || 'SoporteTickets';
@@ -72,6 +72,9 @@ function cuerpoDelCorreo(ticket, { empresa, obra, persona }) {
     const filas = [
         ['Prioridad', ticket.prioridad],
         ['Empresa', empresa || ticket.tenantId],
+        // A quién de nosotros le toca. Sirve para repartir el ticket; no se le
+        // dice al cliente. Una empresa sin responsable muestra un guion.
+        ['Responsable', ticket.responsable || '—'],
         ['Obra', obra || '—'],
         ['Quien reporta', `${persona || ticket.personaId} (${ticket.contexto.rol || 'sin rol'})`],
         ['Recibido', enChile(ticket.recibidoEl)],
@@ -149,13 +152,15 @@ module.exports.crear = async (event) => {
     const recibidoEl = new Date().toISOString();
     const compromiso = plazos.compromisosDe(prioridad, recibidoEl);
 
-    // El nombre de la empresa sale de la tabla, no del cuerpo: va al asunto del
-    // correo, donde un nombre puesto por el navegador podría desviar las reglas
-    // del buzón. Si la lectura falla, el ticket se guarda igual y el correo cae
-    // al tenantId: avisar importa más que el nombre.
+    // El nombre de la empresa y su responsable salen de la tabla, no del
+    // cuerpo: un nombre puesto por el navegador podría desviar las reglas del
+    // buzón, y un responsable puesto por el cliente sería elegir quién de
+    // nosotros lo atiende. Si la lectura falla, el ticket se guarda igual y el
+    // correo cae al tenantId: avisar importa más que el nombre.
     let empresa = null;
+    let responsable = null;
     try {
-        empresa = await nombreDeEmpresa(sesion.tenantId);
+        ({ nombre: empresa, responsable } = await datosDeEmpresa(sesion.tenantId));
     } catch (err) {
         registrarFallo('soporte.empresa', err, { tenantId: sesion.tenantId });
     }
@@ -164,9 +169,12 @@ module.exports.crear = async (event) => {
         ticketId: uuidv4(),
         // De la sesión, nunca del cuerpo.
         tenantId: sesion.tenantId,
-        // Guardado en el ticket a propósito: la consola lo necesita y su rol no
-        // alcanza las tablas de la aplicación (RolConsolaApi en serverless.yml).
+        // Guardados en el ticket a propósito: la consola los necesita y su rol
+        // no alcanza las tablas de la aplicación (RolConsolaApi en
+        // serverless.yml). El responsable queda congelado en el ticket: dice a
+        // quién le tocaba CUANDO entró, no quién lleva la empresa hoy.
         empresa,
+        responsable,
         personaId: sesion.personaId,
         mensaje,
         // Solo la clave: la imagen vive en el bucket de trabajo y la retención la
