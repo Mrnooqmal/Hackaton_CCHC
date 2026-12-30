@@ -9,8 +9,11 @@ const {
     fechaTerminoMandato, estadoOrgano, hayCphsVigente, fechaLimiteCursoOpr,
 } = EP;
 
-const empresa = (dotacion, hayCphs = false) =>
-    obligacionesDeAmbito({ dotacion, ambito: AMBITO.EMPRESA, hayCphsVigente: hayCphs });
+const personasActivas = (n) => Array.from({ length: n }, (_, i) => ({ personaId: `p${i}`, estado: 'activo' }));
+const empresa = (dotacion, hayCphs = false) => obligacionesDeAmbito({
+    ambito: AMBITO.EMPRESA, hayCphsVigente: hayCphs,
+    entidad: EP.dotacionDeEntidad({ personas: personasActivas(dotacion), obras: [] }),
+});
 const obra = (dotacion, hayCphs = false) =>
     obligacionesDeAmbito({ dotacion, ambito: AMBITO.OBRA, hayCphsVigente: hayCphs });
 

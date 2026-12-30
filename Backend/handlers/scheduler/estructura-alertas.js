@@ -242,10 +242,6 @@ async function revisarEstructuraPreventiva(ahora = new Date()) {
  * elección, y avisar todos los días de algo que tarda semanas convierte el inbox
  * en ruido que se deja de leer.
  *
- * Recorre cada ámbito por separado —la empresa y CADA obra— porque el Art. 23
- * cuenta por empresa, faena, sucursal o agencia: un comité en la empresa no exime
- * a una faena de 30 personas de tener el suyo.
- *
  * La obligación NO se recalcula acá: se pregunta al módulo de dominio, que es el
  * único lugar donde viven los umbrales.
  */
@@ -264,37 +260,45 @@ async function revisarEstructuraFaltante(ahora = new Date()) {
         if (!tenantId) continue;
         if (t.estado && t.estado !== 'activo') continue; // no molestar a tenants en setup o suspendidos
 
-        const [personas, obras, organos] = await Promise.all([
-            personaService.listByTenant(tenantId).catch(() => []),
-            obraService.listByTenant(tenantId).catch(() => []),
-            listarOrganosDe(tenantId),
-        ]);
+        let personas, obras, organos;
+        try {
+            [personas, obras, organos] = await Promise.all([
+                personaService.listByTenant(tenantId, { incluirBloqueadas: true }),
+                obraService.listByTenant(tenantId),
+                listarOrganosDe(tenantId),
+            ]);
+        } catch (err) {
+            console.error(`[estructura-alertas] sin datos de dotación para ${tenantId}, no se evalúa:`, err.message);
+            resumen.errores = (resumen.errores || 0) + 1;
+            continue;
+        }
         const destinatarios = await administradoresDe(tenantId, cacheAdmins);
         if (destinatarios.length === 0) continue;
 
-        // Un ámbito por la entidad empleadora, más uno por cada obra activa.
+        const entidad = EP.dotacionDeEntidad({ personas, obras, organos, ahora });
+        const deEmpresa = organos.filter((o) => o.ambito === EP.AMBITO.EMPRESA);
+        const obligacionesEmpresa = EP.obligacionesDeAmbito({
+            ambito: EP.AMBITO.EMPRESA, entidad, hayCphsVigente: EP.hayCphsVigente(deEmpresa, ahora),
+        });
+
         const ambitos = [
-            { ambito: EP.AMBITO.EMPRESA, obraId: null, nombre: t.nombre || 'la empresa', creadoEn: t.createdAt },
-            ...obras
-                .filter((o) => (o.estado || 'activa') === 'activa')
-                .map((o) => ({ ambito: EP.AMBITO.OBRA, obraId: o.obraId, nombre: o.nombre || 'la obra', creadoEn: o.createdAt })),
+            {
+                ambito: EP.AMBITO.EMPRESA, obraId: null, nombre: t.nombre || 'la empresa',
+                dotacion: entidad.total,
+                faltantes: Object.values(EP.TIPO_ORGANO).filter((tipo) => obligacionesEmpresa[tipo]?.obligatorio
+                    && !deEmpresa.some((o) => o.tipo === tipo && EP.estadoOrgano(o, ahora) === EP.ESTADO_ORGANO.VIGENTE)),
+            },
+            ...entidad.centros.map((c) => ({
+                ambito: EP.AMBITO.OBRA, obraId: c.obraId, nombre: c.nombre,
+                dotacion: c.dotacion.dotacion,
+                faltantes: EP.FIGURAS_POR_CENTRO.filter((tipo) => c.requiere[tipo]
+                    && c.organos[tipo]?.estado !== EP.ESTADO_ORGANO.VIGENTE),
+            })),
         ];
 
         for (const a of ambitos) {
             resumen.ambitos += 1;
-            const delAmbito = organos.filter((o) => (a.obraId ? o.obraId === a.obraId : o.ambito === EP.AMBITO.EMPRESA));
-            const dotacion = a.obraId
-                ? EP.dotacionDeObra(personas, a.obraId)
-                : EP.dotacionDeEmpresa(personas);
-
-            const obligaciones = EP.obligacionesDeAmbito({
-                dotacion, ambito: a.ambito, hayCphsVigente: EP.hayCphsVigente(delAmbito, ahora),
-            });
-
-            const faltantes = Object.values(EP.TIPO_ORGANO).filter((tipo) => {
-                if (!obligaciones[tipo]?.obligatorio) return false;
-                return !delAmbito.some((o) => o.tipo === tipo && EP.estadoOrgano(o, ahora) === EP.ESTADO_ORGANO.VIGENTE);
-            });
+            const { faltantes, dotacion } = a;
             if (faltantes.length === 0) continue;
 
             // La marca va sobre el ámbito y la semana: se repite el lunes siguiente
@@ -323,17 +327,12 @@ async function revisarEstructuraFaltante(ahora = new Date()) {
 
 /** Órganos de un tenant (solo las filas ORG#). */
 async function listarOrganosDe(tenantId) {
-    try {
-        const res = await docClient.send(new QueryCommand({
-            TableName: TABLE,
-            KeyConditionExpression: 'tenantId = :t AND begins_with(sk, :p)',
-            ExpressionAttributeValues: { ':t': tenantId, ':p': 'ORG#' },
-        }));
-        return res.Items || [];
-    } catch (err) {
-        console.error('[estructura-alertas] no se pudieron leer los órganos:', err.message);
-        return [];
-    }
+    const res = await docClient.send(new QueryCommand({
+        TableName: TABLE,
+        KeyConditionExpression: 'tenantId = :t AND begins_with(sk, :p)',
+        ExpressionAttributeValues: { ':t': tenantId, ':p': 'ORG#' },
+    }));
+    return res.Items || [];
 }
 
 /** Fila de marcas de un ámbito sin órgano. No es un órgano: solo guarda `alertas`. */

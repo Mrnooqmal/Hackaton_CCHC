@@ -193,11 +193,9 @@ async function cumplimientoDe(tenantId, obras) {
         ambito,
         obraId: obra?.obraId || null,
         personas: base.personas,
+        obras: base.obras,
         documentos: base.documentos,
         actividades: base.actividades,
-        dotacionDeclarada: obra
-            ? (obra.dotacionDeclarada ?? null)
-            : (base.tenantSafe?.cantidadTrabajadores || null),
         reglas: base.tenantSafe?.reglas || {},
         obra: obra || null,
     });

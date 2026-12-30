@@ -199,9 +199,16 @@ function componentesSgsst(ctx) {
     const politica = vigenteDeTipo(ctx, 'POLITICA_SSO');
 
     // b) Estructura organizacional: se lee del módulo de estructura preventiva.
-    const obligatorias = Object.values(EP.TIPO_ORGANO).filter((t) => ctx.obligaciones?.[t]?.obligatorio);
-    const constituidas = obligatorias.filter((t) => ctx.organos?.some(
-        (o) => o.tipo === t && EP.estadoOrgano(o, ctx.ahora) === EP.ESTADO_ORGANO.VIGENTE));
+    const deEmpresa = Object.values(EP.TIPO_ORGANO).filter((t) => ctx.obligaciones?.[t]?.obligatorio);
+    const deCentros = EP.FIGURAS_POR_CENTRO
+        .filter((t) => ctx.obligaciones?.[t]?.porCentro)
+        .flatMap((t) => ctx.obligaciones[t].centros.filter((c) => c.requiere));
+    const obligatorias = [...deEmpresa, ...deCentros];
+    const constituidas = [
+        ...deEmpresa.filter((t) => ctx.organos?.some(
+            (o) => o.tipo === t && EP.estadoOrgano(o, ctx.ahora) === EP.ESTADO_ORGANO.VIGENTE)),
+        ...deCentros.filter((c) => c.estado === EP.ESTADO_ORGANO.VIGENTE),
+    ];
     const estructuraOk = obligatorias.length === 0 || constituidas.length === obligatorias.length;
 
     // c) Diagnóstico y planificación: MIPER + Programa de Trabajo Preventivo.
@@ -449,6 +456,8 @@ function evaluarItem37(ctx) {
     if (!hayComite && !hayDelegado) {
         // Sin destinatario no hay entrega posible. Si además no era obligatorio,
         // no aplica; si lo era, lo reclama el ítem 30, no éste.
+        const comite = ctx.obligaciones?.[EP.TIPO_ORGANO.COMITE_PARITARIO];
+        if (comite?.porCentro) return { estado: E.NO_APLICA, detalle: comite.motivo };
         return obligatorio
             // Sin comité no hay a quién entregar: subir una constancia no resuelve
             // nada, lo que falta es constituirlo (ítem 30).

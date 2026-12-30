@@ -188,13 +188,13 @@ test('ítem 34: con todas las vencidas realizadas, cumple', () => {
 
 test('ítems 46 y 47 son excluyentes: uno aplica y el otro sale del denominador', () => {
     const conDpr = C.evaluarCompletitud(definicionesPara('empresa'), ctxBase({
-        dotacion: 150, obligaciones: EP.obligacionesDeAmbito({ dotacion: 150, ambito: EP.AMBITO.EMPRESA }),
+        dotacion: 150, obligaciones: EP.obligacionesDeAmbito({ ambito: EP.AMBITO.EMPRESA, entidad: { total: 150, empresaEsCentroUnico: true, centros: [] } }),
     }));
     assert.notEqual(req(conDpr, 46).estado, E.NO_APLICA);
     assert.equal(req(conDpr, 47).estado, E.NO_APLICA);
 
     const sinDpr = C.evaluarCompletitud(definicionesPara('empresa'), ctxBase({
-        dotacion: 40, obligaciones: EP.obligacionesDeAmbito({ dotacion: 40, ambito: EP.AMBITO.EMPRESA }),
+        dotacion: 40, obligaciones: EP.obligacionesDeAmbito({ ambito: EP.AMBITO.EMPRESA, entidad: { total: 40, empresaEsCentroUnico: true, centros: [] } }),
     }));
     assert.equal(req(sinDpr, 46).estado, E.NO_APLICA);
     assert.notEqual(req(sinDpr, 47).estado, E.NO_APLICA);

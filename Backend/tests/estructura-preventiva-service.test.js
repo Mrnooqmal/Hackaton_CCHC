@@ -249,7 +249,7 @@ test('el DPR no genera reuniones ni vence por mandato', async () => {
         tenantId: TENANT, ambito: EP.AMBITO.EMPRESA, tipo: EP.TIPO_ORGANO.DEPARTAMENTO_PREVENCION,
         fechaEleccionODesignacion: '2026-01-10T00:00:00.000Z',
         miembros: [{ personaId: 'x1', nombre: 'Experta', estamento: EP.ESTAMENTO.NO_APLICA, calidad: EP.CALIDAD.TITULAR, cargo: EP.CARGO_ORGANO.EXPERTO_RESPONSABLE }],
-        dotacion: 150, ahora: AHORA,
+        dotacion: 150, entidad: { total: 150, empresaEsCentroUnico: true, centros: [] }, ahora: AHORA,
     });
     assert.equal(r.fechaTerminoMandato, null);
     assert.equal(r.reuniones.length, 0);
