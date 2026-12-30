@@ -95,18 +95,26 @@ type PersonaMin = {
     asignaciones?: Array<{ obraId?: string; estado?: string }>;
 };
 
+const ESTADOS_FUERA_DE_DOTACION = ['inactivo', 'desvinculado'];
+
+export const cuentaEnDotacion = (p: PersonaMin | null | undefined): boolean =>
+    Boolean(p) && !ESTADOS_FUERA_DE_DOTACION.includes(p?.estado || '');
+
+const asignadaA = (p: PersonaMin, obraId: string): boolean =>
+    (p?.asignaciones || []).some((a) => a?.obraId === obraId && a?.estado !== 'finalizada');
+
+export const esCentroDeTrabajo = (obra: { obraId?: string; estado?: string } | null | undefined): boolean =>
+    Boolean(obra?.obraId) && (obra?.estado || 'activa') !== 'finalizada';
+
 /** Personas con asignación activa a la obra. No suma contratistas: fuera de alcance. */
 export function dotacionDeObra(personas: PersonaMin[], obraId: string): number {
     if (!Array.isArray(personas) || !obraId) return 0;
-    return personas.filter((p) => {
-        if (p?.estado === 'inactivo') return false;
-        return (p?.asignaciones || []).some((a) => a?.obraId === obraId && a?.estado !== 'finalizada');
-    }).length;
+    return personas.filter((p) => cuentaEnDotacion(p) && asignadaA(p, obraId)).length;
 }
 
 export function dotacionDeEmpresa(personas: PersonaMin[]): number {
     if (!Array.isArray(personas)) return 0;
-    return personas.filter((p) => p?.estado !== 'inactivo').length;
+    return personas.filter(cuentaEnDotacion).length;
 }
 
 export type DotacionEfectiva = {
@@ -133,14 +141,163 @@ export function dotacionEfectiva({
 
 // ─── Obligaciones ────────────────────────────────────────────────────────────
 
-export type ObligacionFigura = { aplica: boolean; obligatorio: boolean; motivo: string };
+export type CentroDeFigura = {
+    obraId: string;
+    nombre: string;
+    dotacion: number;
+    requiere: boolean;
+    organoId: string | null;
+    estado: EstadoOrgano | null;
+};
+export type ObligacionFigura = {
+    aplica: boolean;
+    obligatorio: boolean;
+    motivo: string;
+    porCentro?: boolean;
+    centros?: CentroDeFigura[];
+};
 export type Obligaciones = { dotacion: number; ambito: Ambito } & Record<TipoOrgano, ObligacionFigura>;
 
+export const FIGURAS_POR_CENTRO: TipoOrgano[] = [TIPO_ORGANO.COMITE_PARITARIO, TIPO_ORGANO.DELEGADO_SST];
+
+type ObraMin = {
+    obraId: string;
+    nombre?: string;
+    estado?: string;
+    dotacionDeclarada?: number | null;
+    dotacionObservacion?: string | null;
+};
+type OrganoDeCentro = { organoId?: string; tipo: TipoOrgano; ambito?: string; obraId?: string | null; estado?: string; fechaTerminoMandato?: string | null };
+
+export type Centro = {
+    obraId: string;
+    nombre: string;
+    dotacion: DotacionEfectiva;
+    obligaciones: Obligaciones;
+    requiere: Record<string, boolean>;
+    organos: Record<string, { organoId: string | null; estado: EstadoOrgano | null } | null>;
+};
+
+export type Entidad = {
+    total: number;
+    empresaEsCentroUnico: boolean;
+    sinObra: number;
+    enVariasObras: number;
+    centros: Centro[];
+};
+
+function estadoDeFigura(organos: OrganoDeCentro[], tipo: TipoOrgano, ahora: Date) {
+    const delTipo = organos.filter((o) => o?.tipo === tipo)
+        .map((o) => ({ organoId: o.organoId || null, estado: estadoOrgano(o, ahora) }));
+    return delTipo.find((o) => o.estado === ESTADO_ORGANO.VIGENTE)
+        || delTipo.find((o) => o.estado === ESTADO_ORGANO.VENCIDO)
+        || null;
+}
+
+export function evaluarCentro({ personas = [], obra, organos = [], ahora = new Date() }: {
+    personas?: PersonaMin[]; obra: ObraMin; organos?: OrganoDeCentro[]; ahora?: Date;
+}): Centro {
+    const delCentro = (organos || []).filter((o) => o?.ambito !== AMBITO.EMPRESA && o?.obraId === obra.obraId);
+    const dotacion = dotacionEfectiva({
+        calculada: dotacionDeObra(personas, obra.obraId),
+        declarada: obra.dotacionDeclarada ?? null,
+        observacion: obra.dotacionObservacion ?? null,
+    });
+    const obligaciones = obligacionesDeAmbito({
+        dotacion: dotacion.dotacion, ambito: AMBITO.OBRA, hayCphsVigente: hayCphsVigente(delCentro, ahora),
+    });
+    const requiere: Record<string, boolean> = {};
+    const organoPorFigura: Centro['organos'] = {};
+    for (const tipo of FIGURAS_POR_CENTRO) {
+        requiere[tipo] = Boolean(obligaciones[tipo].obligatorio);
+        organoPorFigura[tipo] = estadoDeFigura(delCentro, tipo, ahora);
+    }
+    return {
+        obraId: obra.obraId,
+        nombre: obra.nombre || 'Obra sin nombre',
+        dotacion,
+        obligaciones,
+        requiere,
+        organos: organoPorFigura,
+    };
+}
+
+export function dotacionDeEntidad({ personas, obras, organos = [], ahora = new Date() }: {
+    personas: PersonaMin[]; obras: ObraMin[]; organos?: OrganoDeCentro[]; ahora?: Date;
+}): Entidad {
+    if (!Array.isArray(personas)) throw new Error('No hay personas con las que calcular la dotación.');
+    if (!Array.isArray(obras)) throw new Error('No hay obras con las que calcular la dotación.');
+
+    const vigentes = personas.filter(cuentaEnDotacion);
+    const centrosObra = obras.filter(esCentroDeTrabajo);
+    const ids = new Set(centrosObra.map((o) => o.obraId));
+
+    let sinObra = 0;
+    let enVariasObras = 0;
+    for (const p of vigentes) {
+        const enCentros = new Set((p.asignaciones || [])
+            .filter((a) => ids.has(a?.obraId || '') && a?.estado !== 'finalizada')
+            .map((a) => a.obraId)).size;
+        if (enCentros === 0) sinObra += 1;
+        if (enCentros > 1) enVariasObras += 1;
+    }
+
+    return {
+        total: vigentes.length,
+        empresaEsCentroUnico: centrosObra.length === 0,
+        sinObra,
+        enVariasObras,
+        centros: centrosObra.map((obra) => evaluarCentro({ personas: vigentes, obra, organos, ahora })),
+    };
+}
+
+export function listaDeNombres(nombres: string[]): string {
+    if (nombres.length <= 1) return nombres.join('');
+    return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+}
+
+const REGLA_POR_CENTRO: Record<string, { regla: string; ninguno: string }> = {
+    [TIPO_ORGANO.COMITE_PARITARIO]: {
+        regla: `el comité paritario se exige en cada obra o centro con más de ${UMBRAL_CPHS} personas trabajadoras (Art. 23)`,
+        ninguno: `ninguna obra tiene más de ${UMBRAL_CPHS}`,
+    },
+    [TIPO_ORGANO.DELEGADO_SST]: {
+        regla: `el delegado de SST se exige en cada obra o centro con ${UMBRAL_DELEGADO_MIN} a ${UMBRAL_CPHS} personas trabajadoras que no tenga comité paritario (Art. 66)`,
+        ninguno: 'ninguna obra está en ese caso',
+    },
+};
+
+function figuraPorCentro(tipo: TipoOrgano, entidad: Entidad): ObligacionFigura {
+    const centros: CentroDeFigura[] = entidad.centros.map((c) => ({
+        obraId: c.obraId,
+        nombre: c.nombre,
+        dotacion: c.dotacion.dotacion,
+        requiere: c.requiere[tipo],
+        organoId: c.organos[tipo]?.organoId || null,
+        estado: c.organos[tipo]?.estado || null,
+    }));
+    const requieren = centros.filter((c) => c.requiere);
+    const { regla, ninguno } = REGLA_POR_CENTRO[tipo];
+    return {
+        aplica: true,
+        obligatorio: false,
+        porCentro: true,
+        centros,
+        motivo: requieren.length > 0
+            ? `No aplica a nivel empresa: ${regla}. ${requieren.length === 1 ? 'Lo requiere' : 'Lo requieren'} ${listaDeNombres(requieren.map((c) => c.nombre))}.`
+            : `No aplica a nivel empresa: ${regla}, y ${ninguno}.`,
+    };
+}
+
 export function obligacionesDeAmbito({
-    dotacion = 0, ambito = AMBITO.OBRA, hayCphsVigente = false,
-}: { dotacion?: number; ambito?: Ambito; hayCphsVigente?: boolean }): Obligaciones {
-    const n = Number(dotacion) || 0;
+    dotacion = 0, ambito = AMBITO.OBRA, hayCphsVigente = false, entidad = null,
+}: { dotacion?: number; ambito?: Ambito; hayCphsVigente?: boolean; entidad?: Entidad | null }): Obligaciones {
     const esEmpresa = ambito === AMBITO.EMPRESA;
+    if (esEmpresa && !entidad) {
+        throw new Error('El ámbito empresa se evalúa con la dotación de la entidad (dotacionDeEntidad).');
+    }
+    const n = esEmpresa && entidad ? entidad.total : (Number(dotacion) || 0);
+    const porCentro = esEmpresa && entidad !== null && !entidad.empresaEsCentroUnico;
 
     const cphsObligatorio = n > UMBRAL_CPHS;
     const enRangoDelegado = n >= UMBRAL_DELEGADO_MIN && n <= UMBRAL_CPHS;
@@ -151,14 +308,14 @@ export function obligacionesDeAmbito({
     return {
         dotacion: n,
         ambito,
-        [TIPO_ORGANO.COMITE_PARITARIO]: {
+        [TIPO_ORGANO.COMITE_PARITARIO]: porCentro && entidad ? figuraPorCentro(TIPO_ORGANO.COMITE_PARITARIO, entidad) : {
             aplica: true,
             obligatorio: cphsObligatorio,
             motivo: cphsObligatorio
                 ? `Más de ${UMBRAL_CPHS} personas trabajadoras en este ámbito (Art. 23).`
                 : `Con ${n} personas no es obligatorio, pero puede constituirse de forma voluntaria (Art. 23).`,
         },
-        [TIPO_ORGANO.DELEGADO_SST]: {
+        [TIPO_ORGANO.DELEGADO_SST]: porCentro && entidad ? figuraPorCentro(TIPO_ORGANO.DELEGADO_SST, entidad) : {
             aplica: true,
             obligatorio: delegadoObligatorio,
             motivo: delegadoObligatorio
@@ -211,13 +368,24 @@ export function resumenObligacionesTexto(obligaciones: Obligaciones): string {
         .map((t) => TIPO_ORGANO_LABEL[t]);
 
     const personas = `${n} ${n === 1 ? 'persona trabajadora' : 'personas trabajadoras'}`;
+    const porCentro = FIGURAS_POR_CENTRO.filter((t) => obligaciones[t]?.porCentro);
+    const enObras = porCentro.map((t) => {
+        const k = (obligaciones[t].centros || []).filter((c) => c.requiere).length;
+        const figura = t === TIPO_ORGANO.COMITE_PARITARIO ? 'El comité paritario' : 'El delegado de SST';
+        return k === 0
+            ? `${figura} no se exige en ninguna obra.`
+            : `${figura} se exige en ${k} ${k === 1 ? 'obra' : 'obras'}.`;
+    });
+    if (porCentro.length > 0) {
+        const empresa = exigidas.length === 0
+            ? `Con ${personas} no corresponde constituir ningún órgano a nivel empresa.`
+            : `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`;
+        return [empresa, ...enObras].join(' ');
+    }
     if (exigidas.length === 0) {
         return `Con ${personas} no corresponde constituir ningún órgano de forma obligatoria. Puedes constituirlos igualmente de forma voluntaria.`;
     }
-    const lista = exigidas.length === 1
-        ? exigidas[0]
-        : `${exigidas.slice(0, -1).join(', ')} y ${exigidas[exigidas.length - 1]}`;
-    return `Con ${personas} corresponde constituir ${lista}.`;
+    return `Con ${personas} corresponde constituir ${listaDeNombres(exigidas)}.`;
 }
 
 // ─── Mandato y vigencia ──────────────────────────────────────────────────────

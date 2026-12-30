@@ -178,7 +178,6 @@ export function promediarPorcentajes(avances: Array<AvanceAmbito | null>): numbe
 export function calcularBrechas(
     obras: ObraEntrada[],
     documentos: DocumentoEntrada[],
-    tamanoEntidad = 0,
 ): Brecha[] {
     const activas = obras.filter(obraActiva);
     if (!activas.length) return [];
@@ -211,7 +210,7 @@ export function calcularBrechas(
         const leAplica: string[] = [];
         for (const o of activas) {
             const ctx: Ds44DoContext = {
-                tamanoEntidad,
+                dotacionObra: null,
                 faenaCompartida: o.faenaCompartida,
                 tieneMaquinaria: o.tieneMaquinaria,
                 agentesFQB: o.agentesFQB,

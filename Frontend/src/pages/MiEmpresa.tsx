@@ -456,6 +456,7 @@ function Ds44Tab({ tenant, personaId }: { tenant: Tenant; personaId: string | nu
                             ambito={AMBITO.EMPRESA}
                             onConstituir={(tipo) => navigate(`/estructura/constituir?ambito=empresa&tipo=${tipo}`)}
                             onVerOrgano={(organoId) => navigate(`/estructura/organos/${organoId}`)}
+                            onVerObra={(obraId) => navigate(`/obras/${obraId}`)}
                         />
                     ) : null}
                 </section>

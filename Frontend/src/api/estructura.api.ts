@@ -90,6 +90,7 @@ export interface ResumenEstructura {
     obraId: string | null;
     dotacion: DotacionEfectiva;
     obligaciones: Obligaciones;
+    entidad: { total: number; empresaEsCentroUnico: boolean; sinObra: number; enVariasObras: number } | null;
     organos: OrganoPreventivo[];
     /** Sección 7: comité, delegado y DPR vigentes como destinatarios asignables. */
     destinatarios: Array<{

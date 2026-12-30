@@ -177,19 +177,24 @@ export default function ObraDetalle() {
    * porcentajes distintos en la misma pantalla.
    */
   const [completitudObra, setCompletitudObra] = useState<CompletitudAmbito | null>(null);
+  const [completitudFallo, setCompletitudFallo] = useState(false);
 
   const recargarCompletitud = useCallback(async () => {
     const tenantId = obra?.tenantId || localStorage.getItem('tenant_id') || '';
     if (!tenantId || !obraId) return;
     const res = await estructuraApi.completitud(tenantId, AMBITO_ESTRUCTURA.OBRA, obraId);
-    if (res.success && res.data) setCompletitudObra(res.data);
+    if (res.success && res.data) {
+      setCompletitudObra(res.data);
+      setCompletitudFallo(false);
+    } else {
+      setCompletitudFallo(true);
+    }
   }, [obra?.tenantId, obraId]);
 
   useEffect(() => { void recargarCompletitud(); }, [recargarCompletitud]);
 
   const [empresaDocsByTipo, setEmpresaDocsByTipo] = useState<Record<string, { fileKey: string; nombre?: string; subidoEn?: string }>>({});
   const [obraDocs, setObraDocs] = useState<any[]>([]); // documentos clasificacion 'obra' (incluye procedimientos DO)
-  const [tenantSize, setTenantSize] = useState<number | null>(null); // cantidadTrabajadores de la entidad (condicionales DO)
   const [representanteLegal, setRepresentanteLegal] = useState<{ personaId?: string; nombre?: string | null } | null>(null);
   // Desde los módulos de la fase: registrar un evento o programar una actividad.
   const [eventoPorRegistrar, setEventoPorRegistrar] = useState<Ds44DoEvento | null>(null);
@@ -337,14 +342,14 @@ export default function ObraDetalle() {
   // Dotación que gobierna TODA la aplicabilidad por tramo de esta pantalla.
   // Una sola fuente evita que dos condicionales del mismo umbral miren números
   // distintos y el sistema declare "no te aplica" sobre un tramo equivocado.
-  const dotacionEntidad = tenantSize ?? trabajadores.filter((w) => w.estado !== 'inactivo').length;
+  const dotacionObra = completitudObra?.dotacion?.dotacion ?? null;
 
   const doContext = useMemo<Ds44DoContext>(() => ({
-    tamanoEntidad: dotacionEntidad,
+    dotacionObra,
     faenaCompartida: obra?.faenaCompartida,
     tieneMaquinaria: obra?.tieneMaquinaria,
     agentesFQB: obra?.agentesFQB,
-  }), [dotacionEntidad, obra]);
+  }), [dotacionObra, obra]);
 
 
 
@@ -440,11 +445,10 @@ export default function ObraDetalle() {
         setEncuestas(surveysRes.success && surveysRes.data ? surveysRes.data.surveys || [] : []);
         if (sigRes.success && sigRes.data) setObraSignatureRequests(sigRes.data.requests || []);
 
-        // Fase 3 — fire-and-forget: tamaño tenant (condicionales DO) y
-        // representante legal (aprobación del programa de trabajo, Art. 8).
+        // Fase 3 — fire-and-forget: representante legal (aprobación del
+        // programa de trabajo, Art. 8).
         tenantsApi.get(tenantId).then(res => {
           if (res.success && res.data) {
-            setTenantSize((res.data as any).cantidadTrabajadores ?? null);
             setRepresentanteLegal(res.data.reglas?.representanteLegal || null);
           }
         }).catch(() => {});
@@ -1631,8 +1635,8 @@ export default function ObraDetalle() {
             comuna={obra.comuna}
             region={obra.region}
             personasAsignadas={activeWorkers.length}
-            dotacionDeclarada={obra.dotacionDeclarada}
-            dotacionObservacion={obra.dotacionObservacion}
+            dotacion={completitudObra?.dotacion ?? null}
+            dotacionError={completitudFallo && !completitudObra}
             faenaCompartida={obra.faenaCompartida}
             tieneMaquinaria={obra.tieneMaquinaria}
             agentesFQB={obra.agentesFQB}
