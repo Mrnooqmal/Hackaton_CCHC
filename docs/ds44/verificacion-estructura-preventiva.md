@@ -172,5 +172,11 @@ muestra como "registrado a nivel empresa", el ítem 30 de empresa los da por cum
 esa leyenda y sus integrantes siguen recibiendo la difusión de todas las obras. No cubren la
 obligación de ninguna obra.
 
+**Frase de resumen de Mi Empresa** (`resumenObligacionesTexto`). Distingue empresa y obras:
+lo que corresponde a nivel empresa va primero (el Departamento de Prevención, si es
+obligatorio), y después "En las obras: comité paritario en X y delegado en Y", con los nombres
+de hasta tres obras o "en N obras" si son más. Si nada corresponde en ninguna parte, lo dice con
+el total. Nunca dice que no corresponde nada cuando una obra requiere comité o delegado.
+
 **Pendiente.** Mover un comité registrado a nivel empresa a la obra que corresponde; comité
 paritario de faena con contratistas (DS 76); evaluar el ítem 7 (Art. 64).
